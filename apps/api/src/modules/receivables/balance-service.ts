@@ -3,7 +3,7 @@ import type { DatabaseConnection } from "../../db/client";
 import { ApiProblem } from "../../lib/problem";
 import { latestRates } from "../currencies/service";
 import { ledgerTimeZone } from "../ledgers/service";
-import { convertOrConflict } from "../transactions/pricing";
+import { convertOrConflict } from "../transactions/pricing-service";
 import { receivableRepository } from "./repo";
 export function safeOwed(value: bigint | string) {
   const n = BigInt(value);

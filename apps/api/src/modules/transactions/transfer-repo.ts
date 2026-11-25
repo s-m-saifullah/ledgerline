@@ -2,7 +2,7 @@ import { type CreateTransfer, newId } from "@ledgerline/shared";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { DatabaseConnection } from "../../db/client";
 import { transactions } from "../../db/schema";
-import type { EntryPricing, TransferPricing } from "./pricing";
+import type { EntryPricing, TransferPricing } from "./pricing-service";
 export function transferRepository(db: DatabaseConnection, ledgerId: string) {
   const scope = (id: string) =>
     and(eq(transactions.ledgerId, ledgerId), eq(transactions.transferId, id));

@@ -23,7 +23,7 @@ import {
 } from "../writes/service";
 import { nextVersion } from "../writes/version";
 import { postedBalance, postedTransactionTotals } from "./balance-service";
-import { priceEntry, priceTransfer } from "./pricing";
+import { priceEntry, priceTransfer } from "./pricing-service";
 import type { TransactionRow } from "./repo";
 import { assignTags, entryTags } from "./tag-service";
 import { transferRepository } from "./transfer-repo";

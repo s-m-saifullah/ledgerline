@@ -23,7 +23,7 @@ import {
   transactions,
   transactionTags,
 } from "../../db/schema";
-import type { EntryPricing } from "./pricing";
+import type { EntryPricing } from "./pricing-service";
 
 export type TransactionRow = typeof transactions.$inferSelect;
 /** An entry or one of its split lines is in the category, or in a subcategory when asked for. */

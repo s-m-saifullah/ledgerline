@@ -46,7 +46,7 @@ docs/               plan, API contract, ADRs, guides
 Code is grouped by feature:
 - API: `apps/api/src/modules/<feature>/` holds `routes.ts` (a few features split their routes into several files), `service.ts` and `repo.ts` plus tests. The Zod schemas live in `packages/shared/src`, not in the module. `writes` is the shared idempotent-write infrastructure, `auth` is flat files, and `contacts` has no routes of its own (`receivables` registers them). `me`, `users` and the ledger clear still run their own Drizzle queries in the service; new code goes through a `repo.ts`.
 - Web: `apps/web/src/features/<feature>/` (routes, components, hooks, API calls).
-- A feature may call another feature's **service**, never its tables or internal files.
+- A feature may call another feature's **service**, never its tables or internal files. On the API, "service" means a module's `service.ts` and `*-service.ts` files, its `stamp.ts` and the `writes` infrastructure; a repository's raw SQL may read (never write) another feature's table. The written exceptions (the Better Auth tables, purge and clear, background jobs) are in ADR 0057 and `apps/api/src/boundaries-contract.test.ts`, whose lists can only shrink.
 - Web helpers shared by several features go in `apps/web/src/lib/` or `components/`, not in one feature's folder (see `CONTRIBUTING.md`).
 - Tests: API integration tests import the shared helpers in `apps/api/src/test-support/harness.ts` (database guard, config, sign-in, user seeding) instead of copying that setup, and browser specs use `tests/e2e/ledger-setup.ts`; see `CONTRIBUTING.md`.
 

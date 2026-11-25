@@ -11,7 +11,7 @@ import { lockTransactionAccounts } from "../accounts/service";
 import { validateTransactionCategory } from "../categories/service";
 import { existingTagKeys, tagKey } from "../tags/service";
 import type { WriteContext } from "../writes/service";
-import { priceEntry } from "./pricing";
+import { priceEntry } from "./pricing-service";
 import { transactionRepository } from "./repo";
 import { checkBalances } from "./service";
 import { attachImportedTags } from "./tag-service";

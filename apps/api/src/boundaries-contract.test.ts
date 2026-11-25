@@ -53,13 +53,6 @@ for (const path of sources) {
 }
 
 const allowedImports: Record<string, string[]> = {
-  "TEMPORARY, each removed by a later commit of WP-24": [
-    "modules/home/service -> modules/transactions/pricing",
-    "modules/reports/service -> modules/transactions/pricing",
-    "modules/receivables/balance-service -> modules/transactions/pricing",
-    "modules/tags/service -> modules/recurring/references",
-    "modules/transactions/reference-service -> modules/recurring/references",
-  ],
   "the sign-in and password code is the one place that wraps the Better Auth tables, and the people pages and Profile call it":
     [
       "modules/me/service -> modules/auth/password",
