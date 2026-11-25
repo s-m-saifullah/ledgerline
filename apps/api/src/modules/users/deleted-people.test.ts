@@ -7,6 +7,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { buildApp } from "../../app";
 import { createDatabase } from "../../db/client";
+import { PURGED_TABLES, RETENTION_DAYS } from "../../db/ledger-tables";
 import { applyMigrations } from "../../db/migrate";
 import {
   account as credentials,
@@ -19,7 +20,7 @@ import {
 import { requireTestDatabase, testConfig } from "../../test-support/harness";
 import { ledgerFixture, type Person } from "../../test-support/ledger-fixture";
 import { createAccount } from "../auth/accounts";
-import { PURGED_TABLES, purgeDeletedPeople, RETENTION_DAYS } from "./lifecycle";
+import { purgeDeletedPeople } from "./lifecycle";
 
 // ADR 0049, slice B: deleted people wait 30 days in "Recently deleted", can be restored exactly as they were, can be
 // deleted at once, and are removed for good (with all their data) after 30 days.

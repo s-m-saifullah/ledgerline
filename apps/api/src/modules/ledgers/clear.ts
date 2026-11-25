@@ -1,9 +1,13 @@
 import { getTableColumns, getTableName, sql } from "drizzle-orm";
 import type { Database, DatabaseConnection } from "../../db/client";
+import {
+  PURGE_ORDER,
+  PURGED_TABLES,
+  RETENTION_DAYS,
+} from "../../db/ledger-tables";
 import type { JobLog } from "../../jobs/runner";
 import { safeErrorFields } from "../../lib/error-log";
 import { ApiProblem } from "../../lib/problem";
-import { PURGE_ORDER, PURGED_TABLES, RETENTION_DAYS } from "../users/lifecycle";
 
 // ADR 0049: clearing a ledger soft-deletes every live row of its tables with ONE moment and records it in
 // `ledgers.cleared_at`; restoring revives the rows that carry that moment; the hourly job removes a batch for good

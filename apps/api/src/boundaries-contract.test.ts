@@ -54,7 +54,6 @@ for (const path of sources) {
 
 const allowedImports: Record<string, string[]> = {
   "TEMPORARY, each removed by a later commit of WP-24": [
-    "modules/ledgers/clear -> modules/users/lifecycle",
     "modules/home/service -> modules/transactions/pricing",
     "modules/reports/service -> modules/transactions/pricing",
     "modules/receivables/balance-service -> modules/transactions/pricing",

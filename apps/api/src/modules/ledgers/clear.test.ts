@@ -16,12 +16,12 @@ import {
 } from "vitest";
 import { buildApp } from "../../app";
 import { createDatabase } from "../../db/client";
+import { PURGED_TABLES, RETENTION_DAYS } from "../../db/ledger-tables";
 import { applyMigrations } from "../../db/migrate";
 import { ledgerMembers, ledgers, user } from "../../db/schema";
 import { requireTestDatabase, testConfig } from "../../test-support/harness";
 import { ledgerFixture, type Person } from "../../test-support/ledger-fixture";
 import { createAccount } from "../auth/accounts";
-import { PURGED_TABLES, RETENTION_DAYS } from "../users/lifecycle";
 import {
   CLEARED_TABLES,
   clearLedgerRows,
