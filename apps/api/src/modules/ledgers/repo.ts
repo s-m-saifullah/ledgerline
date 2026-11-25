@@ -1,5 +1,6 @@
+import { newId } from "@ledgerline/shared";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
-import type { DatabaseConnection } from "../../db/client";
+import type { DatabaseConnection, DatabaseTransaction } from "../../db/client";
 import { ledgerMembers, ledgers } from "../../db/schema";
 
 export function ledgerRepository(db: DatabaseConnection, userId: string) {
@@ -73,4 +74,35 @@ export async function listLedgerOwners(db: DatabaseConnection) {
     )
     .orderBy(asc(ledgerMembers.createdAt));
   return [...new Map(rows.map((row) => [row.id, row])).values()];
+}
+
+/** A ledger's time zone: null when none is set or the ledger does not exist. */
+export async function findTimeZone(db: DatabaseConnection, ledgerId: string) {
+  const [row] = await db
+    .select({ timeZone: ledgers.timeZone })
+    .from(ledgers)
+    .where(eq(ledgers.id, ledgerId));
+  return row?.timeZone ?? null;
+}
+
+/** A new ledger in USD with the person as its only owner (ADR 0048); returns its id. Call it inside a transaction. */
+export async function insertOwnLedger(tx: DatabaseTransaction, userId: string) {
+  const ledgerId = newId();
+  await tx
+    .insert(ledgers)
+    .values({ id: ledgerId, name: "Personal ledger", baseCurrency: "USD" });
+  await tx.insert(ledgerMembers).values({ ledgerId, userId, role: "owner" });
+  return ledgerId;
+}
+
+/** Takes the row lock of a live ledger the person owns; false (and no lock) for anyone else or a deleted ledger. */
+export async function lockForOwner(
+  tx: DatabaseTransaction,
+  actorId: string,
+  ledgerId: string,
+) {
+  const found = await tx.execute(
+    sql`SELECT ledgers.id FROM ledgers INNER JOIN ledger_members ON ledger_members.ledger_id = ledgers.id WHERE ledgers.id = ${ledgerId} AND ledgers.deleted_at IS NULL AND ledger_members.user_id = ${actorId} AND ledger_members.role = 'owner' AND ledger_members.deleted_at IS NULL FOR UPDATE OF ledgers`,
+  );
+  return found.rows.length > 0;
 }

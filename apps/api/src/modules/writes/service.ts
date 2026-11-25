@@ -1,9 +1,8 @@
 import { createHash } from "node:crypto";
 import { idempotencyKeySchema, type JsonValue } from "@ledgerline/shared";
-import { sql } from "drizzle-orm";
 import type { Database, DatabaseTransaction } from "../../db/client";
 import { ApiProblem } from "../../lib/problem";
-import { requireLedgerWrite } from "../ledgers/service";
+import { lockLedgerForOwner, requireLedgerWrite } from "../ledgers/service";
 import { writeRepository } from "./repo";
 
 export type WriteIdentity = { actorId: string; ledgerId: string; key: string };
@@ -71,9 +70,7 @@ export async function runFinancialWrite(
     const repo = writeRepository(tx, input.actorId, input.ledgerId);
     await repo.lock(input.key);
     if (input.exclusive)
-      await tx.execute(
-        sql`SELECT ledgers.id FROM ledgers INNER JOIN ledger_members ON ledger_members.ledger_id = ledgers.id WHERE ledgers.id = ${input.ledgerId} AND ledgers.deleted_at IS NULL AND ledger_members.user_id = ${input.actorId} AND ledger_members.role = 'owner' AND ledger_members.deleted_at IS NULL FOR UPDATE OF ledgers`,
-      );
+      await lockLedgerForOwner(tx, input.actorId, input.ledgerId);
     // Recheck access inside the transaction, including before cached-response replay.
     await requireLedgerWrite(tx, input.actorId, input.ledgerId);
     const previous = await repo.find(input.key);

@@ -154,11 +154,6 @@ for (const path of sources) {
 
 const authTables = ["user", "twoFactor", "session", "account", "verification"];
 const allowedTables: Record<string, string[]> = {
-  "TEMPORARY, each removed by a later commit of WP-24": [
-    "modules/auth/accounts -> ledgers",
-    "modules/auth/accounts -> ledgerMembers",
-    "modules/receivables/repo -> ledgers",
-  ],
   "the Better Auth tables: the sign-in, Profile and people code may use them directly (ADR 0057)":
     [
       "modules/me/service -> account",

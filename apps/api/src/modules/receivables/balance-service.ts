@@ -2,6 +2,7 @@ import { localDate, type Money, monthRange } from "@ledgerline/shared";
 import type { DatabaseConnection } from "../../db/client";
 import { ApiProblem } from "../../lib/problem";
 import { latestRates } from "../currencies/service";
+import { ledgerTimeZone } from "../ledgers/service";
 import { convertOrConflict } from "../transactions/pricing";
 import { receivableRepository } from "./repo";
 export function safeOwed(value: bigint | string) {
@@ -90,7 +91,7 @@ export async function paidMonth(
   month?: string,
 ) {
   if (month) return month;
-  const zone = await receivableRepository(db, ledgerId).timeZone();
+  const zone = await ledgerTimeZone(db, ledgerId);
   return localDate(new Date(), zone).slice(0, 7);
 }
 /** What each client paid in a month: per service currency, and in the base currency as saved. */
