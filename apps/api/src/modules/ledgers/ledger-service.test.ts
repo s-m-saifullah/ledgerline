@@ -14,6 +14,7 @@ const [ownerId, editorId, strangerId] = [newId(), newId(), newId()];
 const zonedLedger = newId();
 const plainLedger = newId();
 const deletedLedger = newId();
+const leftLedger = newId();
 const createdLedgers: string[] = [];
 
 /** Whether another connection can take the ledger's row lock right now (it cannot while a transaction holds it). */
@@ -49,6 +50,7 @@ beforeAll(async () => {
       baseCurrency: "USD",
       deletedAt: new Date(),
     },
+    { id: leftLedger, name: "Left", baseCurrency: "USD" },
   ]);
   await db
     .update(ledgers)
@@ -58,11 +60,23 @@ beforeAll(async () => {
     { ledgerId: plainLedger, userId: ownerId, role: "owner" },
     { ledgerId: plainLedger, userId: editorId, role: "editor" },
     { ledgerId: deletedLedger, userId: ownerId, role: "owner" },
+    {
+      ledgerId: leftLedger,
+      userId: ownerId,
+      role: "owner",
+      deletedAt: new Date(),
+    },
   ]);
 });
 
 afterAll(async () => {
-  const all = [zonedLedger, plainLedger, deletedLedger, ...createdLedgers];
+  const all = [
+    zonedLedger,
+    plainLedger,
+    deletedLedger,
+    leftLedger,
+    ...createdLedgers,
+  ];
   await db.delete(ledgerMembers).where(inArray(ledgerMembers.ledgerId, all));
   await db.delete(ledgers).where(inArray(ledgers.id, all));
   await db
@@ -126,10 +140,11 @@ describe("lockLedgerForOwner", () => {
     expect(await canLock(plainLedger)).toBe(true);
   });
 
-  it("takes no lock for an editor, a stranger, a ledger that is deleted or one that does not exist", async () => {
+  it("takes no lock for an editor, a stranger, an owner whose membership was removed, a deleted ledger or one that does not exist", async () => {
     await db.transaction(async (tx) => {
       expect(await lockLedgerForOwner(tx, editorId, plainLedger)).toBe(false);
       expect(await lockLedgerForOwner(tx, strangerId, plainLedger)).toBe(false);
+      expect(await lockLedgerForOwner(tx, ownerId, leftLedger)).toBe(false);
       expect(await lockLedgerForOwner(tx, ownerId, deletedLedger)).toBe(false);
       expect(await lockLedgerForOwner(tx, ownerId, newId())).toBe(false);
       expect(await canLock(plainLedger)).toBe(true);
