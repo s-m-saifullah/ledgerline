@@ -9,6 +9,7 @@ import type { Config } from "../../config";
 import type { Database } from "../../db/client";
 import { createActor, readErrors, security } from "../../lib/route-helpers";
 import type { Auth } from "../auth/service";
+import { ledgerToday } from "../ledgers/service";
 import { accountsCsv, categoriesCsv, transactionsCsv } from "./service";
 
 const csvBody = z.string().describe("CSV file (UTF-8 with a byte-order mark).");
@@ -18,8 +19,8 @@ function sendCsv(
   reply: FastifyReply,
   name: string,
   body: NodeJS.ReadableStream,
+  day: string,
 ) {
-  const day = new Date().toISOString().slice(0, 10);
   return reply
     .header("content-type", "text/csv; charset=utf-8")
     .header(
@@ -33,10 +34,16 @@ function sendCsv(
 
 export async function exportRoutes(
   instance: FastifyInstance,
-  { db, auth }: { db: Database; config: Config; auth: Auth },
+  {
+    db,
+    auth,
+    now = () => new Date(),
+  }: { db: Database; config: Config; auth: Auth; now?: () => Date },
 ) {
   const app = instance.withTypeProvider<ZodTypeProvider>();
   const actor = createActor(auth);
+  /** The file name carries the ledger's own date; asked after the file is ready, so a caller without access never gets here. */
+  const today = (ledgerId: string) => ledgerToday(db, ledgerId, now());
   const schema = (summary: string, description: string) => ({
     summary,
     description: `${description} Read-only. The file is generated while it is sent from one consistent snapshot and is never stored on the server; nothing is cached (\`Cache-Control: no-store\`).`,
@@ -66,6 +73,7 @@ export async function exportRoutes(
           request.params.ledgerId,
           request.query,
         ),
+        await today(request.params.ledgerId),
       ),
   );
   app.get(
@@ -81,6 +89,7 @@ export async function exportRoutes(
         reply,
         "accounts",
         await accountsCsv(db, await actor(request), request.params.ledgerId),
+        await today(request.params.ledgerId),
       ),
   );
   app.get(
@@ -96,6 +105,7 @@ export async function exportRoutes(
         reply,
         "categories",
         await categoriesCsv(db, await actor(request), request.params.ledgerId),
+        await today(request.params.ledgerId),
       ),
   );
 }

@@ -10,7 +10,7 @@ import { ApiProblem } from "../../lib/problem";
 import { accountOpeningOverview } from "../accounts/home-service";
 import { categoryReportRows } from "../categories/report-service";
 import { ratesUpTo } from "../currencies/service";
-import { requireLedgerRead } from "../ledgers/service";
+import { ledgerToday, requireLedgerRead } from "../ledgers/service";
 import { postedBalance } from "../transactions/balance-service";
 import { spendingByCategoryMonth } from "../transactions/budget-service";
 import { convertOrConflict } from "../transactions/pricing-service";
@@ -187,18 +187,20 @@ export async function getNetWorthReport(
   ledgerId: string,
   to: string,
   months: number,
+  now: Date = new Date(),
 ): Promise<NetWorthReport> {
   const list = monthsEndingAt(to, months);
   const first = list[0] as string;
-  const today = new Date().toISOString().slice(0, 10);
-  const asOf = (month: string) => {
-    const end = monthRange(month).end;
-    return end < today ? end : today;
-  };
-  const last = asOf(to);
   return db.transaction(
     async (tx) => {
       const ledger = await requireLedgerRead(tx, actorId, ledgerId);
+      // "Today" is the ledger's own day, so a ledger far from UTC does not see a half day too early or late.
+      const today = await ledgerToday(tx, ledgerId, now);
+      const asOf = (month: string) => {
+        const end = monthRange(month).end;
+        return end < today ? end : today;
+      };
+      const last = asOf(to);
       const baseCurrency = ledger.baseCurrency;
       const accounts = await accountOpeningOverview(tx, ledgerId);
       const totals = await accountTotalsByMonth(

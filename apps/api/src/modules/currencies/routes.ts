@@ -48,7 +48,14 @@ export async function currencyRoutes(
     config,
     auth,
     fetchRate,
-  }: { db: Database; config: Config; auth: Auth; fetchRate: RateFetcher },
+    now = () => new Date(),
+  }: {
+    db: Database;
+    config: Config;
+    auth: Auth;
+    fetchRate: RateFetcher;
+    now?: () => Date;
+  },
 ) {
   const app = instance.withTypeProvider<ZodTypeProvider>();
   const actor = createActor(auth);
@@ -190,6 +197,7 @@ export async function currencyRoutes(
           db,
           await financialWriteIdentity(auth, config, request),
           request.body,
+          now(),
         ),
       ),
   );
@@ -242,6 +250,7 @@ export async function currencyRoutes(
           await financialWriteIdentity(auth, config, request),
           request.body,
           fetchRate,
+          now(),
         ),
       ),
   );

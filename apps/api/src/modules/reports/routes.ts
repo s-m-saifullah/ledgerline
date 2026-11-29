@@ -21,7 +21,11 @@ import {
 
 export async function reportRoutes(
   instance: FastifyInstance,
-  { db, auth }: { db: Database; config: Config; auth: Auth },
+  {
+    db,
+    auth,
+    now = () => new Date(),
+  }: { db: Database; config: Config; auth: Auth; now?: () => Date },
 ) {
   const app = instance.withTypeProvider<ZodTypeProvider>();
   const actor = createActor(auth);
@@ -91,6 +95,7 @@ export async function reportRoutes(
         request.params.ledgerId,
         request.query.to,
         request.query.months,
+        now(),
       ),
   );
 }

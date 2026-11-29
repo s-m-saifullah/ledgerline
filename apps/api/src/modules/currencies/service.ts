@@ -11,7 +11,11 @@ import {
 } from "@ledgerline/shared";
 import type { Database, DatabaseConnection } from "../../db/client";
 import { ApiProblem } from "../../lib/problem";
-import { requireLedgerRead, requireLedgerWrite } from "../ledgers/service";
+import {
+  ledgerTomorrow,
+  requireLedgerRead,
+  requireLedgerWrite,
+} from "../ledgers/service";
 import {
   runFinancialWrite,
   type WriteContext,
@@ -57,8 +61,6 @@ function currencyDto(
 function conflict(field: string, message: string): never {
   throw new ApiProblem(409, "Conflict", message, [{ field, message }]);
 }
-const tomorrow = () =>
-  new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
 export async function listCurrencies(
   db: Database,
@@ -199,6 +201,7 @@ export function setRate(
   db: Database,
   identity: WriteIdentity,
   body: SetExchangeRate,
+  now: Date = new Date(),
 ) {
   const { expectedVersion, ...rest } = body;
   const request =
@@ -209,7 +212,7 @@ export function setRate(
     "PUT exchange-rates",
     request,
     async (context, rates) => {
-      if (body.date > tomorrow())
+      if (body.date > (await ledgerTomorrow(context.tx, context.ledgerId, now)))
         conflict("date", "A rate cannot be set for a future date.");
       const base = await baseOf(context);
       if (body.code === base)
@@ -291,6 +294,7 @@ export async function refreshRates(
   identity: WriteIdentity,
   body: { code?: string | undefined },
   fetchRate: RateFetcher,
+  now: Date = new Date(),
 ) {
   const planned = await db.transaction(async (tx) => {
     const ledger = await requireLedgerWrite(
@@ -319,14 +323,15 @@ export async function refreshRates(
     identity,
     "POST exchange-rates/refresh",
     request,
-    async (_context, rates) => {
+    async (context, rates) => {
+      const latest = await ledgerTomorrow(context.tx, context.ledgerId, now);
       const result: RefreshRatesResult = {
         updated: 0,
         keptManual: 0,
         failed: [],
       };
       for (const [code, found] of fetched) {
-        if (!found || found.date > tomorrow()) {
+        if (!found || found.date > latest) {
           result.failed.push(code);
           continue;
         }
