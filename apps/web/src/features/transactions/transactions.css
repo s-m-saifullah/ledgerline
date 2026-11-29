@@ -192,6 +192,17 @@
 .tx-sheet p {
   margin: 4px 0 0;
 }
+/* The Date range select is a form field like the combo fields above it: 48 px tall, the same text size (16 px on a phone). */
+.tx-sheet .category-select select {
+  min-height: 48px;
+  padding: 12px 40px 12px 12px;
+  font-size: 14px;
+}
+@container app (max-width: 699.98px) {
+  .tx-sheet .category-select select {
+    font-size: var(--field-text);
+  }
+}
 .tx-sheet-dates {
   display: grid;
   grid-template-columns: 1fr;
