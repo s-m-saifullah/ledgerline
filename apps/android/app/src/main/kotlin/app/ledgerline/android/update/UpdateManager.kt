@@ -121,7 +121,7 @@ class UpdateManager @Inject constructor(
         val before = _state.value
         _state.value = UpdateState.Checking
         try {
-            val newest = chooseRelease(source.releases())
+            val newest = recentReleases(source.releases(), 1).firstOrNull()
             store.lastCheckMillis = clock.nowMillis()
             if (newest != null && newest.code > installed.code) {
                 _found.value = newest

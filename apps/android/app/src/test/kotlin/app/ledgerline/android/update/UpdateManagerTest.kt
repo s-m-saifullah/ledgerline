@@ -147,7 +147,7 @@ class UpdateManagerTest {
 
     @Test
     fun theSameOrAnOlderReleaseIsUpToDateAndClearsAStaleNotice() {
-        store.found = chooseRelease(listOf(github("android-v0.1.3")))
+        store.found = recentReleases(listOf(github("android-v0.1.3"))).first()
         manager = build(installedCode = 103)
         assertNull(manager.found.value)
         manager.checkNow()
