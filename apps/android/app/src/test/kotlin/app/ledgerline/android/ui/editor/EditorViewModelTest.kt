@@ -11,6 +11,7 @@ import app.ledgerline.android.mirror.entry
 import app.ledgerline.android.mirror.id
 import app.ledgerline.android.mirror.page
 import app.ledgerline.android.mirror.tag
+import app.ledgerline.android.mirror.tagLink
 import app.ledgerline.android.mirror.toRows
 import app.ledgerline.android.outbox.FakeServer
 import app.ledgerline.android.outbox.FakeWallClock
@@ -104,7 +105,7 @@ class EditorViewModelTest {
                     account(4, name = "Client").copy(contactId = id(99)),
                     account(5, name = "Old").copy(archivedAt = Stamp),
                 ),
-                tags = listOf(tag(30, name = "work")),
+                tags = listOf(tag(30, name = "work"), tag(31, name = "trip")),
                 transactions = listOf(
                     entry(10, accountN = 1, amount = -1_000, payee = "Grocer").copy(categoryId = id(20), time = "18:20"),
                     entry(11, accountN = 1, amount = -3_000, payee = "Split").copy(isSplit = true),
@@ -114,7 +115,13 @@ class EditorViewModelTest {
                     entry(41, accountN = 2, amount = 500, kind = "transfer", payee = null).copy(transferId = "t1", time = "08:30"),
                     entry(42, accountN = 1, amount = -700, kind = "transfer", payee = null).copy(transferId = "t2"),
                     entry(43, accountN = 2, amount = 700, kind = "transfer", payee = null).copy(transferId = "t2"),
+                    entry(46, accountN = 1, amount = -300, kind = "transfer", payee = null).copy(transferId = "t3"),
+                    entry(47, accountN = 2, amount = 300, kind = "transfer", payee = null).copy(transferId = "t3"),
+                    entry(48, accountN = 1, amount = -1_000, kind = "transfer", payee = null).copy(transferId = "t5"),
+                    entry(49, accountN = 3, amount = 150_000, kind = "transfer", payee = null)
+                        .copy(transferId = "t5", amount = app.ledgerline.api.Money(150_000, "JPY")),
                 ),
+                links = listOf(tagLink(1, 46, 30), tagLink(2, 47, 30), tagLink(3, 42, 30), tagLink(4, 43, 30)),
             ).copy(categories = listOf(category(20, "Food"), category(21, "Fun", parent = 20), category(22, "Salary", "income"))).toRows(ledger),
             "c",
             Stamp,
@@ -614,5 +621,157 @@ class EditorViewModelTest {
         val back = editor(restarted()).opened(EditorTarget.Entry(id(11)), "s-same")
         assertEquals(ReadOnly.Split, back.readOnly)
         assertEquals("Split", back.form.payee)
+    }
+
+    private fun transferJson(from: Int, to: Int, minor: Long, date: String = "2026-10-20", time: String? = null, note: String? = null, tags: List<Int>? = null, received: String? = null): String =
+        """{"fromAccountId":"${id(from)}","toAccountId":"${id(to)}","amount":{"amount":$minor,"currency":"USD"},""" +
+            (received?.let { """"receivedAmount":$it,""" } ?: "") +
+            """"date":"$date","time":${time?.let { "\"$it\"" } ?: "null"},"note":${note?.let { "\"$it\"" } ?: "null"}""" +
+            (tags?.let { ""","tagIds":[${it.joinToString(",") { n -> "\"${id(n)}\"" }}]""" } ?: "") + "}"
+
+    @Test
+    fun aNewTransferCanBeTagged() = runBlocking {
+        val vm = editor()
+        vm.opened(EditorTarget.New())
+        vm.update { it.copy(mode = EntryMode.Transfer, accountId = id(1), amount = "50", tagIds = listOf(id(30))) }
+        vm.update { it.copy(toAccountId = id(2)) }
+        vm.save()
+        vm.saved()
+        assertEquals("transfer.create", rows().single().type)
+        assertEquals(transferJson(1, 2, 5_000, date = "2026-10-22", tags = listOf(30)), rows().single().body)
+    }
+
+    @Test
+    fun aTransfersTagsAreShownAndAnEditThatLeavesThemAloneSendsNoTags() = runBlocking {
+        val vm = editor()
+        val state = vm.opened(EditorTarget.Entry(id(47)))
+        assertEquals(listOf(id(30)), state.form.tagIds)
+        assertEquals(listOf("trip", "work"), state.tags.map { it.label })
+        vm.update { it.copy(amount = "4") }
+        vm.save()
+        vm.saved()
+        assertEquals(transferJson(1, 2, 400), rows().single().body)
+    }
+
+    @Test
+    fun changingATransfersTagsSendsThemAndClearingThemSendsAnEmptyList() = runBlocking {
+        val vm = editor()
+        vm.opened(EditorTarget.Entry(id(47)))
+        vm.update { it.copy(tagIds = it.tagIds + id(31)) }
+        vm.save()
+        vm.saved()
+        assertEquals(transferJson(1, 2, 300, tags = listOf(30, 31)), rows().single().body)
+        val clearing = editor()
+        clearing.opened(EditorTarget.Entry(id(47)))
+        clearing.update { it.copy(tagIds = emptyList()) }
+        clearing.save()
+        clearing.saved()
+        assertEquals(transferJson(1, 2, 300, tags = emptyList()), rows().single().body)
+    }
+
+    @Test
+    fun editingATaggedUnsentTransferAgainKeepsItsTags() = runBlocking {
+        val first = editor()
+        first.opened(EditorTarget.New())
+        first.update { it.copy(mode = EntryMode.Transfer, accountId = id(1), amount = "50", tagIds = listOf(id(30))) }
+        first.update { it.copy(toAccountId = id(2)) }
+        first.save()
+        first.saved()
+        val transferId = rows().single().entityId
+        val again = editor()
+        assertEquals(listOf(id(30)), again.opened(EditorTarget.Transfer(transferId)).form.tagIds)
+        again.update { it.copy(note = "rent") }
+        again.save()
+        again.saved()
+        val row = rows().single()
+        assertEquals("transfer.create", row.type)
+        assertEquals(transferJson(1, 2, 5_000, date = "2026-10-22", note = "rent", tags = listOf(30)), row.body)
+    }
+
+    @Test
+    fun aTransferWithAFeeShowsItsFactsAndLetsOnlyTheTagsChange() = runBlocking {
+        val vm = editor()
+        val state = vm.opened(EditorTarget.Transfer("t2"))
+        assertEquals(ReadOnly.TransferExtras, state.readOnly)
+        val facts = state.facts!!
+        assertEquals(listOf("Checking", "Cash"), listOf(facts.fromAccount, facts.toAccount))
+        assertEquals(listOf(700L to "USD", 700L to "USD"), listOf(facts.sent to facts.sentCurrency, facts.received to facts.receivedCurrency))
+        assertEquals(listOf(id(30)), state.form.tagIds)
+        vm.update { it.copy(amount = "1", note = "x", accountId = id(2), tagIds = it.tagIds + id(31)) }
+        val shown = vm.state.value!!
+        assertEquals("7.00", shown.form.amount)
+        assertEquals("", shown.form.note)
+        assertEquals(id(1), shown.form.accountId)
+        assertEquals(listOf(id(30), id(31)), shown.form.tagIds)
+        vm.save()
+        vm.saved()
+        val row = rows().single()
+        assertEquals("transfer.update", row.type)
+        assertEquals("t2", row.entityId)
+        assertEquals(transferJson(1, 2, 700, tags = listOf(30, 31)), row.body)
+    }
+
+    @Test
+    fun aTransferOfTwoCurrenciesSendsItsReceivedAmountAndKeepsEverythingElse() = runBlocking {
+        val vm = editor()
+        val state = vm.opened(EditorTarget.Transfer("t5"))
+        assertEquals(ReadOnly.TransferExtras, state.readOnly)
+        assertEquals(listOf(1_000L to "USD", 150_000L to "JPY"), state.facts!!.let { listOf(it.sent to it.sentCurrency, it.received to it.receivedCurrency) })
+        vm.update { it.copy(tagIds = listOf(id(30))) }
+        vm.save()
+        vm.saved()
+        assertEquals(
+            transferJson(1, 3, 1_000, tags = listOf(30), received = """{"amount":150000,"currency":"JPY"}"""),
+            rows().single().body,
+        )
+    }
+
+    @Test
+    fun savingATagsOnlyTransferWithTheSameTagsSendsNothingAndItCannotBeDeleted() = runBlocking {
+        val vm = editor()
+        vm.opened(EditorTarget.Transfer("t2"))
+        vm.delete()
+        assertEquals(false, vm.state.value!!.saving || vm.state.value!!.done)
+        vm.save()
+        assertTrue(vm.saved().done)
+        assertTrue(rows().isEmpty())
+    }
+
+    @Test
+    fun aPendingTagChangeOfAFeeTransferStillOpensAsTagsOnlyWithItsTags() = runBlocking {
+        val vm = editor()
+        vm.opened(EditorTarget.Transfer("t2"))
+        vm.update { it.copy(tagIds = emptyList()) }
+        vm.save()
+        vm.saved()
+        val again = editor().opened(EditorTarget.Transfer("t2"))
+        assertEquals(ReadOnly.TransferExtras, again.readOnly)
+        assertEquals(emptyList<String>(), again.form.tagIds)
+        assertEquals(700L, again.facts!!.sent)
+    }
+
+    @Test
+    fun aRejectedTagChangeOfAFeeTransferOpensAsTagsOnlyAndIsSentAgainInOnePiece() = runBlocking {
+        val vm = editor()
+        vm.opened(EditorTarget.Transfer("t2"))
+        vm.update { it.copy(tagIds = it.tagIds + id(31)) }
+        vm.save()
+        vm.saved()
+        val batch = outbox.takeBatch(ledger)
+        outbox.settle(ledger, batch, listOf(rejected(batch.single().id)))
+        val fixing = editor()
+        val state = fixing.opened(EditorTarget.Fix(batch.single().id))
+        assertEquals(ReadOnly.TransferExtras, state.readOnly)
+        assertEquals(listOf(id(30), id(31)), state.form.tagIds)
+        fixing.save()
+        fixing.saved()
+        val row = rows().single()
+        assertEquals(transferJson(1, 2, 700, tags = listOf(30, 31)), row.body)
+        assertNull(rows().find { it.id == batch.single().id })
+    }
+
+    @Test
+    fun aSplitEntryHasNoTransferFacts() = runBlocking {
+        assertNull(editor().opened(EditorTarget.Entry(id(11))).facts)
     }
 }
