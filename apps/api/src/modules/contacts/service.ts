@@ -18,7 +18,7 @@ import {
   requireNoReceivables,
 } from "../receivables/balance-service";
 import { runFinancialWrite, type WriteIdentity } from "../writes/service";
-import { nextVersion } from "../writes/version";
+import { nextVersion, requireVersionUpdate } from "../writes/version";
 import { type ContactRow, contactRepository } from "./repo";
 
 const required = (r: ContactRow | undefined) => {
@@ -164,7 +164,7 @@ export function saveContact(
         body: await dto(
           c.tx,
           c.ledgerId,
-          required(
+          requireVersionUpdate(
             await repo.update(id, expectedVersion, { ...fields, version }),
           ),
         ),
@@ -208,7 +208,7 @@ export function contactAction(
           "Conflict",
           "This client already has that archive state.",
         );
-      const row = required(
+      const row = requireVersionUpdate(
         await repo.update(id, expectedVersion, {
           version,
           ...(action === "delete"

@@ -81,19 +81,17 @@ export function contactRepository(db: DatabaseConnection, ledgerId: string) {
         version: number;
       },
     ) =>
-      (
-        await db
-          .update(contacts)
-          .set(changes)
-          .where(
-            and(
-              scope,
-              eq(contacts.id, id),
-              isNull(contacts.deletedAt),
-              eq(contacts.version, expectedVersion),
-            ),
-          )
-          .returning()
-      )[0],
+      db
+        .update(contacts)
+        .set(changes)
+        .where(
+          and(
+            scope,
+            eq(contacts.id, id),
+            isNull(contacts.deletedAt),
+            eq(contacts.version, expectedVersion),
+          ),
+        )
+        .returning(),
   };
 }

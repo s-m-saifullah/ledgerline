@@ -12,6 +12,8 @@ The receipt and mutation commit together. An advisory transaction lock serialize
 
 For editable rows, require `expectedVersion`. Scope updates by ledger, ID, active state **and expected version**, increment the version, and use `requireVersionUpdate(returnedRows)` to detect a concurrent edit. `nextVersion(current, expected)` validates a loaded version but does not replace the SQL version predicate. Apply transfer/split changes in the same transaction.
 
+One other pattern is allowed: lock the row first (`FOR UPDATE`), then call `nextVersion` and update without a version predicate. A transfer does this, because its two rows are locked together and one answer covers both. The lock is what makes it safe, so never use it on a row that was read without one.
+
 In the web client, create `prepareFinancialWrite(path, method, body)` once for a user action and reuse its returned function for retries. A changed action needs a new prepared function. `ApiError` exposes status and field details to forms.
 
 Integration tests use probe routes and a disposable table exclusively in `ledgerline_test`; no test endpoint is registered in the production app.
