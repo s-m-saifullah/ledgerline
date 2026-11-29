@@ -34,6 +34,7 @@ data class TransferValues(
     val date: String,
     val time: String?,
     val note: String?,
+    val tagIds: List<String> = emptyList(),
 )
 
 private fun money(amount: Long, currency: String) = buildJsonObject {
@@ -73,12 +74,33 @@ fun entryChanges(before: ShownEntry, values: EntryValues): JsonObject = buildJso
     if (values.tagIds.toSet() != before.tagIds.toSet()) put("tagIds", ids(values.tagIds))
 }
 
-/** The body of `POST /transfers`, and of `PATCH /transfers/{id}`, which replaces the whole transfer. */
-fun transferBody(values: TransferValues): JsonObject = buildJsonObject {
+/**
+ * The body of `POST /transfers`, and of `PATCH /transfers/{id}`, which replaces the whole transfer. The tags go in when
+ * [includeTags] says so: a create sends them when it has some, an update only when they changed (the server keeps the
+ * tags of an update that leaves them out, and an empty list clears them).
+ */
+fun transferBody(values: TransferValues, includeTags: Boolean = values.tagIds.isNotEmpty()): JsonObject = buildJsonObject {
     put("fromAccountId", values.fromAccountId)
     put("toAccountId", values.toAccountId)
     put("amount", money(values.amount, values.currency))
     put("date", values.date)
     put("time", text(values.time))
     put("note", text(values.note))
+    if (includeTags) put("tagIds", ids(values.tagIds))
+}
+
+/**
+ * `PATCH /transfers/{id}` for a transfer the phone does not edit (it has a fee, a bonus or two currencies) when only its
+ * tags change: every field as it is, the received amount when the currencies differ, and the new tags. The server's
+ * update leaves a fee and a bonus alone and keeps the saved rate unless one is sent, so nothing else moves.
+ */
+fun transferTagsBody(from: ShownEntry, to: ShownEntry, tagIds: List<String>): JsonObject = buildJsonObject {
+    put("fromAccountId", from.accountId)
+    put("toAccountId", to.accountId)
+    put("amount", money(-from.amount, from.currency))
+    if (to.currency != from.currency || to.amount != -from.amount) put("receivedAmount", money(to.amount, to.currency))
+    put("date", from.date)
+    put("time", text(from.time))
+    put("note", text(from.note))
+    put("tagIds", ids(tagIds))
 }

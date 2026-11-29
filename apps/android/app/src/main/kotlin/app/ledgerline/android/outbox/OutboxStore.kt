@@ -176,12 +176,22 @@ class OutboxStore @Inject constructor(
             val latest = outbox.latestPending(ledgerId, entityId)
             if (latest != null && !latest.attempted) {
                 check(latest.action != "delete") { "This entry is being deleted." }
-                val body = if (merge) JsonObject(parse(latest.body) + changes) else changes
+                val body = if (merge) JsonObject(parse(latest.body) + changes) else withTagsKept(changes, parse(latest.body))
                 outbox.update(latest.copy(body = body.toString(), editedAt = now()))
             } else {
                 insert(ledgerId, kind, "update", entityId, expectedVersion(ledgerId, kind, entityId), changes.toString())
             }
         }
+    }
+
+    /**
+     * A transfer's new body replaces the pending one, and it leaves its tags out when they did not change since the
+     * change it replaces (the form compares with what the phone shows, which already holds that change). Those tags
+     * stay, or an edit of a transfer not yet sent would drop the tags it was made or last changed with.
+     */
+    private fun withTagsKept(changes: JsonObject, pending: JsonObject): JsonObject {
+        val tags = pending["tagIds"]
+        return if ("tagIds" in changes || tags == null) changes else JsonObject(changes + ("tagIds" to tags))
     }
 
     private suspend fun delete(ledgerId: String, kind: String, entityId: String, body: JsonObject) {

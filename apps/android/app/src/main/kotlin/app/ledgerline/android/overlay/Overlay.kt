@@ -154,11 +154,12 @@ object Overlay {
         )
     }
 
-    /** A transfer update carries every field; the outgoing leg is the negative one. */
+    /** A transfer update carries every field (the received amount too, when the currencies differ); the outgoing leg is the negative one. */
     private fun editedLeg(leg: ShownEntry, body: JsonObject): ShownEntry {
-        val money = body.getValue("amount").jsonObject
-        val amount = money.getValue("amount").jsonPrimitive.long
         val outgoing = leg.amount < 0
+        // The receiving leg has its own amount and currency when the accounts differ in currency.
+        val money = (body["receivedAmount"] as? JsonObject)?.takeIf { !outgoing } ?: body.getValue("amount").jsonObject
+        val amount = money.getValue("amount").jsonPrimitive.long
         return leg.copy(
             accountId = body.text(if (outgoing) "fromAccountId" else "toAccountId")!!,
             amount = if (outgoing) -amount else amount,
