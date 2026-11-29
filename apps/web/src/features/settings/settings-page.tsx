@@ -12,6 +12,7 @@ import { useContext, useState } from "react";
 import { Toast, toastDuration } from "../../components/toast";
 import {
   AmountEntryContext,
+  DateRangeContext,
   PrivacyControlContext,
   SignOutContext,
   ThemeContext,
@@ -36,6 +37,7 @@ export function SettingsPage() {
   const { centsFirst, setCentsFirst } = useContext(AmountEntryContext);
   const { show: showTotal, setShow: setShowTotal } =
     useContext(TotalCardContext);
+  const { rolling, setRolling } = useContext(DateRangeContext);
   const signOut = useContext(SignOutContext);
   // One notice for the whole page; its number restarts the timer when the same words come twice in a row.
   const [notice, setNotice] = useState<{ id: number; text: string } | null>(
@@ -97,6 +99,12 @@ export function SettingsPage() {
                 hint="Adds up the filtered list"
                 checked={showTotal}
                 onChange={setShowTotal}
+              />
+              <SwitchRow
+                title="Count back from today"
+                hint="Off uses whole calendar months"
+                checked={rolling}
+                onChange={setRolling}
               />
             </ListCard>
           </section>

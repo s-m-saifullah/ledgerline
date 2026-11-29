@@ -14,7 +14,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getAllAccounts } from "../../lib/accounts";
 import { ApiError, getLedgers } from "../../lib/api";
 import { getCategories, prepareCategorySave } from "../../lib/categories";
-import { PrivacyContext, TotalCardContext } from "../../lib/preferences";
+import {
+  DateRangeContext,
+  PrivacyContext,
+  TotalCardContext,
+} from "../../lib/preferences";
 import { queryKeys } from "../../lib/query-keys";
 import { getTags, prepareTagCreate } from "../../lib/tags";
 import { getTransactions, getTransactionTotals } from "../../lib/transactions";
@@ -169,6 +173,7 @@ function mount(
   {
     privacy = false,
     card = { show: true, open: false, setOpen: () => {} } as Card,
+    rolling = true,
   } = {},
 ) {
   router.search = search;
@@ -178,7 +183,9 @@ function mount(
     <QueryClientProvider client={client}>
       <PrivacyContext value={privacy}>
         <TotalCardContext value={{ ...card, setShow: () => {} }}>
-          <TransactionsPage />
+          <DateRangeContext value={{ rolling, setRolling: () => {} }}>
+            <TransactionsPage />
+          </DateRangeContext>
         </TotalCardContext>
       </PrivacyContext>
     </QueryClientProvider>
@@ -890,15 +897,26 @@ describe("Clear filters", () => {
 });
 
 describe("the Filters sheet", () => {
-  async function open(search: Record<string, unknown> = {}) {
+  // Today is 2026-11-14 for every test here, so the date range choices (and the one a range in the address is) are the same each day.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-14T12:00:00"));
+  });
+  afterEach(() => vi.useRealTimers());
+  async function open(
+    search: Record<string, unknown> = {},
+    options: { rolling?: boolean } = {},
+  ) {
     pages([entry()]);
-    mount(search);
+    mount(search, options);
     await screen.findByRole("button", { name: /Open transaction/ });
     await userEvent.click(screen.getByRole("button", { name: /^Filters/ }));
     return screen.findByRole("dialog", { name: "Filters" });
   }
   const field = (dialog: HTMLElement, name: string) =>
     within(dialog).getByRole("combobox", { name });
+  const rangeSelect = (dialog: HTMLElement) =>
+    within(dialog).getByRole("combobox", { name: "Date range" });
   const sent = (search: Record<string, unknown>) => ({
     to: "/transactions",
     search,
@@ -935,19 +953,20 @@ describe("the Filters sheet", () => {
       accountId: "a2",
       categoryId: "c3",
       tagId: "g1",
-      from: "2026-10-01",
-      to: "2026-10-31",
+      from: "2026-09-10",
+      to: "2026-10-20",
       status: "cleared",
     });
     expect(field(dialog, "Account")).toHaveValue("Cash");
     expect(field(dialog, "Category")).toHaveValue("Pay");
     expect(field(dialog, "Tag")).toHaveValue("Holiday");
+    expect(rangeSelect(dialog)).toHaveValue("custom");
     expect(
       within(dialog).getByLabelText("From date", { exact: true }),
-    ).toHaveValue("2026-10-01");
+    ).toHaveValue("2026-09-10");
     expect(
       within(dialog).getByLabelText("To date", { exact: true }),
-    ).toHaveValue("2026-10-31");
+    ).toHaveValue("2026-10-20");
     expect(
       within(dialog).getByRole("radio", { name: "Cleared" }),
     ).toBeChecked();
@@ -956,12 +975,11 @@ describe("the Filters sheet", () => {
   it("lists every account, category and tag, with archived ones marked", async () => {
     const dialog = await open();
     await userEvent.click(field(dialog, "Account"));
-    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
-      "All accounts",
-      "Checking",
-      "Cash",
-      "Old account (archived)",
-    ]);
+    expect(
+      within(screen.getByRole("listbox"))
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["All accounts", "Checking", "Cash", "Old account (archived)"]);
     await userEvent.keyboard("{Escape}");
     await userEvent.click(field(dialog, "Category"));
     expect(
@@ -1032,6 +1050,7 @@ describe("the Filters sheet", () => {
 
   it("applies a date once it is a whole date, and accepts the same day for both ends", async () => {
     const dialog = await open();
+    await userEvent.selectOptions(rangeSelect(dialog), "Custom");
     fireEvent.change(
       within(dialog).getByLabelText("From date", { exact: true }),
       { target: { value: "2026-10-10" } },
@@ -1072,31 +1091,37 @@ describe("the Filters sheet", () => {
       within(dialog).getByLabelText("From date", { exact: true }),
     ).toHaveValue("2026-10-01");
     rerender({});
-    await waitFor(() =>
-      expect(
-        within(dialog).getByLabelText("From date", { exact: true }),
-      ).toHaveValue(""),
-    );
+    await waitFor(() => expect(rangeSelect(dialog)).toHaveValue("any"));
+    expect(
+      within(dialog).queryByLabelText("From date", { exact: true }),
+    ).toBeNull();
     expect(field(dialog, "Account")).toHaveValue("");
   });
 
   it("Reset all clears the sheet's filters, keeps the search and the kind, and empties the dates", async () => {
-    const dialog = await open({
+    pages([entry()]);
+    const { rerender } = mount({
       text: "x",
       kind: "income",
       accountId: "a2",
       from: "2026-10-01",
       status: "pending",
     });
+    await screen.findByRole("button", { name: /Open transaction/ });
+    await userEvent.click(screen.getByRole("button", { name: /^Filters/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Filters" });
     await userEvent.click(
       within(dialog).getByRole("button", { name: "Reset all" }),
     );
     expect(router.navigate).toHaveBeenCalledWith(
       sent({ text: "x", kind: "income" }),
     );
+    // The address follows what was sent.
+    rerender({ text: "x", kind: "income" });
+    await waitFor(() => expect(rangeSelect(dialog)).toHaveValue("any"));
     expect(
-      within(dialog).getByLabelText("From date", { exact: true }),
-    ).toHaveValue("");
+      within(dialog).queryByLabelText("From date", { exact: true }),
+    ).toBeNull();
   });
 
   it("closes the open list on Escape first, then the sheet", async () => {
@@ -1125,7 +1150,11 @@ describe("the Filters sheet", () => {
       vi.mocked(prepareCategorySave).mockReturnValue(saved("new-cat"));
       const dialog = await open({ text: "x" });
       await userEvent.type(field(dialog, "Category"), "Pets");
-      expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      expect(
+        within(screen.getByRole("listbox"))
+          .getAllByRole("option")
+          .map((o) => o.textContent),
+      ).toEqual([
         "Create expense category “Pets”",
         "Create income category “Pets”",
       ]);
@@ -1250,5 +1279,216 @@ describe("the Filters sheet", () => {
       expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
       expect(prepareTagCreate).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("the Date range choice in the Filters sheet", () => {
+  // Today is 2026-11-14. Counting back from today: the last 3 months are 2026-08-15 to 2026-11-14; as whole calendar months, 2026-08-01 to 2026-10-31.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-14T12:00:00"));
+  });
+  afterEach(() => vi.useRealTimers());
+  async function open(
+    search: Record<string, unknown> = {},
+    options: { rolling?: boolean } = {},
+  ) {
+    pages([entry()]);
+    mount(search, options);
+    await screen.findByRole("button", { name: /Open transaction/ });
+    await userEvent.click(screen.getByRole("button", { name: /^Filters/ }));
+    return screen.findByRole("dialog", { name: "Filters" });
+  }
+  const select = (dialog: HTMLElement) =>
+    within(dialog).getByRole("combobox", { name: "Date range" });
+  const sent = (search: Record<string, unknown>) => ({
+    to: "/transactions",
+    search,
+    replace: true,
+  });
+  const dateBox = (dialog: HTMLElement, name: "From date" | "To date") =>
+    within(dialog).queryByLabelText(name, { exact: true });
+
+  it("offers Any date, the five ranges and Custom, in that order", async () => {
+    const dialog = await open();
+    expect(
+      within(select(dialog))
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual([
+      "Any date",
+      "This month",
+      "Previous month",
+      "Last 3 months",
+      "Last 6 months",
+      "Last year",
+      "Custom",
+    ]);
+  });
+
+  it("starts on Any date with no date boxes", async () => {
+    const dialog = await open();
+    expect(select(dialog)).toHaveValue("any");
+    expect(dateBox(dialog, "From date")).toBeNull();
+    expect(dateBox(dialog, "To date")).toBeNull();
+  });
+
+  it("applies both dates of a range at once and keeps the search, the kind and the other filters", async () => {
+    const dialog = await open({ text: "x", kind: "income", accountId: "a2" });
+    await userEvent.selectOptions(select(dialog), "This month");
+    expect(router.navigate).toHaveBeenLastCalledWith(
+      sent({
+        text: "x",
+        kind: "income",
+        accountId: "a2",
+        from: "2026-11-01",
+        to: "2026-11-30",
+      }),
+    );
+  });
+
+  it.each([
+    ["Previous month", "2026-10-01", "2026-10-31"],
+    ["Last 3 months", "2026-08-15", "2026-11-14"],
+    ["Last 6 months", "2026-05-15", "2026-11-14"],
+    ["Last year", "2025-11-15", "2026-11-14"],
+  ])(
+    "%s counts back from today by default: %s to %s",
+    async (label, from, to) => {
+      const dialog = await open();
+      await userEvent.selectOptions(select(dialog), label);
+      expect(router.navigate).toHaveBeenLastCalledWith(sent({ from, to }));
+    },
+  );
+
+  it.each([
+    ["This month", "2026-11-01", "2026-11-30"],
+    ["Previous month", "2026-10-01", "2026-10-31"],
+    ["Last 3 months", "2026-08-01", "2026-10-31"],
+    ["Last 6 months", "2026-05-01", "2026-10-31"],
+    ["Last year", "2025-01-01", "2025-12-31"],
+  ])(
+    "%s is whole calendar months when the setting is off: %s to %s",
+    async (label, from, to) => {
+      const dialog = await open({}, { rolling: false });
+      await userEvent.selectOptions(select(dialog), label);
+      expect(router.navigate).toHaveBeenLastCalledWith(sent({ from, to }));
+    },
+  );
+
+  it("shows the range a date range in the address is, and no date boxes", async () => {
+    const dialog = await open({ from: "2026-11-01", to: "2026-11-30" });
+    expect(select(dialog)).toHaveValue("thisMonth");
+    expect(dateBox(dialog, "From date")).toBeNull();
+    cleanup();
+    const other = await open({ from: "2026-08-15", to: "2026-11-14" });
+    expect(select(other)).toHaveValue("last3Months");
+  });
+
+  it("knows the range of the setting that is on, and Custom for the other one", async () => {
+    const calendar = { from: "2026-08-01", to: "2026-10-31" };
+    const dialog = await open(calendar, { rolling: false });
+    expect(select(dialog)).toHaveValue("last3Months");
+    cleanup();
+    const counting = await open(calendar);
+    expect(select(counting)).toHaveValue("custom");
+    expect(dateBox(counting, "From date")).toHaveValue("2026-08-01");
+  });
+
+  it("shows Custom, with the dates in their boxes, for a range that is not one of them or has only one end", async () => {
+    const dialog = await open({ from: "2026-11-01", to: "2026-11-13" });
+    expect(select(dialog)).toHaveValue("custom");
+    expect(dateBox(dialog, "From date")).toHaveValue("2026-11-01");
+    expect(dateBox(dialog, "To date")).toHaveValue("2026-11-13");
+    cleanup();
+    const one = await open({ to: "2026-11-30" });
+    expect(select(one)).toHaveValue("custom");
+    expect(dateBox(one, "To date")).toHaveValue("2026-11-30");
+  });
+
+  it("clears both dates with Any date", async () => {
+    const dialog = await open({
+      text: "x",
+      from: "2026-11-01",
+      to: "2026-11-30",
+    });
+    await userEvent.selectOptions(select(dialog), "Any date");
+    expect(router.navigate).toHaveBeenLastCalledWith(sent({ text: "x" }));
+  });
+
+  it("opens the date boxes with Custom, keeping the dates the range had, and applies nothing by itself", async () => {
+    const dialog = await open({ from: "2026-11-01", to: "2026-11-30" });
+    await userEvent.selectOptions(select(dialog), "Custom");
+    expect(router.navigate).not.toHaveBeenCalled();
+    expect(select(dialog)).toHaveValue("custom");
+    expect(dateBox(dialog, "From date")).toHaveValue("2026-11-01");
+    expect(dateBox(dialog, "To date")).toHaveValue("2026-11-30");
+  });
+
+  it("stays on Custom while a date is typed, even when it makes a range that has a name", async () => {
+    const dialog = await open();
+    await userEvent.selectOptions(select(dialog), "Custom");
+    fireEvent.change(dateBox(dialog, "From date") as HTMLElement, {
+      target: { value: "2026-11-01" },
+    });
+    router.search = { from: "2026-11-01" };
+    fireEvent.change(dateBox(dialog, "To date") as HTMLElement, {
+      target: { value: "2026-11-30" },
+    });
+    expect(router.navigate).toHaveBeenLastCalledWith(
+      sent({ from: "2026-11-01", to: "2026-11-30" }),
+    );
+    expect(select(dialog)).toHaveValue("custom");
+  });
+
+  it("closes the date boxes again when another choice is made", async () => {
+    const dialog = await open();
+    await userEvent.selectOptions(select(dialog), "Custom");
+    expect(dateBox(dialog, "From date")).not.toBeNull();
+    await userEvent.selectOptions(select(dialog), "Any date");
+    expect(dateBox(dialog, "From date")).toBeNull();
+  });
+
+  it("says a backwards range is wrong only while Custom shows", async () => {
+    pages([entry()]);
+    const { rerender } = mount({ from: "2026-11-10" });
+    await screen.findByRole("button", { name: /Open transaction/ });
+    await userEvent.click(screen.getByRole("button", { name: /^Filters/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Filters" });
+    fireEvent.change(dateBox(dialog, "To date") as HTMLElement, {
+      target: { value: "2026-11-02" },
+    });
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      "Choose an end date on or after the start date.",
+    );
+    await userEvent.selectOptions(select(dialog), "Last year");
+    rerender({ from: "2025-11-15", to: "2026-11-14" });
+    await waitFor(() => expect(select(dialog)).toHaveValue("lastYear"));
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+  });
+
+  it("Reset all closes Custom and shows Any date", async () => {
+    const dialog = await open();
+    await userEvent.selectOptions(select(dialog), "Custom");
+    expect(dateBox(dialog, "From date")).not.toBeNull();
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Reset all" }),
+    );
+    expect(select(dialog)).toHaveValue("any");
+    expect(dateBox(dialog, "From date")).toBeNull();
+  });
+
+  it("counts the date range once on the Filters button", async () => {
+    pages([entry()]);
+    mount({ from: "2026-11-01", to: "2026-11-30" });
+    expect(
+      await screen.findByRole("button", { name: /^Filters.*1/ }),
+    ).toBeInTheDocument();
+    cleanup();
+    pages([entry()]);
+    mount({ from: "2026-11-01", to: "2026-11-30", accountId: "a1" });
+    expect(
+      await screen.findByRole("button", { name: /^Filters.*2/ }),
+    ).toBeInTheDocument();
   });
 });

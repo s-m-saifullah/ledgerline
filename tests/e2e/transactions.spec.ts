@@ -204,6 +204,25 @@ test("groups days, loads stable cursor pages, retains URL filters and hides amou
   // Each choice applies at once; the account and the category are found by typing their names.
   await chooseFilter(filters, "Account", "Checking");
   await chooseFilter(filters, "Category", "Food");
+  // A named range fills both dates at once (here the whole previous month, by the browser's own calendar) ...
+  const range = filters.getByLabel("Date range", { exact: true });
+  await range.selectOption({ label: "Previous month" });
+  const previous = await page.evaluate(() => {
+    const day = (date: Date) =>
+      `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    const now = new Date();
+    return [
+      day(new Date(now.getFullYear(), now.getMonth() - 1, 1)),
+      day(new Date(now.getFullYear(), now.getMonth(), 0)),
+    ];
+  });
+  await expect(page).toHaveURL(new RegExp(`from=${previous[0]}`));
+  await expect(page).toHaveURL(new RegExp(`to=${previous[1]}`));
+  // ... and Custom shows the two date boxes, which keep the dates it had.
+  await range.selectOption({ label: "Custom" });
+  await expect(filters.getByLabel("From date", { exact: true })).toHaveValue(
+    previous[0] as string,
+  );
   await filters.getByLabel("From date", { exact: true }).fill("2026-10-06");
   await filters.getByLabel("To date", { exact: true }).fill("2026-10-06");
   await filters.getByRole("radio", { name: "Cleared", exact: true }).click();

@@ -47,3 +47,29 @@ describe("the total card's preferences", () => {
     expect(localStorage.getItem("ledgerline.totalOpen")).toBe("true");
   });
 });
+
+// Whether "Last 3 months", "Last 6 months" and "Last year" count back from today (the default) or are whole calendar months.
+describe("the date range preference", () => {
+  it("counts back from today until a choice was kept", () => {
+    const { result } = renderHook(() => usePreferences());
+    expect(result.current.rollingRanges).toBe(true);
+  });
+
+  it("keeps the choice and reads it back on the next load", () => {
+    const first = renderHook(() => usePreferences());
+    act(() => first.result.current.setRollingRanges(false));
+    expect(localStorage.getItem("ledgerline.rollingRanges")).toBe("false");
+    first.unmount();
+    const second = renderHook(() => usePreferences());
+    expect(second.result.current.rollingRanges).toBe(false);
+    act(() => second.result.current.setRollingRanges(true));
+    expect(localStorage.getItem("ledgerline.rollingRanges")).toBe("true");
+  });
+
+  it("is kept apart from the total card's choices", () => {
+    const { result } = renderHook(() => usePreferences());
+    act(() => result.current.setRollingRanges(false));
+    expect(result.current.showTotal).toBe(true);
+    expect(localStorage.getItem("ledgerline.showTotal")).toBe("true");
+  });
+});

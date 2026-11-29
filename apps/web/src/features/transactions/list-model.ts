@@ -15,9 +15,12 @@ const sheetKeys = [
   "status",
 ] as const;
 
-/** How many of the sheet's filters are set, for the count on the Filters button. A category counts once. */
+/** How many of the sheet's filters are set, for the count on the Filters button. A category counts once, and so does a date range. */
 export function countFilters(filters: TransactionFilters) {
-  return sheetKeys.filter((key) => !!filters[key]).length;
+  const own = sheetKeys.filter(
+    (key) => key !== "from" && key !== "to" && !!filters[key],
+  ).length;
+  return own + (filters.from || filters.to ? 1 : 0);
 }
 /** Whether anything is applied at all (the search, a chip or a sheet filter), for Clear filters. */
 export function hasAnyFilter(filters: TransactionFilters) {

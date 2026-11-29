@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   AmountEntryContext,
+  DateRangeContext,
   PrivacyControlContext,
   SignOutContext,
   ThemeContext,
@@ -75,6 +76,7 @@ function mount(
     privateMode?: boolean;
     centsFirst?: boolean;
     showTotal?: boolean;
+    rolling?: boolean;
   } = {},
 ) {
   stubServer();
@@ -82,6 +84,7 @@ function mount(
   const setPrivateMode = vi.fn();
   const setCentsFirst = vi.fn();
   const setShowTotal = vi.fn();
+  const setRolling = vi.fn();
   const signOut = vi.fn();
   render(
     <QueryClientProvider
@@ -108,7 +111,11 @@ function mount(
                   setOpen: () => {},
                 }}
               >
-                <SettingsPage />
+                <DateRangeContext
+                  value={{ rolling: props.rolling ?? true, setRolling }}
+                >
+                  <SettingsPage />
+                </DateRangeContext>
               </TotalCardContext>
             </AmountEntryContext>
           </PrivacyControlContext>
@@ -116,7 +123,14 @@ function mount(
       </SignOutContext>
     </QueryClientProvider>,
   );
-  return { setTheme, setPrivateMode, setCentsFirst, setShowTotal, signOut };
+  return {
+    setTheme,
+    setPrivateMode,
+    setCentsFirst,
+    setShowTotal,
+    setRolling,
+    signOut,
+  };
 }
 const group = (name: string) =>
   screen.getByRole("region", { name }) as HTMLElement;
@@ -239,6 +253,30 @@ describe("SettingsPage", () => {
     expect(total).toHaveAttribute("aria-checked", "false");
     await userEvent.click(total);
     expect(setShowTotal).toHaveBeenCalledWith(true);
+    await screen.findByText("Two-factor");
+  });
+
+  it("counts the last months back from today with a second switch, on by default, and one short hint", async () => {
+    const { setRolling } = mount();
+    const count = within(group("Transactions")).getByRole("switch", {
+      name: "Count back from today",
+    });
+    expect(count).toHaveAttribute("aria-checked", "true");
+    expect(count).toHaveAccessibleDescription("Off uses whole calendar months");
+    await userEvent.click(count);
+    expect(setRolling).toHaveBeenCalledWith(false);
+    await screen.findByText("Two-factor");
+  });
+
+  it("shows the count-back switch off when whole calendar months are chosen, and turns it on again", async () => {
+    cleanup();
+    const { setRolling } = mount({ rolling: false });
+    const count = within(group("Transactions")).getByRole("switch", {
+      name: "Count back from today",
+    });
+    expect(count).toHaveAttribute("aria-checked", "false");
+    await userEvent.click(count);
+    expect(setRolling).toHaveBeenCalledWith(true);
     await screen.findByText("Two-factor");
   });
 

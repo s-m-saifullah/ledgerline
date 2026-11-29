@@ -197,7 +197,7 @@ describe("groupDays: a transfer is one row", () => {
 });
 
 describe("filters", () => {
-  it("counts the filters the sheet owns, one each", () => {
+  it("counts the filters the sheet owns, one each (the date range is one)", () => {
     expect(countFilters({})).toBe(0);
     expect(countFilters({ accountId: "a" })).toBe(1);
     expect(
@@ -209,7 +209,15 @@ describe("filters", () => {
         to: "2026-10-31",
         status: "pending",
       }),
-    ).toBe(6);
+    ).toBe(5);
+  });
+  it("counts a date range once, whether it has one end or both", () => {
+    expect(countFilters({ from: "2026-10-01" })).toBe(1);
+    expect(countFilters({ to: "2026-10-31" })).toBe(1);
+    expect(countFilters({ from: "2026-10-01", to: "2026-10-31" })).toBe(1);
+    expect(
+      countFilters({ accountId: "a", from: "2026-10-01", to: "2026-10-31" }),
+    ).toBe(2);
   });
   it("does not count the search or the kind chips", () => {
     expect(countFilters({ text: "coffee", kind: "expense" })).toBe(0);
