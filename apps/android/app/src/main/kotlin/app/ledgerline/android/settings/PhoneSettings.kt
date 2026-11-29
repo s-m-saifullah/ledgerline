@@ -49,7 +49,7 @@ interface PhoneSettings {
     /** How long the Transactions filters stay. Until the app closes by default. */
     val filterKeep: StateFlow<FilterKeep>
 
-    /** Look for a newer release once a day when the app opens (ADR 0043). On by default; the Settings button always works. */
+    /** Look for a newer release when the app opens, at most every four hours (ADR 0043). On by default; the Settings button always works. */
     val autoUpdateCheck: StateFlow<Boolean>
 
     /** Transactions shows its Total card while a filter is applied (the web's "Show the total"). On by default. */

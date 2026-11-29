@@ -49,4 +49,10 @@ class UpdateAddressTest {
         assertTrue(release.enabled)
         assertFalse(release.copy(certPin = "").enabled)
     }
+
+    @Test
+    fun theReleasesPageIsTheRepositorysOwnAndTheDebugBuildHasNone() {
+        assertEquals("https://github.com/owner/repo/releases", release.releasesPage)
+        assertEquals(null, debug.releasesPage)
+    }
 }

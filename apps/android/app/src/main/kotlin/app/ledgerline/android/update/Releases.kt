@@ -46,6 +46,9 @@ data class UpdateConfig(
     fun releasesUrl() = "$apiBase/repos/$repo/releases?per_page=30"
 
     fun assetUrl(tag: String, name: String) = "$downloadBase/$repo/releases/download/$tag/$name"
+
+    /** The repository's releases page, which the update screen links to for earlier versions; none in the debug build (a scratch host). */
+    val releasesPage: String? get() = if (allowCleartext) null else "$downloadBase/$repo/releases"
 }
 
 val UpdateJson = Json { ignoreUnknownKeys = true }

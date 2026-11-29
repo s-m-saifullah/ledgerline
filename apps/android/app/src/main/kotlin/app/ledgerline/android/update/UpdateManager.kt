@@ -87,6 +87,9 @@ class UpdateManager @Inject constructor(
 
     val state: StateFlow<UpdateState> = _state.asStateFlow()
 
+    /** The releases page the update screen links to, or null when this build has none. */
+    val releasesPage: String? get() = config.releasesPage
+
     /** Whether this build can check at all (a release build without the pinned certificate cannot). */
     val enabled: Boolean get() = config.enabled
 

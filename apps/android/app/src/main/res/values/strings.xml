@@ -530,7 +530,7 @@
     <string name="updates_title">Updates</string>
     <string name="updates_installed">Installed</string>
     <string name="updates_auto">Check for updates automatically</string>
-    <string name="updates_auto_detail">Once a day when the app opens</string>
+    <string name="updates_auto_detail">At most every 4 hours when the app opens</string>
     <string name="updates_check">Check for updates</string>
     <string name="updates_check_again">Check again</string>
     <string name="updates_checking">Checking for a newer version…</string>
@@ -538,6 +538,7 @@
     <string name="updates_available">Version %1$s is available</string>
     <string name="updates_available_size">Version %1$s is available (%2$s)</string>
     <string name="updates_whats_new">What\'s new</string>
+    <string name="updates_earlier">Earlier versions on GitHub</string>
     <string name="updates_no_notes">No notes were written for this version.</string>
     <string name="updates_download">Download</string>
     <string name="updates_downloading">Downloading…</string>

@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -30,6 +31,7 @@ import app.ledgerline.android.ui.design.CardTitle
 import app.ledgerline.android.ui.design.LedgerCard
 import app.ledgerline.android.ui.design.GroupedListCard
 import app.ledgerline.android.ui.design.RowHeight
+import app.ledgerline.android.ui.design.ScreenMargin
 import app.ledgerline.android.ui.design.TopBar
 import app.ledgerline.android.ui.design.tabular
 import app.ledgerline.android.ui.design.PrimaryButton
@@ -47,34 +49,55 @@ class UpdateActions(
     val download: () -> Unit,
     val cancel: () -> Unit,
     val install: () -> Unit,
+    val openReleases: () -> Unit,
 )
 
 /** The update screen, opened from Settings or a notice. The system Back gesture returns to Settings. */
 @Composable
 fun UpdateScreen(onBack: () -> Unit, bottomSpace: Dp, modifier: Modifier = Modifier, viewModel: UpdateViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val recent by viewModel.recent.collectAsStateWithLifecycle()
+    val page = viewModel.releasesPage
+    val links = LocalUriHandler.current
     BackHandler(onBack = onBack)
     UpdateContent(
         installed = BuildConfig.VERSION_NAME.removeSuffix("-debug"),
         state = state,
-        actions = UpdateActions(onBack, viewModel::checkNow, viewModel::download, viewModel::cancel, viewModel::install),
+        recent = recent,
+        releasesLink = page != null,
+        // The phone's own browser, only on a tap; with no browser to open it the tap does nothing.
+        actions = UpdateActions(
+            onBack, viewModel::checkNow, viewModel::download, viewModel::cancel, viewModel::install,
+            openReleases = { page?.let { runCatching { links.openUri(it) } } },
+        ),
         bottomSpace = bottomSpace,
         modifier = modifier,
     )
 }
 
-/** The update screen as plain data (ADR 0045): the installed version, where the update stands, and what the buttons do. */
+/**
+ * The update screen as plain data (ADR 0045): the installed version, where the update stands, the changelog of the
+ * [recent] releases (kept on the phone, so it shows in every state) with a link to earlier ones when [releasesLink], and
+ * what the buttons do.
+ */
 @Composable
-fun UpdateContent(installed: String, state: UpdateState, actions: UpdateActions, bottomSpace: Dp, modifier: Modifier = Modifier) {
-    val release = releaseOf(state)
+fun UpdateContent(
+    installed: String,
+    state: UpdateState,
+    recent: List<Release>,
+    releasesLink: Boolean,
+    actions: UpdateActions,
+    bottomSpace: Dp,
+    modifier: Modifier = Modifier,
+) {
     Column(modifier) {
         TopBar(stringResource(R.string.updates_title), onBack = actions.onBack)
-        UpdateList(installed, state, release, actions, bottomSpace)
+        UpdateList(installed, state, recent, releasesLink, actions, bottomSpace)
     }
 }
 
 @Composable
-private fun UpdateList(installed: String, state: UpdateState, release: Release?, actions: UpdateActions, bottomSpace: Dp) {
+private fun UpdateList(installed: String, state: UpdateState, recent: List<Release>, releasesLink: Boolean, actions: UpdateActions, bottomSpace: Dp) {
     LazyColumn(contentPadding = PaddingValues(top = CardGap, bottom = bottomSpace), verticalArrangement = Arrangement.spacedBy(CardGap)) {
         item {
             GroupedListCard {
@@ -128,28 +151,35 @@ private fun UpdateList(installed: String, state: UpdateState, release: Release?,
                 }
             }
         }
-        if (release != null) {
+        if (recent.isNotEmpty()) {
             item {
                 LedgerCard {
-                    CardTitle(stringResource(R.string.updates_whats_new), release.name)
-                    Text(
-                        release.notes.ifBlank { stringResource(R.string.updates_no_notes) },
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(top = 12.dp),
-                    )
+                    CardTitle(stringResource(R.string.updates_whats_new))
+                    recent.forEach { release ->
+                        Text(
+                            release.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(top = 16.dp).semantics { heading() },
+                        )
+                        Text(
+                            release.notes.ifBlank { stringResource(R.string.updates_no_notes) },
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
                 }
             }
         }
+        if (releasesLink) {
+            item {
+                SecondaryButton(
+                    stringResource(R.string.updates_earlier),
+                    actions.openReleases,
+                    Modifier.fillMaxWidth().padding(horizontal = ScreenMargin),
+                )
+            }
+        }
     }
-}
-
-private fun releaseOf(state: UpdateState): Release? = when (state) {
-    is UpdateState.Available -> state.release
-    is UpdateState.Downloading -> state.release
-    is UpdateState.Ready -> state.release
-    is UpdateState.Installing -> state.release
-    is UpdateState.Failed -> state.release
-    else -> null
 }
 
 private fun problemText(problem: UpdateProblem): Int = when (problem) {

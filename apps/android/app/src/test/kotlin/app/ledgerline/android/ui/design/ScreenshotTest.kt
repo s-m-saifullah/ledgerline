@@ -745,8 +745,14 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
         "android-v0.1.3", "0.1.3", 103, longNotes, "ledgerline-android-0.1.3.apk", 12_582_912, "ledgerline-android-0.1.3.apk.sha256",
     )
 
+    private val olderRelease = sampleRelease.copy(tag = "android-v0.1.2", name = "0.1.2", code = 102, notes = "- A fix for the lock screen on some phones.")
+    private val oldestRelease = sampleRelease.copy(tag = "android-v0.1.1", name = "0.1.1", code = 101, notes = "")
+
     private fun updateScreen(name: String, state: app.ledgerline.android.update.UpdateState) = shot(name, Tab.More) {
-        app.ledgerline.android.ui.update.UpdateContent("0.1.2", state, app.ledgerline.android.ui.update.UpdateActions({}, {}, {}, {}, {}), ListBottomSpace)
+        app.ledgerline.android.ui.update.UpdateContent(
+            "0.1.2", state, listOf(sampleRelease, olderRelease, oldestRelease), true,
+            app.ledgerline.android.ui.update.UpdateActions({}, {}, {}, {}, {}, {}), ListBottomSpace,
+        )
     }
 
     @Test
