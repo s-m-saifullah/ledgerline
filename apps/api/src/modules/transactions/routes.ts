@@ -7,6 +7,8 @@ import {
   transactionListSchema,
   transactionParamsSchema,
   transactionSchema,
+  transactionTotalsQuerySchema,
+  transactionTotalsSchema,
   updateTransactionSchema,
 } from "@ledgerline/shared";
 import type { FastifyInstance } from "fastify";
@@ -25,6 +27,7 @@ import { financialWriteIdentity, sendFinancialWrite } from "../writes/http";
 import {
   createTransaction,
   deleteTransaction,
+  filteredTotals,
   getTransaction,
   listTransactions,
   restoreTransaction,
@@ -55,6 +58,28 @@ export async function transactionRoutes(
     },
     async (request) =>
       listTransactions(
+        db,
+        await actor(request),
+        request.params.ledgerId,
+        request.query,
+      ),
+  );
+  app.get(
+    "/api/v1/ledgers/:ledgerId/transactions/totals",
+    {
+      schema: {
+        summary: "Total the filtered transactions",
+        description:
+          "Read-only. Adds up the entries the list would show for the same filters (without a cursor or limit), one row per currency: the positive amounts, the negative amounts, their sum and how many entries. Pending entries and both legs of a transfer count, as the list shows them; a split entry counts whole. A currency with no entries has no row.",
+        tags: ["Transactions"],
+        security,
+        params: ledgerParamsSchema,
+        querystring: transactionTotalsQuerySchema,
+        response: { 200: transactionTotalsSchema, ...errors },
+      },
+    },
+    async (request) =>
+      filteredTotals(
         db,
         await actor(request),
         request.params.ledgerId,

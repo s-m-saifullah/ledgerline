@@ -6,6 +6,7 @@ import {
   type Money,
   type RestoreTransaction,
   type TransactionListQuery,
+  type TransactionTotalsQuery,
   transactionSchema,
   type UpdateTransaction,
 } from "@ledgerline/shared";
@@ -326,6 +327,44 @@ export async function listTransactions(
     },
     { isolationLevel: "repeatable read" },
   );
+}
+/** What the entries a list filter finds add up to, per currency; a sum past the exact range answers 409 like Home's. */
+export async function filteredTotals(
+  db: Database,
+  actorId: string,
+  ledgerId: string,
+  query: TransactionTotalsQuery,
+) {
+  await requireLedgerRead(db, actorId, ledgerId);
+  const exact = (value: string) => {
+    const amount = BigInt(value);
+    if (
+      amount < BigInt(Number.MIN_SAFE_INTEGER) ||
+      amount > BigInt(Number.MAX_SAFE_INTEGER)
+    )
+      throw new ApiProblem(
+        409,
+        "Conflict",
+        "These totals exceed the supported exact money range. Narrow the filters.",
+      );
+    return Number(amount);
+  };
+  const rows = await transactionRepository(db, ledgerId).totals(query);
+  return {
+    totals: rows.map((row) => {
+      const money = (value: string) => ({
+        amount: exact(value),
+        currency: row.currency,
+      });
+      return {
+        currency: row.currency,
+        moneyIn: money(row.moneyIn),
+        moneyOut: money(row.moneyOut),
+        net: money(row.net),
+        count: Number(row.count),
+      };
+    }),
+  };
 }
 export async function getTransaction(
   db: Database,
