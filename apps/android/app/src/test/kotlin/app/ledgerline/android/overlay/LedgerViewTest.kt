@@ -1,5 +1,6 @@
 package app.ledgerline.android.overlay
 
+import app.ledgerline.android.mirror.CurrencyTotal
 import app.ledgerline.android.mirror.EntryFilters
 import app.ledgerline.android.mirror.MirrorDatabase
 import app.ledgerline.android.mirror.MirrorStore
@@ -7,6 +8,7 @@ import app.ledgerline.android.mirror.Stamp
 import app.ledgerline.android.mirror.account
 import app.ledgerline.android.mirror.changes
 import app.ledgerline.android.mirror.entry
+import app.ledgerline.android.mirror.filteredTotals
 import app.ledgerline.android.mirror.id
 import app.ledgerline.android.mirror.tag
 import app.ledgerline.android.mirror.tagLink
@@ -15,6 +17,7 @@ import app.ledgerline.android.outbox.OutboxStore
 import app.ledgerline.android.outbox.json
 import app.ledgerline.android.outbox.memoryDatabase
 import app.ledgerline.android.outbox.outboxFor
+import app.ledgerline.api.Money
 import app.ledgerline.api.SyncPushResult
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -181,5 +184,85 @@ class LedgerViewTest {
         val account = EntryFilters(accountId = id(1))
         assertEquals(listOf("Newest", "Cinema"), payees(account, limit = 2))
         assertEquals(listOf("Newest"), payees(account, limit = 1))
+    }
+
+    private suspend fun total(filters: EntryFilters) = view.total(ledger, filters).first()
+
+    private fun usd(moneyIn: Long, moneyOut: Long, count: Int) =
+        listOf(CurrencyTotal("USD", moneyIn, moneyOut, moneyIn + moneyOut, count))
+
+    @Test
+    fun theTotalAddsUpEveryEntryTheFiltersFindNotOnlyAPage() = runBlocking {
+        assertEquals(usd(0, -1_500, 2), total(EntryFilters(accountId = id(1))))
+        assertEquals(usd(0, -500, 1), total(EntryFilters(text = "CINEMA")))
+        assertEquals(usd(0, -1_000, 1), total(EntryFilters(tagId = id(30))))
+        assertEquals(emptyList<CurrencyTotal>(), total(EntryFilters(text = "zzz")))
+    }
+
+    @Test
+    fun anUnsentEntryCountsInTheTotalWhenItMatchesTheFilters() = runBlocking {
+        outbox.createEntry(ledger, newEntry(2, 400, "Refund"))
+        outbox.createEntry(ledger, newEntry(2, -999, "Waiting", date = "2026-10-18", status = "pending"))
+        assertEquals(usd(400, -999, 2), total(EntryFilters(accountId = id(2))))
+        assertEquals(usd(0, -999, 1), total(EntryFilters(status = "pending")))
+        // Not matching the account filter: not counted.
+        assertEquals(usd(0, -1_500, 2), total(EntryFilters(accountId = id(1))))
+    }
+
+    @Test
+    fun anUnsentEditOrDeleteChangesTheTotalAtOnce() = runBlocking {
+        outbox.updateEntry(ledger, id(10), json("accountId" to id(2)))
+        assertEquals(usd(0, -500, 1), total(EntryFilters(accountId = id(1))))
+        assertEquals(usd(0, -1_000, 1), total(EntryFilters(accountId = id(2))))
+        outbox.deleteEntry(ledger, id(11))
+        assertEquals(emptyList<CurrencyTotal>(), total(EntryFilters(accountId = id(1))))
+    }
+
+    @Test
+    fun theTotalIsTheSumOfTheListWhenEveryPageIsShown() = runBlocking {
+        outbox.createEntry(ledger, newEntry(2, 400, "Refund"))
+        val filters = EntryFilters(accountId = id(2))
+        assertEquals(filteredTotals(view.entries(ledger, 1_000, filters).first().map { it.line }), total(filters))
+    }
+
+    /**
+     * The same rules as the server's `/transactions/totals` (docs/api-changes.md 0.1.58): money in the positive amounts,
+     * money out the negative ones, one row per currency in code order, pending entries and both legs of a transfer
+     * counted, a deleted entry never. The figures are worked out by hand from this ledger, as the API's own totals test does.
+     */
+    @Test
+    fun aLedgerOfEveryKindAddsUpAsTheServerDoes() = runBlocking {
+        val mixed = "ledger-mixed"
+        fun eur(n: Int, amount: Long) = entry(n, accountN = 2, amount = amount).copy(amount = Money(amount, "EUR"), baseAmount = Money(amount, "EUR"))
+        MirrorStore(database).replaceAll(
+            mixed,
+            changes(
+                accounts = listOf(account(1, name = "Checking"), account(2, name = "Euro", currency = "EUR")),
+                transactions = listOf(
+                    entry(10, amount = -1_000),
+                    entry(11, amount = -300),
+                    entry(12, amount = 5_000, kind = "income"),
+                    entry(13, amount = -700).copy(status = "pending"),
+                    eur(14, -250),
+                    eur(15, 400),
+                    entry(20, accountN = 1, amount = -4_800, kind = "transfer").copy(transferId = "t1"),
+                    entry(21, accountN = 2, amount = 4_800, kind = "transfer").copy(transferId = "t1"),
+                    entry(30, amount = -9_999, deletedAt = Stamp),
+                ),
+            ).toRows(mixed),
+            "c",
+            Stamp,
+        )
+        suspend fun of(filters: EntryFilters) = view.total(mixed, filters).first()
+        assertEquals(
+            listOf(CurrencyTotal("EUR", 400, -250, 150, 2), CurrencyTotal("USD", 9_800, -6_800, 3_000, 6)),
+            of(EntryFilters()),
+        )
+        assertEquals(listOf(CurrencyTotal("USD", 4_800, -4_800, 0, 2)), of(EntryFilters(kind = "transfer")))
+        assertEquals(listOf(CurrencyTotal("USD", 0, -700, -700, 1)), of(EntryFilters(status = "pending")))
+        assertEquals(
+            listOf(CurrencyTotal("EUR", 400, -250, 150, 2), CurrencyTotal("USD", 4_800, 0, 4_800, 1)),
+            of(EntryFilters(accountId = id(2))),
+        )
     }
 }
