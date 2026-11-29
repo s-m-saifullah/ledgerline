@@ -328,7 +328,7 @@ const total = (
   count,
 });
 const strip = () =>
-  screen.queryByRole("table", { name: /total of the filtered/i });
+  screen.queryByRole("region", { name: /total of the filtered/i });
 
 describe("the total of the filtered transactions", () => {
   it("is not asked for and not shown while no filter is applied", async () => {
@@ -346,7 +346,7 @@ describe("the total of the filtered transactions", () => {
       total("EUR", 0, -1200),
     ] as never);
     mount({ accountId: "a1", kind: "expense" });
-    const table = await screen.findByRole("table", {
+    const table = await screen.findByRole("region", {
       name: /total of the filtered/i,
     });
     expect(getTransactionTotals).toHaveBeenCalledWith(
@@ -354,27 +354,18 @@ describe("the total of the filtered transactions", () => {
       { accountId: "a1", kind: "expense" },
       expect.anything(),
     );
-    expect(
-      within(table)
-        .getAllByRole("columnheader")
-        .map((cell) => cell.textContent),
-    ).toEqual(["In", "Out", "Net"]);
-    const rows = within(table).getAllByRole("row").slice(1);
-    expect(rows.map((row) => row.textContent)).toEqual([
-      "+$2,000.00-$450.50+$1,549.50",
-      "€0.00-€12.00-€12.00",
+    const lines = [...table.querySelectorAll("dl")];
+    expect(lines.map((line) => line.textContent)).toEqual([
+      "In+$2,000.00Out-$450.50Net+$1,549.50",
+      "In€0.00Out-€12.00Net-€12.00",
     ]);
     // Money in is the accent, as everywhere; money out and a negative net are plain.
-    const cells = within(rows[0] as HTMLElement).getAllByRole("cell");
-    expect(cells.map((cell) => cell.classList.contains("tx-pos"))).toEqual([
-      true,
-      false,
-      true,
-    ]);
-    const negative = within(rows[1] as HTMLElement).getAllByRole("cell");
-    expect(negative.some((cell) => cell.classList.contains("tx-pos"))).toBe(
-      false,
-    );
+    const accent = (line: Element | undefined) =>
+      [...(line?.querySelectorAll("dd") ?? [])].map((cell) =>
+        cell.classList.contains("tx-pos"),
+      );
+    expect(accent(lines[0])).toEqual([true, false, true]);
+    expect(accent(lines[1])).toEqual([false, false, false]);
   });
 
   it("is hidden when nothing matches, and for a range that ends before it starts", async () => {
@@ -396,7 +387,7 @@ describe("the total of the filtered transactions", () => {
       total("USD", 1000, -500),
     ] as never);
     const { rerender } = mount({ kind: "expense" });
-    const first = await screen.findByRole("table", {
+    const first = await screen.findByRole("region", {
       name: /total of the filtered/i,
     });
     expect(first.closest(".tx-totals")).toHaveAttribute("aria-busy", "false");
@@ -427,7 +418,7 @@ describe("the total of the filtered transactions", () => {
       total("USD", 1000, -500),
     ] as never);
     mount({ kind: "expense" }, { privacy: true });
-    const table = await screen.findByRole("table", {
+    const table = await screen.findByRole("region", {
       name: /total of the filtered/i,
     });
     expect(table.textContent).not.toMatch(/\d/);

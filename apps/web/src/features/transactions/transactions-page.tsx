@@ -270,7 +270,6 @@ export function TransactionsPage() {
         ledgerId={ledger?.id}
         filters={filters}
         enabled={!rangeInvalid && hasAnyFilter(filters)}
-        listBusy={entries.isPlaceholderData}
       />
       <FiltersSheet
         open={sheetOpen}
