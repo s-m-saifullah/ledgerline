@@ -375,6 +375,14 @@ export function accountsForContact(
 ) {
   return accountRepository(db, ledgerId).forContact(contactId, lock);
 }
+/** The balance accounts of several clients in one read, by client. */
+export function accountsForContacts(
+  db: DatabaseConnection,
+  ledgerId: string,
+  contactIds: string[],
+) {
+  return accountRepository(db, ledgerId).forContacts(contactIds);
+}
 export function createContactAccount(
   db: DatabaseConnection,
   ledgerId: string,

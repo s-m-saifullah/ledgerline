@@ -3,6 +3,7 @@ import {
   computeBudgetPositions,
   copyBudgetsSchema,
   previousMonth,
+  rolloverStart,
   setBudgetSchema,
 } from "./budgets";
 import { newId } from "./index";
@@ -89,5 +90,81 @@ describe("budget requests", () => {
       copyBudgetsSchema.safeParse({ fromMonth: "2026-09", toMonth: "2026-10" })
         .success,
     ).toBe(true);
+  });
+});
+
+describe("where a rollover chain starts", () => {
+  const rows = (...spec: [string, boolean][]) =>
+    spec.map(([month, rollover]) => ({ month, rollover }));
+
+  it("is the month itself when it has no budget or does not roll over", () => {
+    expect(rolloverStart(rows(["2026-08", true]), "2026-09")).toBe("2026-09");
+    expect(
+      rolloverStart(rows(["2026-08", true], ["2026-09", false]), "2026-09"),
+    ).toBe("2026-09");
+  });
+
+  it("goes back while each month rolls over and the month before has a budget", () => {
+    expect(
+      rolloverStart(
+        rows(
+          ["2026-06", true],
+          ["2026-07", true],
+          ["2026-08", true],
+          ["2026-09", true],
+        ),
+        "2026-09",
+      ),
+    ).toBe("2026-06");
+    // A month with no budget breaks the chain; a month that does not roll over starts it.
+    expect(
+      rolloverStart(
+        rows(["2026-06", true], ["2026-08", true], ["2026-09", true]),
+        "2026-09",
+      ),
+    ).toBe("2026-08");
+    expect(
+      rolloverStart(
+        rows(
+          ["2026-06", true],
+          ["2026-07", false],
+          ["2026-08", true],
+          ["2026-09", true],
+        ),
+        "2026-09",
+      ),
+    ).toBe("2026-07");
+  });
+
+  it("crosses a year", () => {
+    expect(
+      rolloverStart(rows(["2025-12", false], ["2026-01", true]), "2026-01"),
+    ).toBe("2025-12");
+  });
+
+  it("leaves a month's position the same when only the chain's rows and spending are used", () => {
+    // Many small cases made from a fixed pattern: every month from 2025-10 to 2026-09, some missing, some not rolling over.
+    for (let seed = 1; seed <= 60; seed++) {
+      const all: { month: string; amount: number; rollover: boolean }[] = [];
+      const spent = new Map<string, number>();
+      for (let i = 0; i < 12; i++) {
+        const month = `${2025 + Math.floor((9 + i) / 12)}-${String(((9 + i) % 12) + 1).padStart(2, "0")}`;
+        if ((seed * (i + 3)) % 7 !== 0)
+          all.push({
+            month,
+            amount: 1000 + ((seed * 131 + i * 17) % 900),
+            rollover: (seed + i) % 4 !== 0,
+          });
+        spent.set(month, (seed * 37 + i * 211) % 1700);
+      }
+      const target = "2026-09";
+      const full = computeBudgetPositions(all, spent).get(target);
+      const start = rolloverStart(all, target);
+      const part = computeBudgetPositions(
+        all.filter((row) => row.month >= start),
+        new Map([...spent].filter(([month]) => month >= start)),
+      ).get(target);
+      expect(part, `seed ${seed}`).toEqual(full);
+    }
   });
 });

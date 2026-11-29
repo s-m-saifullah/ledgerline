@@ -69,12 +69,12 @@ export async function listCurrencies(
 ): Promise<CurrencyList> {
   const ledger = await requireLedgerRead(db, actorId, ledgerId);
   const rows = await currencyRepository(db, ledgerId).list();
-  const rates = rateRepository(db, ledgerId);
+  const latest = await rateRepository(db, ledgerId).latestFor(
+    rows.map((row) => row.code),
+  );
   return {
     baseCurrency: ledger.baseCurrency,
-    items: await Promise.all(
-      rows.map(async (row) => currencyDto(row, await rates.latest(row.code))),
-    ),
+    items: rows.map((row) => currencyDto(row, latest.get(row.code))),
   };
 }
 export async function listRates(
@@ -372,13 +372,10 @@ export async function latestRates(
   ledgerId: string,
   codes: string[],
 ) {
-  const rates = rateRepository(db, ledgerId);
-  const found = new Map<string, string>();
-  for (const code of [...new Set(codes)]) {
-    const row = await rates.latest(code);
-    if (row) found.set(code, rateDto(row).rate);
-  }
-  return found;
+  const latest = await rateRepository(db, ledgerId).latestFor([
+    ...new Set(codes),
+  ]);
+  return new Map([...latest].map(([code, row]) => [code, rateDto(row).rate]));
 }
 
 /**

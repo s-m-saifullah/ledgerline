@@ -39,6 +39,16 @@ export function convertOrConflict(
 }
 
 /**
+ * What a run of entries priced one after another can share: the ledger's base currency and the stored rate of each
+ * currency and date. A CSV import prices up to 5,000 rows in one write, so it reads each once, not once per row.
+ */
+export type PricingCache = {
+  base?: string;
+  rates: Map<string, string>;
+};
+export const newPricingCache = (): PricingCache => ({ rates: new Map() });
+
+/**
  * Price one entry (ADR 0022). The entry must be in its account's currency. In the base
  * currency the rate is exactly 1. Otherwise the rate is, in order: one set by hand, the
  * entry's saved rate when an edit keeps its currency, or the newest stored rate on or before
@@ -53,6 +63,7 @@ export async function priceEntry(
     manualRate?: string | undefined;
     keepRate?: string | undefined;
   },
+  cache?: PricingCache,
 ): Promise<EntryPricing> {
   const { currency } = input.amount;
   if (currency !== input.accountCurrency)
@@ -67,11 +78,10 @@ export async function priceEntry(
         },
       ],
     );
-  const base = await ledgerBaseCurrency(
-    context.tx,
-    context.actorId,
-    context.ledgerId,
-  );
+  const base =
+    cache?.base ??
+    (await ledgerBaseCurrency(context.tx, context.actorId, context.ledgerId));
+  if (cache) cache.base = base;
   if (currency === base) {
     if (
       input.manualRate !== undefined &&
@@ -93,12 +103,33 @@ export async function priceEntry(
   const rate =
     input.manualRate ??
     input.keepRate ??
-    (await lookupRate(context.tx, context.ledgerId, currency, base, input.date))
-      .rate;
+    (await storedRate(context, cache, currency, base, input.date));
   return {
     fxRate: formatRate(parseRate(rate)),
     baseAmount: convertOrConflict(input.amount.amount, rate, currency, base),
   };
+}
+
+/** The newest stored rate on or before the date; with a cache, read once per currency and date. */
+async function storedRate(
+  context: WriteContext,
+  cache: PricingCache | undefined,
+  currency: string,
+  base: string,
+  date: string,
+) {
+  const key = `${currency}|${base}|${date}`;
+  const known = cache?.rates.get(key);
+  if (known !== undefined) return known;
+  const { rate } = await lookupRate(
+    context.tx,
+    context.ledgerId,
+    currency,
+    base,
+    date,
+  );
+  cache?.rates.set(key, rate);
+  return rate;
 }
 
 export type TransferPricing = {
