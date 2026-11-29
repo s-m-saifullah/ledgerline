@@ -32,6 +32,11 @@ const cases: Case[] = [
   // The end of a short month, and a start date that does not exist falls on the month's last day.
   ["thisMonth", "2027-02-10", true, "2027-02-01", "2027-02-28"],
   ["thisMonth", "2028-02-10", true, "2028-02-01", "2028-02-29"],
+  // A century year is a leap year only when 400 divides it.
+  ["thisMonth", "2100-02-10", true, "2100-02-01", "2100-02-28"],
+  ["thisMonth", "2000-02-10", true, "2000-02-01", "2000-02-29"],
+  // A window that starts on the first of January because it began on the last day of December.
+  ["lastYear", "2027-12-31", true, "2027-01-01", "2027-12-31"],
   ["last3Months", "2026-05-31", true, "2026-03-01", "2026-05-31"],
   ["last6Months", "2028-03-31", true, "2027-10-01", "2028-03-31"],
   ["lastYear", "2028-02-29", true, "2027-03-01", "2028-02-29"],
