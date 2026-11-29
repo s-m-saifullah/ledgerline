@@ -17,8 +17,11 @@ import app.ledgerline.android.mirror.CurrencyTotal
 import app.ledgerline.android.mirror.EntryFilters
 import app.ledgerline.android.mirror.EntryLine
 import app.ledgerline.android.overlay.ShownLine
+import app.ledgerline.android.ui.format.DayClock
+import app.ledgerline.android.ui.format.LocalDayClock
 import app.ledgerline.android.ui.privacy.LocalPrivacy
 import app.ledgerline.android.ui.theme.LedgerlineTheme
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -301,5 +304,32 @@ class TransactionsContentTest {
         val total = compose.onNodeWithText("Total").getUnclippedBoundsInRoot().top
         val day = compose.onNodeWithText("Thu, Oct 22, 2026").getUnclippedBoundsInRoot().top
         assertTrue(total < day)
+    }
+
+    // The open Filters sheet gets the Settings choice for how the Date range counts (today is 2026-11-14 here).
+    private fun withSheetOpen(rolling: Boolean) = compose.setContent {
+        CompositionLocalProvider(LocalDayClock provides DayClock(LocalDate.of(2026, 11, 14), true)) {
+            LedgerlineTheme {
+                TransactionsContent(
+                    quietSync, Mirrored.Ready(oneLine), false, {}, EntryFilters(from = "2026-08-01", to = "2026-10-31"), FilterOptions(), true, {}, {}, {}, {},
+                    rollingRanges = rolling, onOpen = {}, modifier = Modifier.requiredHeight(4000.dp),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun theOpenFiltersSheetNamesTheCalendarMonthsRangeWhenTheSettingIsOff() {
+        withSheetOpen(rolling = false)
+        compose.onNodeWithText("Date range").assertExists()
+        compose.onNodeWithText("Last 3 months").assertExists()
+        compose.onNodeWithText("From date").assertDoesNotExist()
+    }
+
+    @Test
+    fun theOpenFiltersSheetCallsTheSameDatesCustomWhenTheSettingIsOn() {
+        withSheetOpen(rolling = true)
+        compose.onNodeWithText("Custom").assertExists()
+        compose.onNodeWithText("From date").assertExists()
     }
 }
