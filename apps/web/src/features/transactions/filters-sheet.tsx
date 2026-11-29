@@ -1,12 +1,21 @@
+import {
+  type DatePreset,
+  datePresets,
+  presetOf,
+  presetRange,
+} from "@ledgerline/shared";
 import { SegmentedControl } from "@ledgerline/ui";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import {
   type ComboCreate,
   ComboField,
   type ComboOption,
 } from "../../components/combo-field";
 import { DateTimeInput } from "../../components/date-time-input";
+import { NativeSelect } from "../../components/native-select";
 import { Overlay } from "../../components/overlay";
+import { DateRangeContext } from "../../lib/preferences";
+import { localToday } from "../../lib/time";
 import type { TransactionFilters } from "./filters";
 import { type SheetFilters, sheetFilters } from "./list-model";
 
@@ -15,6 +24,23 @@ export const isBackwards = (filters: SheetFilters) =>
   !!filters.from && !!filters.to && filters.from > filters.to;
 
 type StatusChoice = "all" | "cleared" | "pending";
+type RangeChoice = "any" | DatePreset | "custom";
+
+const presetLabels: Record<DatePreset, string> = {
+  thisMonth: "This month",
+  previousMonth: "Previous month",
+  last3Months: "Last 3 months",
+  last6Months: "Last 6 months",
+  lastYear: "Last year",
+};
+const rangeOptions: { value: RangeChoice; label: string }[] = [
+  { value: "any", label: "Any date" },
+  ...datePresets.map((preset) => ({
+    value: preset,
+    label: presetLabels[preset],
+  })),
+  { value: "custom", label: "Custom" },
+];
 
 /**
  * The filters that do not apply as you type in the search: account, category, tag, dates and status. Each
@@ -77,6 +103,24 @@ export function FiltersSheet({
     if (!isBackwards(next)) onChange(next);
   };
   const backwards = !!dates.from && !!dates.to && dates.from > dates.to;
+  // The choice shown is worked out from the dates themselves (so a range in the address, or one set elsewhere, is named
+  // too), except that Custom stays while it was chosen: its boxes are for typing, whatever the dates come to.
+  const { rolling } = useContext(DateRangeContext);
+  const [customChosen, setCustomChosen] = useState(false);
+  const range: RangeChoice = customChosen
+    ? "custom"
+    : (presetOf(current.from, current.to, localToday(), rolling) ??
+      (current.from || current.to ? "custom" : "any"));
+  const chooseRange = (choice: RangeChoice) => {
+    setCustomChosen(choice === "custom");
+    if (choice === "custom") return;
+    const next: SheetFilters = { ...current };
+    delete next.from;
+    delete next.to;
+    if (choice !== "any")
+      Object.assign(next, presetRange(choice, localToday(), rolling));
+    onChange(next);
+  };
   return (
     <Overlay
       open={open}
@@ -92,6 +136,7 @@ export function FiltersSheet({
           className="ui-btn ui-btn-text"
           onClick={() => {
             setDates({ from: "", to: "" });
+            setCustomChosen(false);
             onChange({});
           }}
         >
@@ -131,36 +176,54 @@ export function FiltersSheet({
           onChange={(id) => change("tagId", id ?? "")}
           creates={createTags}
         />
-        <div className="tx-sheet-dates">
-          <div>
-            <label htmlFor="filter-from">From date</label>
-            <DateTimeInput
-              label="From date"
-              id="filter-from"
-              type="date"
-              min="0001-01-01"
-              max="9999-12-31"
-              value={dates.from}
-              onChange={(event) => setDate("from", event.target.value)}
-            />
-          </div>
-          <div>
-            <label htmlFor="filter-to">To date</label>
-            <DateTimeInput
-              label="To date"
-              id="filter-to"
-              type="date"
-              min="0001-01-01"
-              max="9999-12-31"
-              value={dates.to}
-              onChange={(event) => setDate("to", event.target.value)}
-            />
-          </div>
+        <div>
+          <label htmlFor="filter-range">Date range</label>
+          <NativeSelect
+            id="filter-range"
+            value={range}
+            onChange={(event) => chooseRange(event.target.value as RangeChoice)}
+          >
+            {rangeOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </NativeSelect>
         </div>
-        {backwards && (
-          <p role="alert" className="field-error">
-            {rangeMessage}
-          </p>
+        {range === "custom" && (
+          <>
+            <div className="tx-sheet-dates">
+              <div>
+                <label htmlFor="filter-from">From date</label>
+                <DateTimeInput
+                  label="From date"
+                  id="filter-from"
+                  type="date"
+                  min="0001-01-01"
+                  max="9999-12-31"
+                  value={dates.from}
+                  onChange={(event) => setDate("from", event.target.value)}
+                />
+              </div>
+              <div>
+                <label htmlFor="filter-to">To date</label>
+                <DateTimeInput
+                  label="To date"
+                  id="filter-to"
+                  type="date"
+                  min="0001-01-01"
+                  max="9999-12-31"
+                  value={dates.to}
+                  onChange={(event) => setDate("to", event.target.value)}
+                />
+              </div>
+            </div>
+            {backwards && (
+              <p role="alert" className="field-error">
+                {rangeMessage}
+              </p>
+            )}
+          </>
         )}
         <SegmentedControl<StatusChoice>
           label="Status"

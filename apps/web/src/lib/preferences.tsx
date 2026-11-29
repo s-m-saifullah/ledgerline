@@ -20,6 +20,15 @@ export const TotalCardContext = createContext<{
   setOpen: (open: boolean) => void;
 }>({ show: true, setShow: () => {}, open: false, setOpen: () => {} });
 
+/**
+ * How the Transactions Date range counts "Last 3 months", "Last 6 months" and "Last year": true (the default) is a window
+ * that ends today, false is whole calendar months before this one. A Settings choice, kept on this device.
+ */
+export const DateRangeContext = createContext<{
+  rolling: boolean;
+  setRolling: (on: boolean) => void;
+}>({ rolling: true, setRolling: () => {} });
+
 /** Signs the owner out of this device, for the Settings page (the sidebar's owner row and the palette do the same). */
 export const SignOutContext = createContext<() => void>(() => {});
 
@@ -47,6 +56,10 @@ export function usePreferences() {
   );
   const [totalOpen, setTotalOpen] = useState(
     () => localStorage.getItem("ledgerline.totalOpen") === "true",
+  );
+  // Counting back from today unless it was turned off.
+  const [rollingRanges, setRollingRanges] = useState(
+    () => localStorage.getItem("ledgerline.rollingRanges") !== "false",
   );
   const [systemDark, setSystemDark] = useState(
     () => matchMedia("(prefers-color-scheme: dark)").matches,
@@ -77,7 +90,12 @@ export function usePreferences() {
   useEffect(() => {
     localStorage.setItem("ledgerline.totalOpen", String(totalOpen));
   }, [totalOpen]);
+  useEffect(() => {
+    localStorage.setItem("ledgerline.rollingRanges", String(rollingRanges));
+  }, [rollingRanges]);
   return {
+    rollingRanges,
+    setRollingRanges,
     showTotal,
     setShowTotal,
     totalOpen,

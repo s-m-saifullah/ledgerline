@@ -34,6 +34,7 @@ import { UsersPage } from "./features/users/users-page";
 import { getSession } from "./lib/api";
 import {
   AmountEntryContext,
+  DateRangeContext,
   PrivacyContext,
   PrivacyControlContext,
   ThemeContext,
@@ -110,19 +111,26 @@ function Root() {
                 setOpen: preferences.setTotalOpen,
               }}
             >
-              <ThemeContext
+              <DateRangeContext
                 value={{
-                  theme: preferences.theme,
-                  setTheme: preferences.setTheme,
+                  rolling: preferences.rollingRanges,
+                  setRolling: preferences.setRollingRanges,
                 }}
               >
-                <Shell
-                  key={session.data.user.id}
-                  preferences={preferences}
-                  session={session.data}
-                  onSignOut={signedOut}
-                />
-              </ThemeContext>
+                <ThemeContext
+                  value={{
+                    theme: preferences.theme,
+                    setTheme: preferences.setTheme,
+                  }}
+                >
+                  <Shell
+                    key={session.data.user.id}
+                    preferences={preferences}
+                    session={session.data}
+                    onSignOut={signedOut}
+                  />
+                </ThemeContext>
+              </DateRangeContext>
             </TotalCardContext>
           </AmountEntryContext>
         </PrivacyControlContext>
