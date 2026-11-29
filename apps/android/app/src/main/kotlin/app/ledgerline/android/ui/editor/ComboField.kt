@@ -34,6 +34,8 @@ fun List<Choice>.matching(query: String): List<Choice> {
 /**
  * One field: tap to open the list, type to narrow it, tap a choice, as the web's combobox (CategoryPicker). While the
  * list is open the box is for typing (the current choice shows as its hint); closed, it shows the current choice.
+ * With [searchable] off the box is pick-only, for a short fixed list (the Date range): no typing, so no keyboard comes up to cover
+ * the list, and it always shows its current choice, also while the list is open.
  * A [hint] shows under the box when there is no error. The keyboard's Done picks the first match. With [clearAfterPick] the box empties after a pick and keeps the keyboard
  * (the tag picker adds a chip and is ready for another); otherwise the pick closes the keyboard too.
  */
@@ -51,6 +53,7 @@ fun ComboField(
     hint: String? = null,
     enabled: Boolean = true,
     clearAfterPick: Boolean = false,
+    searchable: Boolean = true,
 ) {
     var open by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
@@ -67,13 +70,16 @@ fun ComboField(
     }
     ExposedDropdownMenuBox(expanded = open && enabled, onExpandedChange = { open = it; query = "" }, modifier = modifier) {
         LedgerField(
-            value = if (open) query else if (clearAfterPick) "" else current,
+            value = if (!searchable) current else if (open) query else if (clearAfterPick) "" else current,
             onValueChange = {
-                query = it
-                open = true
+                if (searchable) {
+                    query = it
+                    open = true
+                }
             },
+            readOnly = !searchable,
             label = { Text(label) },
-            placeholder = { Text(if (open && current.isNotEmpty() && !clearAfterPick) current else placeholder) },
+            placeholder = { Text(if (searchable && open && current.isNotEmpty() && !clearAfterPick) current else placeholder) },
             isError = error != null,
             supportingText = (error ?: hint)?.let { { Text(it) } },
             enabled = enabled,
@@ -88,7 +94,7 @@ fun ComboField(
                     focus.clearFocus()
                 }
             }),
-            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
+            modifier = Modifier.fillMaxWidth().menuAnchor(if (searchable) ExposedDropdownMenuAnchorType.PrimaryEditable else ExposedDropdownMenuAnchorType.PrimaryNotEditable),
         )
         ExposedDropdownMenu(expanded = open && enabled, onDismissRequest = { open = false; query = "" }) {
             matches.forEach { choice ->

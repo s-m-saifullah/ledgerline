@@ -213,6 +213,8 @@ private fun DateRangeFilter(filters: EntryFilters, rolling: Boolean, customChose
             }
         },
         emptyText = stringResource(R.string.filter_no_match_range),
+        // Seven fixed choices need no typing; a keyboard would cover the list.
+        searchable = false,
     )
     if (shown == RangeCustom) {
         Column {
