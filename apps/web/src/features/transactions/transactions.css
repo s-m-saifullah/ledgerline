@@ -72,6 +72,9 @@
   color: var(--accent);
 }
 /* The total of the filtered transactions: in, out and net per currency, stacked on a phone, side by side from 700 px. */
+.tx-totals {
+  padding: 16px;
+}
 .tx-total-line {
   display: grid;
   gap: 4px;

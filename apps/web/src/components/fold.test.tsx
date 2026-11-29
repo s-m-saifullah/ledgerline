@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { Fold } from "./fold";
 
 afterEach(cleanup);
@@ -40,5 +40,39 @@ it("hides the chevron from assistive technology", () => {
   expect(container.querySelector("summary svg")).toHaveAttribute(
     "aria-hidden",
     "true",
+  );
+});
+
+it("can be kept open or shut from outside, and says when a person opens or shuts it", async () => {
+  const user = userEvent.setup();
+  const onToggle = vi.fn();
+  const { container, rerender } = render(
+    <Fold summary="Total" open={false} onToggle={onToggle} className="mine">
+      <p>Row</p>
+    </Fold>,
+  );
+  const details = container.querySelector("details") as HTMLDetailsElement;
+  expect(details).toHaveClass("ui-card", "ui-fold", "mine");
+  expect(details.open).toBe(false);
+  await user.click(screen.getByText("Total"));
+  await vi.waitFor(() => expect(onToggle).toHaveBeenLastCalledWith(true));
+  rerender(
+    <Fold summary="Total" open={true} onToggle={onToggle} className="mine">
+      <p>Row</p>
+    </Fold>,
+  );
+  expect(details.open).toBe(true);
+  await user.click(screen.getByText("Total"));
+  await vi.waitFor(() => expect(onToggle).toHaveBeenLastCalledWith(false));
+});
+
+it("starts open when told it is", () => {
+  const { container } = render(
+    <Fold summary="Total" open={true} onToggle={() => {}}>
+      <p>Row</p>
+    </Fold>,
+  );
+  expect((container.querySelector("details") as HTMLDetailsElement).open).toBe(
+    true,
   );
 });

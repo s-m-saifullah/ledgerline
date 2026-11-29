@@ -12,6 +12,14 @@ export const AmountEntryContext = createContext<{
   setCentsFirst: (on: boolean) => void;
 }>({ centsFirst: false, setCentsFirst: () => {} });
 
+/** The total card on Transactions: whether it is shown at all (a Settings choice) and whether it is open. */
+export const TotalCardContext = createContext<{
+  show: boolean;
+  setShow: (on: boolean) => void;
+  open: boolean;
+  setOpen: (open: boolean) => void;
+}>({ show: true, setShow: () => {}, open: false, setOpen: () => {} });
+
 /** Signs the owner out of this device, for the Settings page (the sidebar's owner row and the palette do the same). */
 export const SignOutContext = createContext<() => void>(() => {});
 
@@ -32,6 +40,13 @@ export function usePreferences() {
   );
   const [centsFirst, setCentsFirst] = useState(
     () => localStorage.getItem("ledgerline.centsFirst") === "true",
+  );
+  // Shown unless it was turned off; shut unless it was left open.
+  const [showTotal, setShowTotal] = useState(
+    () => localStorage.getItem("ledgerline.showTotal") !== "false",
+  );
+  const [totalOpen, setTotalOpen] = useState(
+    () => localStorage.getItem("ledgerline.totalOpen") === "true",
   );
   const [systemDark, setSystemDark] = useState(
     () => matchMedia("(prefers-color-scheme: dark)").matches,
@@ -56,7 +71,17 @@ export function usePreferences() {
   useEffect(() => {
     localStorage.setItem("ledgerline.centsFirst", String(centsFirst));
   }, [centsFirst]);
+  useEffect(() => {
+    localStorage.setItem("ledgerline.showTotal", String(showTotal));
+  }, [showTotal]);
+  useEffect(() => {
+    localStorage.setItem("ledgerline.totalOpen", String(totalOpen));
+  }, [totalOpen]);
   return {
+    showTotal,
+    setShowTotal,
+    totalOpen,
+    setTotalOpen,
     theme,
     resolvedTheme,
     setTheme,

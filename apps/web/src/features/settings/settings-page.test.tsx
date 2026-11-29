@@ -9,6 +9,7 @@ import {
   PrivacyControlContext,
   SignOutContext,
   ThemeContext,
+  TotalCardContext,
 } from "../../lib/preferences";
 import { SettingsPage } from "./settings-page";
 
@@ -73,12 +74,14 @@ function mount(
     theme?: "light" | "dark" | "system";
     privateMode?: boolean;
     centsFirst?: boolean;
+    showTotal?: boolean;
   } = {},
 ) {
   stubServer();
   const setTheme = vi.fn();
   const setPrivateMode = vi.fn();
   const setCentsFirst = vi.fn();
+  const setShowTotal = vi.fn();
   const signOut = vi.fn();
   render(
     <QueryClientProvider
@@ -97,14 +100,23 @@ function mount(
             <AmountEntryContext
               value={{ centsFirst: props.centsFirst ?? false, setCentsFirst }}
             >
-              <SettingsPage />
+              <TotalCardContext
+                value={{
+                  show: props.showTotal ?? true,
+                  setShow: setShowTotal,
+                  open: false,
+                  setOpen: () => {},
+                }}
+              >
+                <SettingsPage />
+              </TotalCardContext>
             </AmountEntryContext>
           </PrivacyControlContext>
         </ThemeContext>
       </SignOutContext>
     </QueryClientProvider>,
   );
-  return { setTheme, setPrivateMode, setCentsFirst, signOut };
+  return { setTheme, setPrivateMode, setCentsFirst, setShowTotal, signOut };
 }
 const group = (name: string) =>
   screen.getByRole("region", { name }) as HTMLElement;
@@ -124,6 +136,7 @@ describe("SettingsPage", () => {
     expect(names(columns[0])).toEqual([
       "Appearance",
       "Privacy and input",
+      "Transactions",
       "Ledger",
       "Your data",
     ]);
@@ -202,6 +215,18 @@ describe("SettingsPage", () => {
     expect(setPrivateMode).toHaveBeenCalledWith(true);
     await userEvent.click(cents);
     expect(setCentsFirst).toHaveBeenCalledWith(false);
+    await screen.findByText("Two-factor");
+  });
+
+  it("turns the total on Transactions on and off with one switch and one short hint", async () => {
+    const { setShowTotal } = mount({ showTotal: true });
+    const total = within(group("Transactions")).getByRole("switch", {
+      name: "Show the total",
+    });
+    expect(total).toHaveAttribute("aria-checked", "true");
+    expect(total).toHaveAccessibleDescription("Adds up the filtered list");
+    await userEvent.click(total);
+    expect(setShowTotal).toHaveBeenCalledWith(false);
     await screen.findByText("Two-factor");
   });
 

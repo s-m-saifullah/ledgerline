@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getAllAccounts } from "../../lib/accounts";
 import { ApiError, getLedgers } from "../../lib/api";
 import { getCategories, prepareCategorySave } from "../../lib/categories";
-import { PrivacyContext } from "../../lib/preferences";
+import { PrivacyContext, TotalCardContext } from "../../lib/preferences";
 import { queryKeys } from "../../lib/query-keys";
 import { getTags, prepareTagCreate } from "../../lib/tags";
 import { getTransactions, getTransactionTotals } from "../../lib/transactions";
@@ -163,14 +163,23 @@ function pages(...lists: Transaction[][]) {
       nextCursor: index < lists.length - 1 ? `cursor-${index}` : null,
     } as never);
 }
-function mount(search: Record<string, unknown> = {}, { privacy = false } = {}) {
+type Card = { show: boolean; open: boolean; setOpen: (open: boolean) => void };
+function mount(
+  search: Record<string, unknown> = {},
+  {
+    privacy = false,
+    card = { show: true, open: false, setOpen: () => {} } as Card,
+  } = {},
+) {
   router.search = search;
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   // A new element each time, so a rerender really renders (React skips an element it has seen).
   const tree = () => (
     <QueryClientProvider client={client}>
       <PrivacyContext value={privacy}>
-        <TransactionsPage />
+        <TotalCardContext value={{ ...card, setShow: () => {} }}>
+          <TransactionsPage />
+        </TotalCardContext>
       </PrivacyContext>
     </QueryClientProvider>
   );
@@ -327,8 +336,8 @@ const total = (
   net: money(moneyIn + moneyOut, currency),
   count,
 });
-const strip = () =>
-  screen.queryByRole("region", { name: /total of the filtered/i });
+const strip = () => document.querySelector<HTMLElement>(".tx-totals");
+const stripShown = () => screen.findByText("Total");
 
 describe("the total of the filtered transactions", () => {
   it("is not asked for and not shown while no filter is applied", async () => {
@@ -346,9 +355,8 @@ describe("the total of the filtered transactions", () => {
       total("EUR", 0, -1200),
     ] as never);
     mount({ accountId: "a1", kind: "expense" });
-    const table = await screen.findByRole("region", {
-      name: /total of the filtered/i,
-    });
+    await stripShown();
+    const table = strip() as HTMLElement;
     expect(getTransactionTotals).toHaveBeenCalledWith(
       "l1",
       { accountId: "a1", kind: "expense" },
@@ -391,18 +399,11 @@ describe("the total of the filtered transactions", () => {
       total("USD", 1000, -500),
     ] as never);
     const { rerender } = mount({ kind: "expense" });
-    const first = await screen.findByRole("region", {
-      name: /total of the filtered/i,
-    });
-    expect(first.closest(".tx-totals")).toHaveAttribute("aria-busy", "false");
+    await stripShown();
+    expect(strip()).toHaveAttribute("aria-busy", "false");
     vi.mocked(getTransactionTotals).mockReturnValueOnce(new Promise(() => {}));
     rerender({ kind: "income" });
-    await waitFor(() =>
-      expect(strip()?.closest(".tx-totals")).toHaveAttribute(
-        "aria-busy",
-        "true",
-      ),
-    );
+    await waitFor(() => expect(strip()).toHaveAttribute("aria-busy", "true"));
     expect(
       within(strip() as HTMLElement).getByText("+$10.00"),
     ).toBeInTheDocument();
@@ -414,10 +415,44 @@ describe("the total of the filtered transactions", () => {
       total("USD", 1000, -500),
     ] as never);
     const { rerender } = mount({ kind: "expense" });
-    await screen.findByRole("region", { name: /total of the filtered/i });
+    await stripShown();
     rerender({});
     await rowOf(/Corner Cafe/);
     expect(strip()).toBeNull();
+  });
+
+  it("loads shut, opens when pressed and tells the saved choice; a card left open loads open", async () => {
+    pages([entry({ payee: "Corner Cafe" })]);
+    vi.mocked(getTransactionTotals).mockResolvedValue([
+      total("USD", 1000, -500),
+    ] as never);
+    const setOpen = vi.fn();
+    mount({ kind: "expense" }, { card: { show: true, open: false, setOpen } });
+    const label = await stripShown();
+    const details = label.closest("details") as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    await userEvent.click(label);
+    await waitFor(() => expect(setOpen).toHaveBeenLastCalledWith(true));
+    cleanup();
+    pages([entry({ payee: "Corner Cafe" })]);
+    mount({ kind: "expense" }, { card: { show: true, open: true, setOpen } });
+    const again = await stripShown();
+    expect((again.closest("details") as HTMLDetailsElement).open).toBe(true);
+  });
+
+  it("is neither shown nor asked for when Settings turned it off", async () => {
+    pages([entry({ payee: "Corner Cafe" })]);
+    vi.mocked(getTransactionTotals).mockResolvedValue([
+      total("USD", 1000, -500),
+    ] as never);
+    mount(
+      { kind: "expense" },
+      { card: { show: false, open: true, setOpen: () => {} } },
+    );
+    await rowOf(/Corner Cafe/);
+    await waitFor(() => expect(getAllAccounts).toHaveBeenCalled());
+    expect(getTransactionTotals).not.toHaveBeenCalled();
+    expect(screen.queryByText("Total")).toBeNull();
   });
 
   it("leaves the list alone when the total cannot load", async () => {
@@ -434,9 +469,8 @@ describe("the total of the filtered transactions", () => {
       total("USD", 1000, -500),
     ] as never);
     mount({ kind: "expense" }, { privacy: true });
-    const table = await screen.findByRole("region", {
-      name: /total of the filtered/i,
-    });
+    await stripShown();
+    const table = strip() as HTMLElement;
     expect(table.textContent).not.toMatch(/\d/);
     expect(within(table).getAllByText("Amount hidden")).toHaveLength(3);
   });
