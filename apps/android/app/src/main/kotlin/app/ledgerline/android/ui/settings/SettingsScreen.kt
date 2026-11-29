@@ -78,6 +78,7 @@ class SettingsViewModel @Inject constructor(private val settings: PhoneSettings)
     val allowScreenshots: StateFlow<Boolean> = settings.allowScreenshots
     val filterKeep: StateFlow<FilterKeep> = settings.filterKeep
     val autoUpdateCheck: StateFlow<Boolean> = settings.autoUpdateCheck
+    val showTotal: StateFlow<Boolean> = settings.showTotal
 
     fun setTheme(choice: ThemeChoice) = settings.setTheme(choice)
 
@@ -90,6 +91,8 @@ class SettingsViewModel @Inject constructor(private val settings: PhoneSettings)
     fun setFilterKeep(keep: FilterKeep) = settings.setFilterKeep(keep)
 
     fun setAutoUpdateCheck(on: Boolean) = settings.setAutoUpdateCheck(on)
+
+    fun setShowTotal(on: Boolean) = settings.setShowTotal(on)
 }
 
 /** Everything Settings shows, as plain data. */
@@ -99,6 +102,7 @@ data class SettingsState(
     val centsFirst: Boolean,
     val allowScreenshots: Boolean,
     val filterKeep: FilterKeep,
+    val showTotal: Boolean,
     val updates: UpdatesInfo?,
     val unsent: Int,
     val attention: Int,
@@ -141,6 +145,7 @@ class SettingsActions(
     val setCentsFirst: (Boolean) -> Unit,
     val setAllowScreenshots: (Boolean) -> Unit,
     val setFilterKeep: (FilterKeep) -> Unit,
+    val setShowTotal: (Boolean) -> Unit,
     val setAutoUpdate: (Boolean) -> Unit,
     val openUpdates: () -> Unit,
     val openAttention: () -> Unit,
@@ -166,6 +171,7 @@ fun SettingsScreen(
     val centsFirst by settings.centsFirst.collectAsStateWithLifecycle()
     val screenshots by settings.allowScreenshots.collectAsStateWithLifecycle()
     val filterKeep by settings.filterKeep.collectAsStateWithLifecycle()
+    val showTotal by settings.showTotal.collectAsStateWithLifecycle()
     val auto by settings.autoUpdateCheck.collectAsStateWithLifecycle()
     val newer by update.newer.collectAsStateWithLifecycle()
     val unsent by signedIn.unsent.collectAsStateWithLifecycle()
@@ -174,7 +180,7 @@ fun SettingsScreen(
     val line by signedIn.syncLine.collectAsStateWithLifecycle()
     BackHandler(onBack = onBack)
     SettingsContent(
-        SettingsState(theme, hide, centsFirst, screenshots, filterKeep, if (update.enabled) UpdatesInfo(auto, newer?.name) else null, unsent, attention.size, signedIn.canLock, signingOut, syncPill(line, unsent)),
+        SettingsState(theme, hide, centsFirst, screenshots, filterKeep, showTotal, if (update.enabled) UpdatesInfo(auto, newer?.name) else null, unsent, attention.size, signedIn.canLock, signingOut, syncPill(line, unsent)),
         SettingsActions(
             onBack,
             settings::setTheme,
@@ -182,6 +188,7 @@ fun SettingsScreen(
             settings::setCentsFirst,
             settings::setAllowScreenshots,
             settings::setFilterKeep,
+            settings::setShowTotal,
             settings::setAutoUpdateCheck,
             openUpdates,
             openAttention,
@@ -225,6 +232,11 @@ fun SettingsContent(state: SettingsState, actions: SettingsActions, bottomSpace:
                     row { SwitchRow(stringResource(R.string.cents_first), stringResource(R.string.cents_first_detail), state.centsFirst, actions.setCentsFirst) }
                     row { SwitchRow(stringResource(R.string.allow_screenshots), stringResource(R.string.allow_screenshots_detail), state.allowScreenshots, actions.setAllowScreenshots) }
                     row { KeepFilters(state.filterKeep, actions.setFilterKeep) }
+                }
+            }
+            item {
+                Section(R.string.settings_transactions) {
+                    row { SwitchRow(stringResource(R.string.show_total), stringResource(R.string.show_total_detail), state.showTotal, actions.setShowTotal) }
                 }
             }
             item {

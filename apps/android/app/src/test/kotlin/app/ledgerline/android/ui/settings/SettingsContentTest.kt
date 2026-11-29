@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.hasSetTextAction
@@ -49,6 +50,7 @@ class SettingsContentTest {
         centsFirst = true,
         allowScreenshots = false,
         filterKeep = FilterKeep(),
+        showTotal = true,
         updates = UpdatesInfo(auto = true, newVersion = null),
         unsent = 0,
         attention = 0,
@@ -63,6 +65,7 @@ class SettingsContentTest {
         val hide = mutableListOf<Boolean>()
         val keeps = mutableListOf<FilterKeep>()
         val auto = mutableListOf<Boolean>()
+        val total = mutableListOf<Boolean>()
         var updatesOpened = 0
         var locked = 0
         var signedOut = 0
@@ -77,6 +80,7 @@ class SettingsContentTest {
             setCentsFirst = { cents += it },
             setAllowScreenshots = {},
             setFilterKeep = { keeps += it },
+            setShowTotal = { total += it },
             setAutoUpdate = { auto += it },
             openUpdates = { updatesOpened++ },
             openAttention = { attentionOpened++ },
@@ -107,6 +111,32 @@ class SettingsContentTest {
         compose.onNodeWithText("Hide amounts").performClick()
         assertEquals(listOf(false), taps.cents)
         assertEquals(listOf(true), taps.hide)
+    }
+
+    @Test
+    fun theTotalSwitchIsInItsOwnTransactionsSectionAndFlipsTheSetting() {
+        val taps = Taps()
+        compose.setContent { SettingsContent(state, taps.actions(), 0.dp, Modifier.requiredHeight(3000.dp)) }
+        compose.onNodeWithText("Show the total").assertIsOn()
+        compose.onNodeWithText("Adds up the filtered list").assertExists()
+        compose.onNodeWithText("Show the total").performClick()
+        assertEquals(listOf(false), taps.total)
+    }
+
+    @Test
+    fun theTotalSwitchShowsOffWhenTheCardWasTurnedOff() {
+        compose.setContent { SettingsContent(state.copy(showTotal = false), Taps().actions(), 0.dp, Modifier.requiredHeight(3000.dp)) }
+        compose.onNodeWithText("Show the total").assertIsOff()
+    }
+
+    @Test
+    fun theTransactionsSectionComesAfterPrivacyAndInputAndBeforeSync() {
+        compose.setContent { SettingsContent(state, Taps().actions(), 0.dp, Modifier.requiredHeight(3000.dp)) }
+        fun top(label: String) = compose.onNodeWithText(label).getUnclippedBoundsInRoot().top
+        assertTrue(top("PRIVACY AND INPUT") < top("TRANSACTIONS"))
+        assertTrue(top("TRANSACTIONS") < top("SYNC"))
+        assertTrue(top("Show the total") > top("TRANSACTIONS"))
+        assertTrue(top("Show the total") < top("SYNC"))
     }
 
     @Test
@@ -156,7 +186,7 @@ class SettingsContentTest {
     @Test
     fun theSectionsAreLabelled() {
         compose.setContent { SettingsContent(state, Taps().actions(), 0.dp, Modifier.requiredHeight(3000.dp)) }
-        listOf("APPEARANCE", "PRIVACY AND INPUT", "SYNC", "ACCOUNT", "UPDATES AND ABOUT").forEach { compose.onNodeWithText(it).assertExists() }
+        listOf("APPEARANCE", "PRIVACY AND INPUT", "TRANSACTIONS", "SYNC", "ACCOUNT", "UPDATES AND ABOUT").forEach { compose.onNodeWithText(it).assertExists() }
     }
 
     @Test
