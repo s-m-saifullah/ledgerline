@@ -230,6 +230,18 @@ describe("SettingsPage", () => {
     await screen.findByText("Two-factor");
   });
 
+  it("shows the total switch off when it was turned off, and turns it on again", async () => {
+    cleanup();
+    const { setShowTotal } = mount({ showTotal: false });
+    const total = within(group("Transactions")).getByRole("switch", {
+      name: "Show the total",
+    });
+    expect(total).toHaveAttribute("aria-checked", "false");
+    await userEvent.click(total);
+    expect(setShowTotal).toHaveBeenCalledWith(true);
+    await screen.findByText("Two-factor");
+  });
+
   it("keeps one row for the data: a link to Import and export, with no downloads of its own", async () => {
     mount();
     const link = within(group("Your data")).getByRole("link", {
