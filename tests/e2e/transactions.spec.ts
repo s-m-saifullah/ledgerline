@@ -277,6 +277,23 @@ test("shows Clear filters only while a filter is applied", async ({ page }) => {
   await expect(clear).toBeVisible();
 });
 
+test("counts Last year as the whole previous calendar year when Count back from today is off", async ({
+  page,
+}) => {
+  // The device's saved choice, as Settings keeps it; the app must read it and hand it to the Filters sheet.
+  await page.addInitScript(() =>
+    localStorage.setItem("ledgerline.rollingRanges", "false"),
+  );
+  await openHistory(page);
+  const filters = await openFilters(page);
+  await filters
+    .getByLabel("Date range", { exact: true })
+    .selectOption({ label: "Last year" });
+  const year = await page.evaluate(() => new Date().getFullYear() - 1);
+  await expect(page).toHaveURL(new RegExp(`from=${year}-01-01`));
+  await expect(page).toHaveURL(new RegExp(`to=${year}-12-31`));
+});
+
 test("reloads stale edits, corrects exact money/time/status and refreshes posted balances", async ({
   page,
 }) => {
