@@ -4,6 +4,8 @@ import {
   idSchema,
   ledgerParamsSchema,
   moneySchema,
+  pageFields,
+  pageOf,
   versionSchema,
 } from "./contracts";
 
@@ -78,8 +80,7 @@ export const accountParamsSchema = ledgerParamsSchema.extend({
 });
 export const accountListQuerySchema = z.object({
   status: z.enum(["all", "active", "archived"]).default("all"),
-  cursor: idSchema.optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
+  ...pageFields(),
 });
 export const accountSchema = z.object({
   id: idSchema,
@@ -101,10 +102,7 @@ export const accountSchema = z.object({
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
-export const accountListSchema = z.object({
-  items: z.array(accountSchema),
-  nextCursor: idSchema.nullable(),
-});
+export const accountListSchema = pageOf(accountSchema);
 export type Account = z.infer<typeof accountSchema>;
 export type CreateAccount = z.infer<typeof createAccountSchema>;
 export type UpdateAccount = z.infer<typeof updateAccountSchema>;

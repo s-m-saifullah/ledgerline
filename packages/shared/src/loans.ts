@@ -3,6 +3,8 @@ import {
   currencySchema,
   idSchema,
   moneySchema,
+  pageFields,
+  pageOf,
   versionSchema,
 } from "./contracts";
 import {
@@ -65,8 +67,7 @@ export const loanResultSchema = z.object({
 });
 // The people you lend to or borrow from, each with a balance per currency (ADR 0030).
 export const loanPeopleQuerySchema = z.object({
-  cursor: idSchema.optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
+  ...pageFields(),
   status: z.enum(["all", "active", "archived"]).default("all"),
   text: z.string().trim().min(1).max(200).optional(),
 });
@@ -78,10 +79,7 @@ export const loanPersonSchema = z.object({
   version: versionSchema,
   balances: z.array(loanBalanceSchema),
 });
-export const loanPeopleSchema = z.object({
-  items: z.array(loanPersonSchema),
-  nextCursor: idSchema.nullable(),
-});
+export const loanPeopleSchema = pageOf(loanPersonSchema);
 export type LoanPeopleQuery = z.infer<typeof loanPeopleQuerySchema>;
 export type LoanPerson = z.infer<typeof loanPersonSchema>;
 export type LoanMove = z.infer<typeof loanMoveSchema>;

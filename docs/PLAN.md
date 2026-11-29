@@ -129,7 +129,7 @@ Home, Transactions, Budgets, Insights and More, plus a central Add button (botto
 Versioned REST at `/api/v1`, described by an OpenAPI 3.1 file generated from the Zod schemas (`docs/openapi.json`).
 
 - Plural nouns, camelCase JSON, money as `{ "amount": -125050, "currency": "USD" }`, ISO dates, UTC timestamps.
-- Cursor pagination; filters as query parameters mirroring the web URL.
+- Cursor pagination; filters as query parameters mirroring the web URL. A paged list takes `cursor` and `limit` (1 to 100, default 50; tags 100) from `pageFields` and answers `{ items, nextCursor }` from `pageOf` (both in `packages/shared/src/contracts.ts`); transactions use their own date-and-ID cursor, and a service's history lists newest first. These lists are not paged on purpose, because they stay short: budgets, pinned currencies, recurring rules and runs, import batches, a client's loan balances, people, signed-in devices and ledgers. Exchange rates take a `limit` and no cursor.
 - Every write takes an `Idempotency-Key` header; editable rows carry a version and stale writes return a conflict.
 - Errors are RFC 9457 problem details with field-level messages.
 - Web uses an httpOnly SameSite cookie session; Android will use a bearer token.

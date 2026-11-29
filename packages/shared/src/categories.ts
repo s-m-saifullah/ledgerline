@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { idSchema, ledgerParamsSchema, versionSchema } from "./contracts";
+import {
+  idSchema,
+  ledgerParamsSchema,
+  pageFields,
+  pageOf,
+  versionSchema,
+} from "./contracts";
 
 export const categoryKindSchema = z.enum(["income", "expense"]);
 const nameSchema = z.string().trim().min(1).max(100);
@@ -46,8 +52,7 @@ export const categoryParamsSchema = ledgerParamsSchema.extend({
 export const categoryListQuerySchema = z.object({
   status: z.enum(["all", "active", "archived"]).default("all"),
   kind: categoryKindSchema.optional(),
-  cursor: idSchema.optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
+  ...pageFields(),
 });
 export const categorySchema = z.object({
   id: idSchema,
@@ -63,10 +68,7 @@ export const categorySchema = z.object({
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
-export const categoryListSchema = z.object({
-  items: z.array(categorySchema),
-  nextCursor: idSchema.nullable(),
-});
+export const categoryListSchema = pageOf(categorySchema);
 export const categoryBatchSchema = z.object({ items: z.array(categorySchema) });
 export const reorderCategoriesSchema = z
   .strictObject({
