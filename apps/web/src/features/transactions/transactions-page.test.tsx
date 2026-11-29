@@ -17,7 +17,7 @@ import { getCategories, prepareCategorySave } from "../../lib/categories";
 import { PrivacyContext } from "../../lib/preferences";
 import { queryKeys } from "../../lib/query-keys";
 import { getTags, prepareTagCreate } from "../../lib/tags";
-import { getTransactions } from "../../lib/transactions";
+import { getTransactions, getTransactionTotals } from "../../lib/transactions";
 import { TransactionsPage } from "./transactions-page";
 
 const router = vi.hoisted(() => ({
@@ -68,6 +68,7 @@ vi.mock("../../lib/api", async (original) => ({
 }));
 vi.mock("../../lib/transactions", () => ({
   getTransactions: vi.fn(),
+  getTransactionTotals: vi.fn(),
 }));
 vi.mock("../../lib/accounts", async (original) => ({
   ...(await original<typeof import("../../lib/accounts")>()),
@@ -187,6 +188,7 @@ beforeEach(() => {
   router.search = {};
   workspace.current = null;
   vi.mocked(getTransactions).mockReset();
+  vi.mocked(getTransactionTotals).mockReset();
   vi.mocked(getLedgers).mockResolvedValue(ledgerList("owner") as never);
   vi.mocked(prepareCategorySave).mockReset();
   vi.mocked(prepareTagCreate).mockReset();
@@ -309,6 +311,127 @@ describe("the page", () => {
         "Pagination stopped advancing. Refresh the list before continuing.",
       ),
     ).toBeInTheDocument();
+  });
+});
+
+const money = (amount: number, currency = "USD") => ({ amount, currency });
+const total = (
+  currency: string,
+  moneyIn: number,
+  moneyOut: number,
+  count = 1,
+) => ({
+  currency,
+  moneyIn: money(moneyIn, currency),
+  moneyOut: money(moneyOut, currency),
+  net: money(moneyIn + moneyOut, currency),
+  count,
+});
+const strip = () =>
+  screen.queryByRole("table", { name: /total of the filtered/i });
+
+describe("the total of the filtered transactions", () => {
+  it("is not asked for and not shown while no filter is applied", async () => {
+    pages([entry({ payee: "Corner Cafe" })]);
+    mount();
+    await rowOf(/Corner Cafe/);
+    expect(getTransactionTotals).not.toHaveBeenCalled();
+    expect(strip()).toBeNull();
+  });
+
+  it("shows money in, out and net for the filters, one line per currency", async () => {
+    pages([entry({ payee: "Corner Cafe" })]);
+    vi.mocked(getTransactionTotals).mockResolvedValue([
+      total("USD", 200000, -45050, 7),
+      total("EUR", 0, -1200),
+    ] as never);
+    mount({ accountId: "a1", kind: "expense" });
+    const table = await screen.findByRole("table", {
+      name: /total of the filtered/i,
+    });
+    expect(getTransactionTotals).toHaveBeenCalledWith(
+      "l1",
+      { accountId: "a1", kind: "expense" },
+      expect.anything(),
+    );
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((cell) => cell.textContent),
+    ).toEqual(["In", "Out", "Net"]);
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows.map((row) => row.textContent)).toEqual([
+      "+$2,000.00-$450.50+$1,549.50",
+      "€0.00-€12.00-€12.00",
+    ]);
+    // Money in is the accent, as everywhere; money out and a negative net are plain.
+    const cells = within(rows[0] as HTMLElement).getAllByRole("cell");
+    expect(cells.map((cell) => cell.classList.contains("tx-pos"))).toEqual([
+      true,
+      false,
+      true,
+    ]);
+    const negative = within(rows[1] as HTMLElement).getAllByRole("cell");
+    expect(negative.some((cell) => cell.classList.contains("tx-pos"))).toBe(
+      false,
+    );
+  });
+
+  it("is hidden when nothing matches, and for a range that ends before it starts", async () => {
+    pages([]);
+    vi.mocked(getTransactionTotals).mockResolvedValue([] as never);
+    mount({ text: "nothing" });
+    await screen.findByText("No matching transactions.");
+    expect(strip()).toBeNull();
+    cleanup();
+    vi.mocked(getTransactionTotals).mockClear();
+    mount({ from: "2026-10-10", to: "2026-10-01" });
+    await screen.findByRole("alert");
+    expect(getTransactionTotals).not.toHaveBeenCalled();
+  });
+
+  it("keeps the figures, dimmed, while new filters load, and the list stays if the total fails", async () => {
+    pages([entry({ payee: "Corner Cafe" })], [entry({ payee: "Other" })]);
+    vi.mocked(getTransactionTotals).mockResolvedValueOnce([
+      total("USD", 1000, -500),
+    ] as never);
+    const { rerender } = mount({ kind: "expense" });
+    const first = await screen.findByRole("table", {
+      name: /total of the filtered/i,
+    });
+    expect(first.closest(".tx-totals")).toHaveAttribute("aria-busy", "false");
+    vi.mocked(getTransactionTotals).mockReturnValueOnce(new Promise(() => {}));
+    rerender({ kind: "income" });
+    await waitFor(() =>
+      expect(strip()?.closest(".tx-totals")).toHaveAttribute(
+        "aria-busy",
+        "true",
+      ),
+    );
+    expect(
+      within(strip() as HTMLElement).getByText("+$10.00"),
+    ).toBeInTheDocument();
+  });
+
+  it("leaves the list alone when the total cannot load", async () => {
+    pages([entry({ payee: "Corner Cafe" })]);
+    vi.mocked(getTransactionTotals).mockRejectedValue(new ApiError(500, "x"));
+    mount({ kind: "expense" });
+    await rowOf(/Corner Cafe/);
+    expect(strip()).toBeNull();
+  });
+
+  it("hides every figure in privacy mode", async () => {
+    pages([entry({ payee: "Corner Cafe" })]);
+    vi.mocked(getTransactionTotals).mockResolvedValue([
+      total("USD", 1000, -500),
+    ] as never);
+    mount({ kind: "expense" }, { privacy: true });
+    const table = await screen.findByRole("table", {
+      name: /total of the filtered/i,
+    });
+    expect(table.textContent).not.toMatch(/\d/);
+    expect(within(table).getAllByText("Amount hidden")).toHaveLength(3);
   });
 });
 

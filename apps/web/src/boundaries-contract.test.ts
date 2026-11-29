@@ -119,7 +119,6 @@ const long: Record<string, number> = {
   "features/settings/two-factor-card.tsx": 417,
   "features/clients/operations/prepare.ts": 410,
   "features/shell/shell.tsx": 409,
-  "features/transactions/transactions-page.tsx": 401,
 };
 const lines = (file: string) => text(file).split("\n").length - 1;
 

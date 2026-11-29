@@ -71,6 +71,30 @@
 .tx-pos {
   color: var(--accent);
 }
+/* The total of the filtered transactions: labels once, one line of figures per currency. */
+.tx-totals table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+.tx-totals th {
+  padding: 0 0 4px;
+  font-size: 12px;
+  font-weight: 400;
+  text-align: left;
+  color: var(--muted);
+}
+.tx-totals td {
+  padding: 4px 8px 0 0;
+  overflow-wrap: anywhere;
+}
+.tx-net-total {
+  font-weight: 600;
+}
+.tx-totals[aria-busy="true"] {
+  opacity: 0.6;
+}
 .tx-load-more {
   justify-self: center;
 }

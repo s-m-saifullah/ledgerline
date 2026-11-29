@@ -58,6 +58,8 @@ export const queryKeys = {
   transactions: (ledgerId: Id) => scoped(ledgerId, "transactions"),
   transactionList: (ledgerId: Id, filters: unknown) =>
     scoped(ledgerId, "transactions", "list", filters),
+  transactionTotals: (ledgerId: Id, filters: unknown) =>
+    scoped(ledgerId, "transactions", "totals", filters),
   transactionDetail: (ledgerId: Id, id: Id, sequence: number) =>
     scoped(ledgerId, "transactions", "detail", id, sequence),
   transferDetail: (

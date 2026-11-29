@@ -20,7 +20,7 @@ import { getTransactions } from "../../lib/transactions";
 import { useTags } from "../../lib/use-tags";
 import { ExportButton } from "../exports/export-button";
 import { EntryRow } from "./entry-row";
-import type { TransactionFilters } from "./filters";
+import { FilteredTotals } from "./filtered-totals";
 import { FiltersSheet } from "./filters-sheet";
 import {
   countFilters,
@@ -28,6 +28,7 @@ import {
   hasAnyFilter,
   nextFilters,
   type SheetFilters,
+  withText,
 } from "./list-model";
 import { useTransactionWorkspace } from "./workspace";
 import "./transactions.css";
@@ -46,15 +47,6 @@ const kinds = [
   { value: "transfer", label: "Transfers" },
 ] as const;
 const rangeMessage = "Choose an end date on or after the start date.";
-/** The filters with the search text set (or removed when it is empty); everything else stays. */
-function withText(
-  filters: TransactionFilters,
-  text: string,
-): TransactionFilters {
-  const { text: _dropped, ...rest } = filters;
-  return text ? { ...rest, text } : rest;
-}
-
 export function TransactionsPage() {
   const filters = useSearch({ from: "/transactions" });
   const navigate = useNavigate();
@@ -274,6 +266,12 @@ export function TransactionsPage() {
           {rangeMessage}
         </p>
       )}
+      <FilteredTotals
+        ledgerId={ledger?.id}
+        filters={filters}
+        enabled={!rangeInvalid && hasAnyFilter(filters)}
+        listBusy={entries.isPlaceholderData}
+      />
       <FiltersSheet
         open={sheetOpen}
         applied={filters}

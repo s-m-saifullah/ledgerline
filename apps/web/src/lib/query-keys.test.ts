@@ -14,6 +14,7 @@ const ledgerKeys = {
   home: queryKeys.home(L, "2026-11"),
   transactions: queryKeys.transactions(L),
   transactionList: queryKeys.transactionList(L, { q: "a" }),
+  transactionTotals: queryKeys.transactionTotals(L, { q: "a" }),
   transactionDetail: queryKeys.transactionDetail(L, "t1", 1),
   transferDetail: queryKeys.transferDetail(L, "x1", 1),
   budgets: queryKeys.budgets(L, "2026-11"),
@@ -73,6 +74,9 @@ describe("queryKeys", () => {
     );
     expect(queryKeys.transactionList(L, { q: "a" })).not.toEqual(
       queryKeys.transactionList(L, { q: "b" }),
+    );
+    expect(queryKeys.transactionTotals(L, { q: "a" })).not.toEqual(
+      queryKeys.transactionTotals(L, { q: "b" }),
     );
     expect(queryKeys.loansOf(L, "p1")).not.toEqual(queryKeys.loansOf(L, "p2"));
   });
