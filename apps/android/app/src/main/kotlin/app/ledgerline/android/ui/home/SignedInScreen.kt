@@ -187,10 +187,11 @@ fun SignedInScreen(
                     val canShowMore by viewModel.canShowMore.collectAsStateWithLifecycle()
                     val filters by viewModel.filters.collectAsStateWithLifecycle()
                     val options by viewModel.filterOptions.collectAsStateWithLifecycle()
+                    val totalCard by viewModel.totalCard.collectAsStateWithLifecycle()
                     TransactionsContent(
                         status, entries, canShowMore, viewModel::showMoreEntries,
                         filters, options, filtersOpen, { filtersOpen = !filtersOpen }, viewModel::setFilters,
-                        onRetrySync = viewModel::refresh, onOpenAttention = { showAttention = true },
+                        onRetrySync = viewModel::refresh, onOpenAttention = { showAttention = true }, total = totalCard,
                     ) { line: EntryLine ->
                         edit(
                             if (line.kind == "transfer" && line.transferId != null) {

@@ -51,6 +51,7 @@ import app.ledgerline.android.ui.home.SignedInFrame
 import app.ledgerline.android.ui.home.SyncLine
 import app.ledgerline.android.ui.home.SyncStatus
 import app.ledgerline.android.ui.home.Tab
+import app.ledgerline.android.ui.home.TotalCard
 import app.ledgerline.android.ui.home.TransactionsContent
 import app.ledgerline.android.ui.home.homeSummary
 import app.ledgerline.android.ui.more.MoreActions
@@ -60,6 +61,7 @@ import app.ledgerline.android.settings.KeepMode
 import app.ledgerline.android.settings.KeepUnit
 import app.ledgerline.android.settings.ThemeChoice
 import app.ledgerline.android.ui.design.Choice
+import app.ledgerline.android.mirror.CurrencyTotal
 import app.ledgerline.android.mirror.EntryFilters
 import app.ledgerline.android.ui.home.FilterOptions
 import app.ledgerline.android.ui.settings.SettingsActions
@@ -170,6 +172,30 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
     fun transactionsFiltered() = shot("transactions-filtered", Tab.Transactions) {
         val filters = EntryFilters(text = "cafe", kind = "expense", accountId = "a1", categoryId = "c1", from = "2026-10-01", to = "2026-10-31", status = "pending")
         TransactionsContent(homeStatus.copy(attention = 0), Mirrored.Ready(entries.take(1)), canShowMore = false, onShowMore = {}, filters, filterOptions, false, {}, {}, {}, {}, onOpen = {})
+    }
+
+    private val usdTotal = CurrencyTotal("USD", moneyIn = 250_000, moneyOut = -71_295, net = 178_705, count = 12)
+    private val eurTotal = CurrencyTotal("EUR", moneyIn = 0, moneyOut = -4_250, net = -4_250, count = 2)
+
+    /** The Total card under the chips while a filter is applied: shut (how it loads), open, with two currencies, and hidden. */
+    @Test
+    fun transactionsTotalShut() = shot("transactions-total-shut", Tab.Transactions) {
+        TransactionsContent(homeStatus.copy(attention = 0), Mirrored.Ready(entries), canShowMore = false, onShowMore = {}, EntryFilters(kind = "expense"), filterOptions, false, {}, {}, {}, {}, total = TotalCard(true, false, null) {}, onOpen = {})
+    }
+
+    @Test
+    fun transactionsTotalOpen() = shot("transactions-total-open", Tab.Transactions) {
+        TransactionsContent(homeStatus.copy(attention = 0), Mirrored.Ready(entries), canShowMore = false, onShowMore = {}, EntryFilters(kind = "expense"), filterOptions, false, {}, {}, {}, {}, total = TotalCard(true, true, listOf(usdTotal)) {}, onOpen = {})
+    }
+
+    @Test
+    fun transactionsTotalTwoCurrencies() = shot("transactions-total-two-currencies", Tab.Transactions) {
+        TransactionsContent(homeStatus.copy(attention = 0), Mirrored.Ready(entries), canShowMore = false, onShowMore = {}, EntryFilters(status = "cleared"), filterOptions, false, {}, {}, {}, {}, total = TotalCard(true, true, listOf(eurTotal, usdTotal)) {}, onOpen = {})
+    }
+
+    @Test
+    fun transactionsTotalHidden() = shot("transactions-total-hidden", Tab.Transactions, private = true) {
+        TransactionsContent(homeStatus.copy(attention = 0), Mirrored.Ready(entries), canShowMore = false, onShowMore = {}, EntryFilters(kind = "expense"), filterOptions, false, {}, {}, {}, {}, total = TotalCard(true, true, listOf(usdTotal)) {}, onOpen = {})
     }
 
     /** The Filters sheet's content on its own (a screenshot cannot capture the sheet; the sheet itself is checked on the phone). */
@@ -830,8 +856,8 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
     @Test
     fun settingsUpdates() = shot("settings-updates", Tab.More) {
         SettingsContent(
-            SettingsState(ThemeChoice.System, hideAmounts = false, centsFirst = true, allowScreenshots = false, filterKeep = FilterKeep(), updates = UpdatesInfo(auto = false, newVersion = "0.1.3"), unsent = 0, attention = 0, canLock = true, signingOut = false, pill = app.ledgerline.android.ui.settings.SyncPill.Synced),
-            SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+            SettingsState(ThemeChoice.System, hideAmounts = false, centsFirst = true, allowScreenshots = false, filterKeep = FilterKeep(), showTotal = true, updates = UpdatesInfo(auto = false, newVersion = "0.1.3"), unsent = 0, attention = 0, canLock = true, signingOut = false, pill = app.ledgerline.android.ui.settings.SyncPill.Synced),
+            SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
             ListBottomSpace,
             // The Updates card sits below the first screen of Settings; shift the page up so this shot shows it.
             androidx.compose.ui.Modifier.requiredHeight(2800.dp).offset(y = (-760).dp),
@@ -841,8 +867,8 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
     @Test
     fun settings() = shot("settings", Tab.More) {
         SettingsContent(
-            SettingsState(ThemeChoice.System, hideAmounts = false, centsFirst = true, allowScreenshots = false, filterKeep = FilterKeep(KeepMode.ForAWhile, 30, KeepUnit.Minutes), updates = UpdatesInfo(auto = true, newVersion = "0.1.3"), unsent = 0, attention = 2, canLock = true, signingOut = false, pill = app.ledgerline.android.ui.settings.SyncPill.Synced),
-            SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+            SettingsState(ThemeChoice.System, hideAmounts = false, centsFirst = true, allowScreenshots = false, filterKeep = FilterKeep(KeepMode.ForAWhile, 30, KeepUnit.Minutes), showTotal = true, updates = UpdatesInfo(auto = true, newVersion = "0.1.3"), unsent = 0, attention = 2, canLock = true, signingOut = false, pill = app.ledgerline.android.ui.settings.SyncPill.Synced),
+            SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
             ListBottomSpace,
         )
     }

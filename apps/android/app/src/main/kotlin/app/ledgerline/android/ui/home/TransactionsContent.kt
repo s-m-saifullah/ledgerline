@@ -50,8 +50,8 @@ fun dayLabel(date: String, locale: Locale = Locale.getDefault()): String = forma
 
 /**
  * Transactions (ADR 0046): a fixed top bar with the search box, the Filters button and the type chips under it (its
- * sheet opens over the list), then, scrolling, the sync state, what needs the owner, and the days, each one grouped
- * card of rows with the day's net in its heading.
+ * sheet opens over the list), then, scrolling, the Total of what the filters find (while one is applied), the sync
+ * state, what needs the owner, and the days, each one grouped card of rows with the day's net in its heading.
  */
 @Composable
 internal fun TransactionsContent(
@@ -66,6 +66,7 @@ internal fun TransactionsContent(
     onFilters: (EntryFilters) -> Unit,
     onRetrySync: () -> Unit,
     onOpenAttention: () -> Unit,
+    total: TotalCard = TotalCard.Off,
     modifier: Modifier = Modifier,
     onOpen: (EntryLine) -> Unit,
 ) {
@@ -77,6 +78,11 @@ internal fun TransactionsContent(
         // Grouped once per list, not on every draw of it (a sync line changing or the sheet opening draws it again).
         val days = remember(entries) { if (entries is Mirrored.Ready) groupDays(entries.items) else emptyList() }
         LazyColumn(contentPadding = PaddingValues(top = CardGap, bottom = ListBottomSpace), verticalArrangement = Arrangement.spacedBy(CardGap)) {
+            // The Total card is the list's first row, under the fixed header: it moves the days down by its own height and
+            // nothing else, so the search above never moves. Only while a filter is applied and something matches.
+            if (total.on && filters.applied && entries is Mirrored.Ready && entries.items.isNotEmpty()) {
+                item(key = "total") { TotalCardView(total) }
+            }
             item { SyncStatusRow(status, onRetrySync) }
             if (status.attention > 0) {
                 item { Note(pluralStringResource(R.plurals.attention_banner, status.attention, status.attention), onOpenAttention) }

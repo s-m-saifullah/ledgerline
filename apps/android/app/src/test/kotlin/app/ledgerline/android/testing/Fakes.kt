@@ -69,6 +69,8 @@ class FakePhoneSettings(keep: app.ledgerline.android.settings.FilterKeep = app.l
     override val centsFirst = kotlinx.coroutines.flow.MutableStateFlow(false)
     override val filterKeep = kotlinx.coroutines.flow.MutableStateFlow(keep)
     override val autoUpdateCheck = kotlinx.coroutines.flow.MutableStateFlow(true)
+    override val showTotal = kotlinx.coroutines.flow.MutableStateFlow(true)
+    override val totalOpen = kotlinx.coroutines.flow.MutableStateFlow(false)
 
     override fun setPrivacyMode(on: Boolean) { privacyMode.value = on }
 
@@ -81,6 +83,10 @@ class FakePhoneSettings(keep: app.ledgerline.android.settings.FilterKeep = app.l
     override fun setFilterKeep(keep: app.ledgerline.android.settings.FilterKeep) { filterKeep.value = keep }
 
     override fun setAutoUpdateCheck(on: Boolean) { autoUpdateCheck.value = on }
+
+    override fun setShowTotal(on: Boolean) { showTotal.value = on }
+
+    override fun setTotalOpen(open: Boolean) { totalOpen.value = open }
 }
 
 /** Filters kept for a chosen time, in memory; [saved] is what a closed app would find. */

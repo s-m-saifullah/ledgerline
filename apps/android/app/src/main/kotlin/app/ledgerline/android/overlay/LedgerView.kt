@@ -1,12 +1,14 @@
 package app.ledgerline.android.overlay
 
 import app.ledgerline.android.mirror.AccountBalance
+import app.ledgerline.android.mirror.CurrencyTotal
 import app.ledgerline.android.mirror.EntryFilters
 import app.ledgerline.android.mirror.EntryLine
 import app.ledgerline.android.mirror.MirrorDao
 import app.ledgerline.android.mirror.MirrorReads
 import app.ledgerline.android.mirror.ShownFilterFields
 import app.ledgerline.android.mirror.entryLines
+import app.ledgerline.android.mirror.filteredTotals
 import app.ledgerline.android.outbox.OutboxDao
 import app.ledgerline.android.outbox.OutboxRow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -65,6 +67,14 @@ class LedgerView @Inject constructor(
                     .take(limit)
             }
         }
+
+    /**
+     * What every entry the [filters] find adds up to, one row per currency (the Total card). It adds up the very lines
+     * [entries] lists, all of them rather than a page, so it counts the unsent entries and leaves out one edited out of
+     * the filters, and it is the sum of the list whatever the list shows of it.
+     */
+    fun total(ledgerId: String, filters: EntryFilters): Flow<List<CurrencyTotal>> =
+        entries(ledgerId, EverythingFound, filters).map { lines -> filteredTotals(lines.map { it.line }) }
 
     /** The chosen category and, when asked for, its subcategories; null when there is no category filter. */
     private suspend fun categoryFamily(ledgerId: String, filters: EntryFilters): Set<String>? {
