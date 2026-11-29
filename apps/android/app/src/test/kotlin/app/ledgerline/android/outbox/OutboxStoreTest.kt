@@ -297,4 +297,48 @@ class OutboxStoreTest {
         assertEquals(2, rows().size)
         assertTrue(rows().any { it.id == waiting })
     }
+
+    private fun transferBody(vararg fields: String) = ApiJson.parseToJsonElement("{" + fields.joinToString(",") + "}").jsonObject
+
+    private val moved = """"date":"2026-10-21","note":"moved""""
+
+    @Test
+    fun editingAnUnsentTransferThatLeavesOutTheTagsKeepsTheTagsItWasMadeWith() = runBlocking {
+        val id = outbox.createTransfer(ledger, transferBody(""""note":"a"""", """"tagIds":["x"]"""))
+        outbox.updateTransfer(ledger, id, transferBody(moved))
+        val row = rows().single()
+        assertEquals("create", row.action)
+        assertEquals(ApiJson.parseToJsonElement("""["x"]"""), body(row)["tagIds"])
+        assertEquals("moved", body(row)["note"]?.toString()?.trim('"'))
+    }
+
+    @Test
+    fun aSecondEditOfAnUnsentTransferUpdateKeepsItsPendingTagChange() = runBlocking {
+        mirrorHolds(1, 1)
+        outbox.updateTransfer(ledger, "t", transferBody(""""note":"a"""", """"tagIds":["x","y"]"""))
+        outbox.updateTransfer(ledger, "t", transferBody(moved))
+        val row = rows().single()
+        assertEquals(ApiJson.parseToJsonElement("""["x","y"]"""), body(row)["tagIds"])
+        assertEquals("moved", body(row)["note"]?.toString()?.trim('"'))
+    }
+
+    @Test
+    fun aTagListInTheNewBodyAlwaysWinsEvenAnEmptyOne() = runBlocking {
+        val id = outbox.createTransfer(ledger, transferBody(""""tagIds":["x"]"""))
+        outbox.updateTransfer(ledger, id, transferBody(moved, """"tagIds":[]"""))
+        assertEquals(ApiJson.parseToJsonElement("[]"), body(rows().single())["tagIds"])
+        outbox.updateTransfer(ledger, id, transferBody(moved, """"tagIds":["z"]"""))
+        assertEquals(ApiJson.parseToJsonElement("""["z"]"""), body(rows().single())["tagIds"])
+    }
+
+    @Test
+    fun aTransferAlreadyBeingSentGetsAFreshUpdateThatCarriesNothingOver() = runBlocking {
+        mirrorHolds(1, 1)
+        outbox.updateTransfer(ledger, "t", transferBody(""""tagIds":["x"]"""))
+        outbox.takeBatch(ledger)
+        outbox.updateTransfer(ledger, "t", transferBody(moved))
+        val all = rows()
+        assertEquals(2, all.size)
+        assertNull(body(all.last())["tagIds"])
+    }
 }

@@ -103,6 +103,21 @@ data class EditorForm(
 /** The form with From and To exchanged: a transfer's swap button. */
 fun EditorForm.swapped() = copy(accountId = toAccountId, toAccountId = accountId)
 
+/** A transfer the phone shows but does not edit (it has a fee, a bonus or two currencies), as plain facts. */
+data class TransferFacts(
+    val fromAccount: String,
+    val toAccount: String,
+    val sent: Long,
+    val sentCurrency: String,
+    val received: Long,
+    val receivedCurrency: String,
+    val date: String,
+    val time: String?,
+    val note: String,
+    /** The tags the transfer has now (what the form's tags are compared with). */
+    val tagIds: List<String>,
+)
+
 data class EditorState(
     val isNew: Boolean,
     val form: EditorForm,
@@ -114,6 +129,8 @@ data class EditorState(
     val tags: List<Choice>,
     val readOnly: ReadOnly? = null,
     val canDelete: Boolean = false,
+    /** Set with [ReadOnly.TransferExtras]: the transfer's facts, of which only the tags can be changed. */
+    val facts: TransferFacts? = null,
     val errors: Set<FormError> = emptySet(),
     val saving: Boolean = false,
     val done: Boolean = false,

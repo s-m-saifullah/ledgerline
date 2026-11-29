@@ -104,6 +104,53 @@ class OverlayTest {
     }
 
     @Test
+    fun aNewTransferShowsItsTagsOnBothLegs() {
+        val shown = Overlay.apply(
+            emptyList(),
+            listOf(change("transfer.create", "t9", """{"fromAccountId":"checking","toAccountId":"cash","amount":{"amount":5000,"currency":"USD"},"date":"2026-10-22","tagIds":["x","y"]}""")),
+        )
+        assertEquals(listOf("x", "y"), shown.getValue(unsentLegId("t9", "from"))!!.tagIds)
+        assertEquals(listOf("x", "y"), shown.getValue(unsentLegId("t9", "to"))!!.tagIds)
+    }
+
+    @Test
+    fun aTransferEditThatLeavesTheTagsOutKeepsThemAndOneThatSendsThemReplacesThemOnBothLegs() {
+        val legs = listOf(
+            mirrored("a", account = "checking", amount = -100, transferId = "t9", kind = "transfer", tags = listOf("old")),
+            mirrored("b", account = "cash", amount = 100, transferId = "t9", kind = "transfer", tags = listOf("old")),
+        )
+        val body = """"fromAccountId":"checking","toAccountId":"cash","amount":{"amount":100,"currency":"USD"},"date":"2026-10-21","time":null,"note":null"""
+        val kept = Overlay.apply(legs, listOf(change("transfer.update", "t9", "{$body}")))
+        assertEquals(listOf("old"), kept.getValue("a")!!.tagIds)
+        assertEquals(listOf("old"), kept.getValue("b")!!.tagIds)
+        val replaced = Overlay.apply(legs, listOf(change("transfer.update", "t9", """{$body,"tagIds":["n1","n2"]}""")))
+        assertEquals(listOf("n1", "n2"), replaced.getValue("a")!!.tagIds)
+        assertEquals(listOf("n1", "n2"), replaced.getValue("b")!!.tagIds)
+        val cleared = Overlay.apply(legs, listOf(change("transfer.update", "t9", """{$body,"tagIds":[]}""")))
+        assertEquals(emptyList<String>(), cleared.getValue("a")!!.tagIds)
+    }
+
+    @Test
+    fun aTransferEditOfAnotherCurrencyGivesTheReceivingLegItsOwnAmountAndCurrency() {
+        val legs = listOf(
+            mirrored("a", account = "checking", amount = -1_000, transferId = "t9", kind = "transfer"),
+            mirrored("b", account = "yen", amount = 150_000, transferId = "t9", kind = "transfer").copy(currency = "JPY"),
+        )
+        val edited = Overlay.apply(
+            legs,
+            listOf(
+                change(
+                    "transfer.update", "t9",
+                    """{"fromAccountId":"checking","toAccountId":"yen","amount":{"amount":1000,"currency":"USD"},"receivedAmount":{"amount":150000,"currency":"JPY"},"date":"2026-10-20","time":null,"note":null,"tagIds":["x"]}""",
+                ),
+            ),
+        )
+        assertEquals(Triple(-1_000L, "USD", listOf("x")), edited.getValue("a")!!.let { Triple(it.amount, it.currency, it.tagIds) })
+        assertEquals(Triple(150_000L, "JPY", listOf("x")), edited.getValue("b")!!.let { Triple(it.amount, it.currency, it.tagIds) })
+        assertEquals(emptyMap<String, Long>(), balanceChanges(legs, edited))
+    }
+
+    @Test
     fun balancesChangeByClearedAmountsOnlyAndFollowAMovedEntry() {
         val mirror = listOf(mirrored("e1", account = "checking", amount = -1_000), mirrored("e2", amount = -300, status = "pending"))
         val shown = Overlay.apply(

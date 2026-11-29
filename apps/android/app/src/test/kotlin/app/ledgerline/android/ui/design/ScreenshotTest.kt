@@ -951,8 +951,21 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
 
     @Test
     fun editorTransfer() = fullShot("editor-transfer") {
-        val form = editorForm(app.ledgerline.android.ui.editor.EntryMode.Transfer).copy(amount = "195.07", toAccountId = "a2", note = "Card payment")
+        val form = editorForm(app.ledgerline.android.ui.editor.EntryMode.Transfer)
+            .copy(amount = "195.07", toAccountId = "a2", note = "Card payment", tagIds = listOf("t1", "t2"))
         app.ledgerline.android.ui.editor.EditorContent(editorState(form), null, R.string.editor_title_new, editorActions)
+    }
+
+    @Test
+    fun editorTransferTagsOnly() = fullShot("editor-transfer-tags-only") {
+        val facts = app.ledgerline.android.ui.editor.TransferFacts(
+            "Everyday checking", "Savings account with a long name", 195_070, "USD", 29_000_000, "JPY", "2026-10-20", "08:30",
+            "Card payment for the trip with the whole family, paid from the joint account", listOf("t1"),
+        )
+        val form = editorForm(app.ledgerline.android.ui.editor.EntryMode.Transfer).copy(amount = "1950.70", toAccountId = "a3", tagIds = listOf("t1", "t2"))
+        val state = editorState(form, isNew = false, readOnly = app.ledgerline.android.ui.editor.ReadOnly.TransferExtras)
+            .copy(facts = facts)
+        app.ledgerline.android.ui.editor.EditorContent(state, null, R.string.editor_title_transfer, editorActions)
     }
 
     @Test

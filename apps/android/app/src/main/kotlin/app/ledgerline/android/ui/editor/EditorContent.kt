@@ -77,6 +77,8 @@ import app.ledgerline.android.ui.design.ValuePill
 import app.ledgerline.android.ui.format.dayClock
 import app.ledgerline.android.ui.format.formatClock
 import app.ledgerline.android.ui.format.formatEntryDate
+import app.ledgerline.android.ui.privacy.money
+import app.ledgerline.android.ui.privacy.spokenWhenPrivate
 import app.ledgerline.android.ui.theme.LocalPalette
 import java.time.Instant
 import java.time.LocalDate
@@ -106,11 +108,12 @@ internal fun EditorContent(state: EditorState?, newCategory: NewCategory?, title
         Box(Modifier.weight(1f)) {
             when {
                 state == null -> Unit
+                state.facts != null -> TransferTagsOnly(state, state.facts, actions)
                 state.readOnly != null -> EmptyState(stringResource(state.readOnly.text()), stringResource(R.string.back) to actions.close)
                 else -> EditorBody(state, newCategory, actions)
             }
         }
-        if (state != null && state.readOnly == null) SaveBar(state, actions)
+        if (state != null && (state.readOnly == null || state.facts != null)) SaveBar(state, actions)
     }
 }
 
@@ -168,7 +171,9 @@ private fun SaveBar(state: EditorState, actions: EditorActions) {
             if (FormError.CouldNotSave in state.errors) {
                 Text(stringResource(R.string.write_error_failed), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
             }
-            PrimaryButton(stringResource(R.string.editor_save), actions.save, Modifier.fillMaxWidth(), enabled = !state.saving)
+            // A transfer that is only tagged has nothing to save until its tags change.
+            val changed = state.facts == null || state.form.tagIds.toSet() != state.facts.tagIds.toSet()
+            PrimaryButton(stringResource(R.string.editor_save), actions.save, Modifier.fillMaxWidth(), enabled = !state.saving && changed)
         }
     }
 }
@@ -260,7 +265,7 @@ private fun EditorBody(state: EditorState, newCategory: NewCategory?, actions: E
             }
         }
         GroupedListCard {
-            if (!isTransfer && state.tags.isNotEmpty()) {
+            if (state.tags.isNotEmpty()) {
                 row { TagsRow(state.tags, form.tagIds, onRemove = { id -> actions.update { it.copy(tagIds = it.tagIds - id) } }, onAdd = { picker = Picker.Tag }) }
             }
             row { InputRow(stringResource(R.string.editor_note), form.note, onChange = { text -> actions.update { it.copy(note = text) } }, singleLine = false) }
@@ -288,15 +293,78 @@ private fun EditorBody(state: EditorState, newCategory: NewCategory?, actions: E
                         onNew = actions.toggleNewCategory,
                     )
                 }
-                Picker.Tag -> PickerContent(
-                    stringResource(R.string.editor_tags), state.tags.filter { !it.archived && it.id !in form.tagIds }, null,
-                    { id -> actions.update { it.copy(tagIds = it.tagIds + id) }; close() }, close,
-                )
+                Picker.Tag -> TagPickerContent(state, form, actions, close)
             }
         }
     }
     if (pickingDate) DatePickerStep(form.date, onPick = { date -> actions.update { it.copy(date = date) } }, onClose = { pickingDate = false })
     if (pickingTime) TimePickerStep(form.time, onPick = { time -> actions.update { it.copy(time = time) } }, onClose = { pickingTime = false })
+}
+
+/** The tags not yet chosen (and not archived) to add to the entry. */
+@Composable
+private fun TagPickerContent(state: EditorState, form: EditorForm, actions: EditorActions, close: () -> Unit) {
+    PickerContent(
+        stringResource(R.string.editor_tags), state.tags.filter { !it.archived && it.id !in form.tagIds }, null,
+        { id -> actions.update { it.copy(tagIds = it.tagIds + id) }; close() }, close,
+    )
+}
+
+/**
+ * A transfer with a fee, a bonus or two currencies: its facts as plain text and its tags, which are all the phone changes
+ * (the web edits the rest). Save sends the whole transfer as it is, with the new tags.
+ */
+@Composable
+private fun TransferTagsOnly(state: EditorState, facts: TransferFacts, actions: EditorActions) {
+    val form = state.form
+    var picking by rememberSaveable { mutableStateOf(false) }
+    val is24Hour = dayClock().is24Hour
+    val sent = money(facts.sent, facts.sentCurrency)
+    val received = money(facts.received, facts.receivedCurrency)
+    val differs = facts.receivedCurrency != facts.sentCurrency || facts.received != facts.sent
+    // The time keeps its AM or PM on its line.
+    val whenText = formatEntryDate(facts.date) + (facts.time?.let { ", " + formatClock(it, is24Hour).replace(' ', '\u00A0') } ?: "")
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        GroupedListCard {
+            row { FactRow(stringResource(R.string.editor_from), facts.fromAccount) }
+            row { FactRow(stringResource(R.string.editor_to), facts.toAccount) }
+            row { FactRow(stringResource(R.string.editor_amount), sent.text, Modifier.spokenWhenPrivate(sent.spoken)) }
+            if (differs) row { FactRow(stringResource(R.string.editor_received), received.text, Modifier.spokenWhenPrivate(received.spoken)) }
+            row { FactRow(stringResource(R.string.editor_when), whenText) }
+            if (facts.note.isNotBlank()) row { FactRow(stringResource(R.string.editor_note), facts.note) }
+        }
+        Text(
+            stringResource(R.string.editor_readonly_transfer),
+            style = MaterialTheme.typography.bodySmall,
+            color = LocalPalette.current.muted,
+            modifier = Modifier.padding(horizontal = ScreenMargin),
+        )
+        if (state.tags.isNotEmpty()) {
+            GroupedListCard {
+                row { TagsRow(state.tags, form.tagIds, onRemove = { id -> actions.update { it.copy(tagIds = it.tagIds - id) } }, onAdd = { picking = true }) }
+            }
+        }
+    }
+    if (picking) {
+        val close = { picking = false }
+        LedgerSheet(close) { TagPickerContent(state, form, actions, close) }
+    }
+}
+
+/** A label and its value, as text. */
+@Composable
+private fun FactRow(label: String, value: String, valueModifier: Modifier = Modifier) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = RowHeight).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = LocalPalette.current.muted)
+        Text(value, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End, modifier = valueModifier.weight(1f))
+    }
 }
 
 private fun List<Choice>.labelOf(id: String?) = find { it.id == id }?.label.orEmpty()
