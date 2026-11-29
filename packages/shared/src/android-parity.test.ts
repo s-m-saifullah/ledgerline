@@ -298,7 +298,6 @@ function hourlyParity() {
   };
 }
 
-
 /**
  * The Transactions Date range (date-ranges.ts): what each named range is on a day, in both modes (counting back from
  * today, or whole calendar months), and which named range a pair of dates is. Days are fixed ones that matter (a month's
