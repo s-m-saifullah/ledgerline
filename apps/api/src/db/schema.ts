@@ -311,7 +311,6 @@ export const categories = pgTable(
       columns: [table.ledgerId, table.kind, table.parentId],
       foreignColumns: [table.ledgerId, table.kind, table.id],
     }),
-    index("categories_ledger_id_idx").on(table.ledgerId, table.id),
     uniqueIndex("categories_root_name_idx")
       .on(table.ledgerId, table.kind, sql`lower(btrim(${table.name}))`)
       .where(sql`${table.parentId} IS NULL AND ${table.deletedAt} IS NULL`),
@@ -511,6 +510,16 @@ export const transactions = pgTable(
     index("transactions_ledger_category_idx").on(
       table.ledgerId,
       table.categoryId,
+    ),
+    // Home counts the pending entries on every load: a few rows, never the whole history.
+    index("transactions_ledger_pending_idx")
+      .on(table.ledgerId)
+      .where(sql`${table.status} = 'pending' AND ${table.deletedAt} IS NULL`),
+    // The phone's sync reads a ledger's rows in this order, a page at a time (ADR 0042).
+    index("transactions_ledger_updated_idx").on(
+      table.ledgerId,
+      table.updatedAt,
+      table.id,
     ),
     check(
       "transactions_sign_check",
@@ -760,7 +769,6 @@ export const recurringRules = pgTable(
   },
   (table) => [
     uniqueIndex("recurring_rules_scope_id_idx").on(table.ledgerId, table.id),
-    index("recurring_rules_ledger_idx").on(table.ledgerId),
     foreignKey({
       name: "recurring_rules_scoped_account_fk",
       columns: [table.ledgerId, table.accountId],
