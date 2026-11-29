@@ -86,4 +86,29 @@ class PhoneSettingsTest {
         assertTrue(ThemeChoice.System.isDark(systemDark = true))
         assertFalse(ThemeChoice.System.isDark(systemDark = false))
     }
+
+    @Test
+    fun theTotalIsShownAndShutByDefault() {
+        val settings = PrefsPhoneSettings(context)
+        assertTrue(settings.showTotal.value)
+        assertFalse(settings.totalOpen.value)
+    }
+
+    @Test
+    fun theTotalChoicesAreKeptForTheNextStartAndSeparately() {
+        val settings = PrefsPhoneSettings(context)
+        settings.setTotalOpen(true)
+        assertTrue(PrefsPhoneSettings(context).totalOpen.value)
+        assertTrue(PrefsPhoneSettings(context).showTotal.value)
+
+        settings.setShowTotal(false)
+        val later = PrefsPhoneSettings(context)
+        assertFalse(later.showTotal.value)
+        assertTrue(later.totalOpen.value)
+
+        later.setShowTotal(true)
+        later.setTotalOpen(false)
+        assertTrue(PrefsPhoneSettings(context).showTotal.value)
+        assertFalse(PrefsPhoneSettings(context).totalOpen.value)
+    }
 }

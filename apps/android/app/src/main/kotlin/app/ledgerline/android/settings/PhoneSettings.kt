@@ -52,6 +52,12 @@ interface PhoneSettings {
     /** Look for a newer release once a day when the app opens (ADR 0043). On by default; the Settings button always works. */
     val autoUpdateCheck: StateFlow<Boolean>
 
+    /** Transactions shows its Total card while a filter is applied (the web's "Show the total"). On by default. */
+    val showTotal: StateFlow<Boolean>
+
+    /** The Total card was left open. Shut by default; kept so the next visit finds it as it was. */
+    val totalOpen: StateFlow<Boolean>
+
     fun setPrivacyMode(on: Boolean)
 
     fun setAllowScreenshots(allow: Boolean)
@@ -63,6 +69,10 @@ interface PhoneSettings {
     fun setFilterKeep(keep: FilterKeep)
 
     fun setAutoUpdateCheck(on: Boolean)
+
+    fun setShowTotal(on: Boolean)
+
+    fun setTotalOpen(open: Boolean)
 }
 
 @Singleton
@@ -75,6 +85,8 @@ class PrefsPhoneSettings @Inject constructor(@ApplicationContext context: Contex
     )
     private val _centsFirst = MutableStateFlow(prefs.getBoolean(CentsFirst, false))
     private val _autoUpdateCheck = MutableStateFlow(prefs.getBoolean(AutoUpdateCheck, true))
+    private val _showTotal = MutableStateFlow(prefs.getBoolean(ShowTotal, true))
+    private val _totalOpen = MutableStateFlow(prefs.getBoolean(TotalOpen, false))
     private val _filterKeep = MutableStateFlow(
         FilterKeep(
             mode = KeepMode.entries.find { it.name == prefs.getString(KeepModeKey, null) } ?: KeepMode.UntilAppCloses,
@@ -89,6 +101,8 @@ class PrefsPhoneSettings @Inject constructor(@ApplicationContext context: Contex
     override val centsFirst: StateFlow<Boolean> = _centsFirst.asStateFlow()
     override val filterKeep: StateFlow<FilterKeep> = _filterKeep.asStateFlow()
     override val autoUpdateCheck: StateFlow<Boolean> = _autoUpdateCheck.asStateFlow()
+    override val showTotal: StateFlow<Boolean> = _showTotal.asStateFlow()
+    override val totalOpen: StateFlow<Boolean> = _totalOpen.asStateFlow()
 
     override fun setPrivacyMode(on: Boolean) {
         prefs.edit(commit = true) { putBoolean(PrivacyMode, on) }
@@ -124,7 +138,19 @@ class PrefsPhoneSettings @Inject constructor(@ApplicationContext context: Contex
         _autoUpdateCheck.value = on
     }
 
+    override fun setShowTotal(on: Boolean) {
+        prefs.edit(commit = true) { putBoolean(ShowTotal, on) }
+        _showTotal.value = on
+    }
+
+    override fun setTotalOpen(open: Boolean) {
+        prefs.edit(commit = true) { putBoolean(TotalOpen, open) }
+        _totalOpen.value = open
+    }
+
     private companion object {
+        const val ShowTotal = "showTotal"
+        const val TotalOpen = "totalOpen"
         const val AutoUpdateCheck = "autoUpdateCheck"
         const val PrivacyMode = "privacyMode"
         const val AllowScreenshots = "allowScreenshots"
