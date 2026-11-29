@@ -376,9 +376,13 @@ describe("the total of the filtered transactions", () => {
     expect(strip()).toBeNull();
     cleanup();
     vi.mocked(getTransactionTotals).mockClear();
+    vi.mocked(getAllAccounts).mockClear();
     mount({ from: "2026-10-10", to: "2026-10-01" });
     await screen.findByRole("alert");
+    // The ledger is known once its accounts are asked for; only then could a total have been.
+    await waitFor(() => expect(getAllAccounts).toHaveBeenCalled());
     expect(getTransactionTotals).not.toHaveBeenCalled();
+    expect(strip()).toBeNull();
   });
 
   it("keeps the figures, dimmed, while new filters load, and the list stays if the total fails", async () => {
@@ -402,6 +406,18 @@ describe("the total of the filtered transactions", () => {
     expect(
       within(strip() as HTMLElement).getByText("+$10.00"),
     ).toBeInTheDocument();
+  });
+
+  it("goes away when the filters are cleared, though its figures are still held", async () => {
+    pages([entry({ payee: "Corner Cafe" })], [entry({ payee: "Corner Cafe" })]);
+    vi.mocked(getTransactionTotals).mockResolvedValue([
+      total("USD", 1000, -500),
+    ] as never);
+    const { rerender } = mount({ kind: "expense" });
+    await screen.findByRole("region", { name: /total of the filtered/i });
+    rerender({});
+    await rowOf(/Corner Cafe/);
+    expect(strip()).toBeNull();
   });
 
   it("leaves the list alone when the total cannot load", async () => {
