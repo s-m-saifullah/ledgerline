@@ -5,7 +5,19 @@ import type {
   ReceivableEvent,
   ReceivableListQuery,
 } from "@ledgerline/shared";
-import { and, asc, desc, eq, gt, gte, isNull, lt, lte, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  lte,
+  sql,
+} from "drizzle-orm";
 import type { DatabaseConnection } from "../../db/client";
 import {
   receivableEvents,
@@ -109,6 +121,28 @@ export function receivableRepository(db: DatabaseConnection, ledgerId: string) {
             ),
           )
       )[0]?.total ?? "0",
+    /** What each of these services has received, in one read; a service with no payment is absent. */
+    receivedFor: async (ids: string[]) =>
+      ids.length
+        ? new Map(
+            (
+              await db
+                .select({
+                  id: receivablePayments.receivableId,
+                  total: sql<string>`sum(${receivablePayments.amount})::text`,
+                })
+                .from(receivablePayments)
+                .where(
+                  and(
+                    eq(receivablePayments.ledgerId, ledgerId),
+                    inArray(receivablePayments.receivableId, ids),
+                    isNull(receivablePayments.deletedAt),
+                  ),
+                )
+                .groupBy(receivablePayments.receivableId)
+            ).map((row) => [row.id, row.total]),
+          )
+        : new Map<string, string>(),
     /** Open balance per client and currency (one row each), with the oldest open service date. */
     summaries: () =>
       db.execute<{

@@ -51,13 +51,16 @@ function required<T>(row: T | undefined): T {
   return row;
 }
 const money = (amount: number, currency: string) => ({ amount, currency });
+/** `receivedTotal` is what the service has received, when the caller already read it for a whole page. */
 async function dto(
   db: DatabaseConnection,
   ledgerId: string,
   row: ReceivableRow,
+  receivedTotal?: string,
 ) {
   const received = safeOwed(
-      await receivableRepository(db, ledgerId).received(row.id),
+      receivedTotal ??
+        (await receivableRepository(db, ledgerId).received(row.id)),
     ),
     remaining = row.amount - received;
   return receivableSchema.parse({
@@ -177,9 +180,13 @@ export async function listReceivables(
       await requireLedgerRead(tx, actorId, ledgerId);
       if (q.contactId) await contactForAssignment(tx, ledgerId, q.contactId);
       const rows = await receivableRepository(tx, ledgerId).list(q);
+      const page = rows.slice(0, q.limit);
+      const received = await receivableRepository(tx, ledgerId).receivedFor(
+        page.map((row) => row.id),
+      );
       const items = [];
-      for (const row of rows.slice(0, q.limit))
-        items.push(await dto(tx, ledgerId, row));
+      for (const row of page)
+        items.push(await dto(tx, ledgerId, row, received.get(row.id) ?? "0"));
       return {
         items,
         nextCursor:

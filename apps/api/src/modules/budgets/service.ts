@@ -6,6 +6,7 @@ import {
   computeBudgetPositions,
   type DeleteBudget,
   monthRange,
+  rolloverStart,
   type SetBudget,
 } from "@ledgerline/shared";
 import type { Database } from "../../db/client";
@@ -76,10 +77,27 @@ export async function getBudgetMonth(
       const rootOf = new Map(
         tree.map((category) => [category.id, category.parentId ?? category.id]),
       );
-      const earliest = rows.reduce(
-        (first, row) => (row.month < first ? row.month : first),
-        range.start,
-      );
+      const rowsByCategory = new Map<string, BudgetRow[]>();
+      for (const row of rows) {
+        rowsByCategory.set(row.categoryId, [
+          ...(rowsByCategory.get(row.categoryId) ?? []),
+          row,
+        ]);
+      }
+      // A month's position needs spending only back to where its rollover chain starts, so a ledger with years of
+      // budgets does not read years of spending on every view.
+      const chainStart = (own: BudgetRow[]) =>
+        `${rolloverStart(
+          own.map((row) => ({
+            month: row.month.slice(0, 7),
+            rollover: row.rollover,
+          })),
+          month,
+        )}-01`;
+      const earliest = [...rowsByCategory.values()].reduce((first, own) => {
+        const start = chainStart(own);
+        return start < first ? start : first;
+      }, range.start);
       const spending = await spendingByCategoryMonth(
         tx,
         ledgerId,
@@ -95,13 +113,6 @@ export async function getBudgetMonth(
         byMonth.set(row.month, (byMonth.get(row.month) ?? 0n) + row.spent);
         spentBy.set(root, byMonth);
       }
-      const rowsByCategory = new Map<string, BudgetRow[]>();
-      for (const row of rows) {
-        rowsByCategory.set(row.categoryId, [
-          ...(rowsByCategory.get(row.categoryId) ?? []),
-          row,
-        ]);
-      }
       const lines = [];
       for (const category of tree
         .filter((item) => item.parentId === null)
@@ -111,12 +122,15 @@ export async function getBudgetMonth(
         const spentNumbers = new Map(
           [...byMonth].map(([key, value]) => [key, Number(value)]),
         );
+        const from = chainStart(own);
         const positions = computeBudgetPositions(
-          own.map((row) => ({
-            month: row.month.slice(0, 7),
-            amount: row.amount,
-            rollover: row.rollover,
-          })),
+          own
+            .filter((row) => row.month >= from)
+            .map((row) => ({
+              month: row.month.slice(0, 7),
+              amount: row.amount,
+              rollover: row.rollover,
+            })),
           spentNumbers,
         );
         const row = own.find((item) => item.month.slice(0, 7) === month);

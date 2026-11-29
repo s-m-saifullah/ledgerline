@@ -3,6 +3,7 @@ import {
   type ImportPreview,
   type ImportRow,
   maxTagsPerEntry,
+  newId,
   tagNameSchema,
 } from "@ledgerline/shared";
 import type { DatabaseConnection } from "../../db/client";
@@ -11,7 +12,7 @@ import { lockTransactionAccounts } from "../accounts/service";
 import { validateTransactionCategory } from "../categories/service";
 import { existingTagKeys, tagKey } from "../tags/service";
 import type { WriteContext } from "../writes/service";
-import { priceEntry } from "./pricing-service";
+import { newPricingCache, priceEntry } from "./pricing-service";
 import { transactionRepository } from "./repo";
 import { checkBalances } from "./service";
 import { attachImportedTags } from "./tag-service";
@@ -182,6 +183,9 @@ export async function previewImportRows(
   };
 }
 
+/** How many imported entries go to the database in one statement. */
+const IMPORT_CHUNK = 500;
+
 /** Saves a whole import's entries inside a write that is already open; any bad row stops them all. */
 export async function createImportedEntries(
   context: WriteContext,
@@ -218,18 +222,27 @@ export async function createImportedEntries(
   }
   const repo = transactionRepository(tx, ledgerId);
   const tagged: { entryId: string; names: string[] }[] = [];
+  // Every row is checked and priced as before, so a bad row still names its line; the saves go out in chunks.
+  const pricing = newPricingCache();
+  let pending: Parameters<typeof repo.createImported>[0] = [];
+  const flush = async () => {
+    await repo.createImported(pending, batchId);
+    pending = [];
+  };
   for (const row of rows) {
     const amount = { amount: signed(row), currency: account.currency };
     try {
-      const pricing = await priceEntry(context, {
-        accountCurrency: account.currency,
-        amount,
-        date: row.date,
-      });
+      const priced = await priceEntry(
+        context,
+        { accountCurrency: account.currency, amount, date: row.date },
+        pricing,
+      );
       const tags = rowTags(row);
       if (tags.problem) throw new ApiProblem(409, "Conflict", tags.problem);
-      const saved = await repo.create(
-        createTransactionSchema.parse({
+      const id = newId();
+      pending.push({
+        id,
+        body: createTransactionSchema.parse({
           accountId,
           categoryId: row.categoryId,
           kind: row.kind,
@@ -240,11 +253,10 @@ export async function createImportedEntries(
           payee: row.payee,
           note: row.note,
         }),
-        pricing,
-        { importBatchId: batchId },
-      );
-      if (saved && tags.names.length)
-        tagged.push({ entryId: saved.id, names: tags.names });
+        pricing: priced,
+      });
+      if (tags.names.length) tagged.push({ entryId: id, names: tags.names });
+      if (pending.length >= IMPORT_CHUNK) await flush();
     } catch (error) {
       if (error instanceof ApiProblem)
         throw new ApiProblem(
@@ -256,6 +268,7 @@ export async function createImportedEntries(
       throw error;
     }
   }
+  await flush();
   const tagsCreated = await attachImportedTags(tx, ledgerId, tagged);
   await checkBalances(context, locked);
   return { tagsCreated };

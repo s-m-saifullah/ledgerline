@@ -25,12 +25,16 @@ async function valued(
   ledgerId: string,
   base: string,
   rows: readonly { currency: string; amount: number }[],
+  /** The newest rates, when the caller already read them for every client at once. */
+  known?: Map<string, string>,
 ) {
-  const rates = await latestRates(
-    db,
-    ledgerId,
-    rows.map((row) => row.currency).filter((code) => code !== base),
-  );
+  const rates =
+    known ??
+    (await latestRates(
+      db,
+      ledgerId,
+      rows.map((row) => row.currency).filter((code) => code !== base),
+    ));
   const unconverted = new Set<string>();
   let total = 0n;
   for (const row of rows) {
@@ -73,8 +77,15 @@ export async function clientBalances(
       oldest: string | null;
     }
   >();
+  const rates = await latestRates(
+    db,
+    ledgerId,
+    [...clients.values()]
+      .flatMap((client) => client.amounts.map((row) => row.currency))
+      .filter((code) => code !== base),
+  );
   for (const [id, client] of clients) {
-    const worth = await valued(db, ledgerId, base, client.amounts);
+    const worth = await valued(db, ledgerId, base, client.amounts, rates);
     result.set(id, {
       amounts: client.amounts.sort(byCurrency),
       amount: worth.total,
@@ -121,15 +132,6 @@ export async function clientPayments(
     ]),
   );
 }
-/** Call under the category ledger lock for writes. */
-async function owedTotal(db: DatabaseConnection, ledgerId: string) {
-  const rows = (await receivableRepository(db, ledgerId).summaries()).rows;
-  const totals = new Map<string, bigint>();
-  for (const r of rows)
-    totals.set(r.currency, (totals.get(r.currency) ?? 0n) + BigInt(r.total));
-  for (const total of totals.values()) safeOwed(total);
-  return totals;
-}
 /** Open owed total (in the base currency at the newest rates) and the clients who owe money. */
 export async function owedOverview(
   db: DatabaseConnection,
@@ -162,7 +164,10 @@ export async function checkOwedLimits(
   // Each client's and the ledger's open total per currency must stay in the exact range.
   const rows = (await receivableRepository(db, ledgerId).summaries()).rows;
   for (const r of rows) safeOwed(r.total);
-  await owedTotal(db, ledgerId);
+  const totals = new Map<string, bigint>();
+  for (const r of rows)
+    totals.set(r.currency, (totals.get(r.currency) ?? 0n) + BigInt(r.total));
+  for (const total of totals.values()) safeOwed(total);
 }
 /** Caller holds the contact assignment lock. */
 export async function requireNoReceivables(

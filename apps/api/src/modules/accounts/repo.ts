@@ -3,7 +3,7 @@ import type {
   CreateAccount,
   UpdateAccount,
 } from "@ledgerline/shared";
-import { and, asc, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { DatabaseConnection } from "../../db/client";
 import { accounts } from "../../db/schema";
 
@@ -57,6 +57,24 @@ export function accountRepository(db: DatabaseConnection, ledgerId: string) {
         .where(and(scope, eq(accounts.contactId, contactId)))
         .orderBy(asc(accounts.currency));
       return lock ? query.for("update") : query;
+    },
+    /** The balance accounts of these clients, in one read, each client's by currency. */
+    forContacts: async (contactIds: string[]) => {
+      const byContact = new Map<string, (typeof accounts.$inferSelect)[]>();
+      if (!contactIds.length) return byContact;
+      const rows = await db
+        .select()
+        .from(accounts)
+        .where(and(scope, inArray(accounts.contactId, contactIds)))
+        .orderBy(asc(accounts.currency));
+      for (const row of rows) {
+        if (!row.contactId) continue;
+        byContact.set(row.contactId, [
+          ...(byContact.get(row.contactId) ?? []),
+          row,
+        ]);
+      }
+      return byContact;
     },
     createForContact: async (input: {
       contactId: string;

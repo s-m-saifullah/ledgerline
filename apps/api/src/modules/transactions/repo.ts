@@ -394,6 +394,29 @@ export function transactionRepository(
           })
           .returning()
       )[0],
+    /** Plain income or expense entries of one import, saved in one statement per call (the caller chunks them). */
+    createImported: async (
+      entries: { id: string; body: CreateTransaction; pricing: EntryPricing }[],
+      importBatchId: string,
+    ) =>
+      entries.length
+        ? db
+            .insert(transactions)
+            .values(
+              entries.map(({ id, body, pricing }) => ({
+                ...body,
+                id,
+                importBatchId,
+                isSplit: false,
+                ledgerId,
+                amount: body.amount.amount,
+                currency: body.amount.currency,
+                fxRate: pricing.fxRate,
+                baseAmount: pricing.baseAmount,
+              })),
+            )
+            .returning({ id: transactions.id })
+        : [],
     update: (
       id: string,
       expectedVersion: number,

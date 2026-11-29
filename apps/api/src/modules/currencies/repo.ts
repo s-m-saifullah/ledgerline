@@ -79,6 +79,19 @@ export function rateRepository(db: DatabaseConnection, ledgerId: string) {
           .orderBy(desc(exchangeRates.date))
           .limit(1)
       )[0],
+    /** The newest rate of each of these currencies, in one read; a currency with no rate is absent. */
+    latestFor: async (codes: string[]) =>
+      codes.length
+        ? new Map(
+            (
+              await db
+                .selectDistinctOn([exchangeRates.code])
+                .from(exchangeRates)
+                .where(and(scope, inArray(exchangeRates.code, codes)))
+                .orderBy(exchangeRates.code, desc(exchangeRates.date))
+            ).map((row) => [row.code, row]),
+          )
+        : new Map<string, RateRow>(),
     /** The newest rate on or before the date (weekends and holidays use the day before). */
     onOrBefore: async (code: string, date: string) =>
       (

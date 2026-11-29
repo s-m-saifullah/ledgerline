@@ -15,6 +15,7 @@ import { ApiProblem } from "../../lib/problem";
 import {
   type AccountRow,
   accountsForContact,
+  accountsForContacts,
   createContactAccount,
   lockTransactionAccounts,
   removeContactAccount,
@@ -42,8 +43,15 @@ import { nextVersion, requireVersionUpdate } from "../writes/version";
 
 type Row = AccountRow;
 
-async function balanceDto(db: DatabaseConnection, ledgerId: string, row: Row) {
-  const totals = await postedTransactionTotals(db, ledgerId, [row.id]);
+/** `known` holds the posted totals when the caller already read them for several accounts at once. */
+async function balanceDto(
+  db: DatabaseConnection,
+  ledgerId: string,
+  row: Row,
+  known?: Map<string, bigint>,
+) {
+  const totals =
+    known ?? (await postedTransactionTotals(db, ledgerId, [row.id]));
   return loanBalanceSchema.parse({
     accountId: row.id,
     currency: row.currency,
@@ -76,9 +84,20 @@ export async function listLoanPeople(
       await requireLedgerRead(tx, actorId, ledgerId);
       const rows = await loanPeopleRows(tx, ledgerId, query);
       const page = rows.slice(0, query.limit);
+      // The page's accounts and their totals are read once, not once per person and account.
+      const accountsOf = await accountsForContacts(
+        tx,
+        ledgerId,
+        page.map((row) => row.id),
+      );
+      const totals = await postedTransactionTotals(
+        tx,
+        ledgerId,
+        [...accountsOf.values()].flat().map((account) => account.id),
+      );
       const items = [];
       for (const row of page) {
-        const accounts = await accountsForContact(tx, ledgerId, row.id);
+        const accounts = accountsOf.get(row.id) ?? [];
         items.push({
           id: row.id,
           name: row.name,
@@ -86,7 +105,9 @@ export async function listLoanPeople(
           archivedAt: row.archivedAt?.toISOString() ?? null,
           version: row.version,
           balances: await Promise.all(
-            accounts.map((account) => balanceDto(tx, ledgerId, account)),
+            accounts.map((account) =>
+              balanceDto(tx, ledgerId, account, totals),
+            ),
           ),
         });
       }
@@ -114,8 +135,15 @@ export async function listLoans(
         ledgerId,
         contactId.toLowerCase(),
       );
+      const totals = await postedTransactionTotals(
+        tx,
+        ledgerId,
+        rows.map((row) => row.id),
+      );
       return loanListSchema.parse({
-        items: await Promise.all(rows.map((r) => balanceDto(tx, ledgerId, r))),
+        items: await Promise.all(
+          rows.map((r) => balanceDto(tx, ledgerId, r, totals)),
+        ),
       });
     },
     { isolationLevel: "repeatable read" },

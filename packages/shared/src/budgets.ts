@@ -95,6 +95,22 @@ export function previousMonth(month: string): string {
 }
 
 /**
+ * The first month whose spending a category's position in `month` depends on: the month itself, or further back
+ * while each month rolls over and the month before it has a budget (the same rule as `computeBudgetPositions`).
+ * `rows` are one category's budgets as YYYY-MM months. Reading spending from here on gives the same position.
+ */
+export function rolloverStart(
+  rows: readonly { month: string; rollover: boolean }[],
+  month: string,
+): string {
+  const byMonth = new Map(rows.map((row) => [row.month, row]));
+  let start = month;
+  while (byMonth.get(start)?.rollover && byMonth.has(previousMonth(start)))
+    start = previousMonth(start);
+  return start;
+}
+
+/**
  * Rollover is computed, never stored (ADR 0019). `rows` are one category's budgets in
  * ascending month order and `spentByMonth` its spending per month. A month carries in the
  * previous month's leftover only when it has rollover on and the previous month has a budget.
