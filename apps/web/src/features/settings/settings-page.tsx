@@ -101,8 +101,12 @@ export function SettingsPage() {
                 onChange={setShowTotal}
               />
               <SwitchRow
-                title="Count back from today"
-                hint="Off uses whole calendar months"
+                title="Date filter counts back from today"
+                hint={
+                  rolling
+                    ? "Last 3 months, 6 months and year end today"
+                    : "Last 3 months, 6 months and year use whole calendar months"
+                }
                 checked={rolling}
                 onChange={setRolling}
               />

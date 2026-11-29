@@ -256,13 +256,15 @@ describe("SettingsPage", () => {
     await screen.findByText("Two-factor");
   });
 
-  it("counts the last months back from today with a second switch, on by default, and one short hint", async () => {
+  it("counts the date filter's last months back from today with a second switch, on by default, and one short hint", async () => {
     const { setRolling } = mount();
     const count = within(group("Transactions")).getByRole("switch", {
-      name: "Count back from today",
+      name: "Date filter counts back from today",
     });
     expect(count).toHaveAttribute("aria-checked", "true");
-    expect(count).toHaveAccessibleDescription("Off uses whole calendar months");
+    expect(count).toHaveAccessibleDescription(
+      "Last 3 months, 6 months and year end today",
+    );
     await userEvent.click(count);
     expect(setRolling).toHaveBeenCalledWith(false);
     await screen.findByText("Two-factor");
@@ -272,9 +274,13 @@ describe("SettingsPage", () => {
     cleanup();
     const { setRolling } = mount({ rolling: false });
     const count = within(group("Transactions")).getByRole("switch", {
-      name: "Count back from today",
+      name: "Date filter counts back from today",
     });
     expect(count).toHaveAttribute("aria-checked", "false");
+    // The hint says what the choice does now, so the off state is not left to be guessed.
+    expect(count).toHaveAccessibleDescription(
+      "Last 3 months, 6 months and year use whole calendar months",
+    );
     await userEvent.click(count);
     expect(setRolling).toHaveBeenCalledWith(true);
     await screen.findByText("Two-factor");

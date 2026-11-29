@@ -277,7 +277,7 @@ test("shows Clear filters only while a filter is applied", async ({ page }) => {
   await expect(clear).toBeVisible();
 });
 
-test("counts Last year as the whole previous calendar year when Count back from today is off", async ({
+test("counts Last year as the whole previous calendar year when the date filter does not count back from today", async ({
   page,
 }) => {
   // The device's saved choice, as Settings keeps it; the app must read it and hand it to the Filters sheet.
