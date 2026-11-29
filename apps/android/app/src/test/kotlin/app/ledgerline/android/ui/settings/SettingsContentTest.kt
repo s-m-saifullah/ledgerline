@@ -177,6 +177,7 @@ class SettingsContentTest {
         val taps = Taps()
         compose.setContent { SettingsContent(state, taps.actions(), 0.dp, Modifier.requiredHeight(3000.dp)) }
         compose.onNodeWithText("Check for updates automatically").assertIsOn()
+        compose.onNodeWithText("At most every 4 hours when the app opens").assertExists()
         compose.onNodeWithText("Check for updates automatically").performClick()
         assertEquals(listOf(false), taps.auto)
         compose.onNodeWithText("Check for updates", useUnmergedTree = true).performClick()
