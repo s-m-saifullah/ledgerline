@@ -211,6 +211,13 @@
       "when": 1793817332547,
       "tag": "0029_cleared_ledgers",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1795923690197,
+      "tag": "0030_speed_indexes",
+      "breakpoints": true
     }
   ]
 }
