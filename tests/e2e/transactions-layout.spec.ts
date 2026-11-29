@@ -423,11 +423,19 @@ test("the total of the filtered transactions is absent without a filter, loads s
   await expect(fold).toHaveAttribute("open", "");
   // The three expenses, the pending one included: more than the rows a page of a long list would hold.
   await expect(fold).toContainText("-$74.00");
-  // A reload finds it open; shut again, a reload finds it shut.
+  // A reload finds it open; shut again, a reload finds it shut (once the choice is kept: it is saved a moment after the click).
+  const kept = (value: string) =>
+    expect
+      .poll(() =>
+        page.evaluate(() => localStorage.getItem("ledgerline.totalOpen")),
+      )
+      .toBe(value);
+  await kept("true");
   await page.reload();
   await expect(fold).toHaveAttribute("open", "");
   await fold.locator("summary").click();
   await expect(fold).not.toHaveAttribute("open", "");
+  await kept("false");
   await page.reload();
   await expect(fold).toBeVisible();
   await expect(fold).not.toHaveAttribute("open", "");
