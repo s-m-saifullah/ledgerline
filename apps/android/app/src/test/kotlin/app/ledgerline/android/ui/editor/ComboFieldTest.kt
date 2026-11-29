@@ -6,11 +6,13 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -39,7 +41,7 @@ class ComboFieldTest {
 
     private var picked by mutableStateOf<String?>(null)
 
-    private fun show(selected: String? = null, choices: List<Choice> = categories) {
+    private fun show(selected: String? = null, choices: List<Choice> = categories, searchable: Boolean = true) {
         picked = selected
         compose.setContent {
             ComboField(
@@ -49,6 +51,7 @@ class ComboFieldTest {
                 onSelect = { picked = it },
                 emptyText = "No matching categories.",
                 placeholder = "Choose a category",
+                searchable = searchable,
             )
         }
     }
@@ -126,5 +129,37 @@ class ComboFieldTest {
     fun aDisabledBoxCannotBeUsed() {
         compose.setContent { ComboField("Tags", categories, null, {}, "none", enabled = false) }
         compose.onNodeWithText("Tags").assertIsNotEnabled()
+    }
+
+    // A short fixed list needs no typing: a pick-only box opens the whole list and never asks for the keyboard.
+    @Test
+    fun aPickOnlyBoxTakesNoTypingSoNoKeyboardComesUp() {
+        show(searchable = false)
+        compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+    }
+
+    @Test
+    fun aPickOnlyBoxOpensEveryChoiceAndAChoicePicksIt() {
+        show(searchable = false)
+        compose.onNodeWithText("Category").performClick()
+        categories.forEach { compose.onNodeWithText(it.label).assertExists() }
+        compose.onNodeWithText("Bills").performClick()
+        assertEquals("b", picked)
+        compose.waitForIdle()
+        compose.onNodeWithText("Food › Groceries").assertDoesNotExist()
+    }
+
+    @Test
+    fun aPickOnlyBoxKeepsShowingItsChoiceWhileTheListIsOpen() {
+        show(selected = "b", searchable = false)
+        compose.onNodeWithText("Category").performClick()
+        // The box, and the list's own row for it.
+        assertEquals(2, compose.onAllNodesWithText("Bills").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun theDefaultBoxStillTakesTyping() {
+        show()
+        compose.onAllNodes(hasSetTextAction()).assertCountEquals(1)
     }
 }

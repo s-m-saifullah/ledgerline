@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
@@ -401,6 +402,14 @@ class EntryFiltersPanelTest {
     private fun chooseRange(label: String) {
         compose.onNodeWithText("Date range").performClick()
         compose.onNodeWithText(label).performClick()
+    }
+
+    @Test
+    fun theDateRangeBoxIsPickOnlySoTheKeyboardNeverHidesItsList() {
+        sheet()
+        // The account, category and tag boxes take typing; the Date range box (its text is its choice) does not.
+        compose.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).assertCountEquals(3)
+        compose.onAllNodes(androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasText("Any date")).assertCountEquals(0)
     }
 
     @Test
