@@ -23,6 +23,12 @@ class UpdateViewModel @Inject constructor(private val manager: UpdateManager) : 
     val notice: StateFlow<Release?> = combine(manager.found, manager.dismissed, ::noticeOf)
         .stateIn(viewModelScope, SharingStarted.Eagerly, noticeOf(manager.found.value, manager.dismissed.value))
 
+    /** The changelog: the newest releases of the last check, highest first. */
+    val recent: StateFlow<List<Release>> = manager.recent
+
+    /** Where earlier versions are listed (the releases page), or null when this build has no such page. */
+    val releasesPage: String? get() = manager.releasesPage
+
     /** The newer release known, dismissed or not: Settings names it. */
     val newer: StateFlow<Release?> = manager.found
 

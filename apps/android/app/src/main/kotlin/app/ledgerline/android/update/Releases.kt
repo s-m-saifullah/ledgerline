@@ -46,6 +46,9 @@ data class UpdateConfig(
     fun releasesUrl() = "$apiBase/repos/$repo/releases?per_page=30"
 
     fun assetUrl(tag: String, name: String) = "$downloadBase/$repo/releases/download/$tag/$name"
+
+    /** The repository's releases page, which the update screen links to for earlier versions; none in the debug build (a scratch host). */
+    val releasesPage: String? get() = if (allowCleartext) null else "$downloadBase/$repo/releases"
 }
 
 val UpdateJson = Json { ignoreUnknownKeys = true }
@@ -73,12 +76,16 @@ fun releaseNotes(body: String?): String {
     return if (text.length <= MaxNotesLength) text else text.take(MaxNotesLength).trimEnd() + "…"
 }
 
+/** How many releases the update screen's changelog shows. */
+const val RecentCount = 3
+
 /**
- * The newest release the app may offer: the highest `android-vX.Y.Z` that is published (not a draft, not a
- * pre-release) and carries its two files, `ledgerline-android-X.Y.Z.apk` and its `.sha256`. The server's `v*` tags
- * and any other tag are ignored. Null when there is none.
+ * The newest [count] releases the app may offer, highest version first: each is an `android-vX.Y.Z` that is published
+ * (not a draft, not a pre-release) and carries its two files, `ledgerline-android-X.Y.Z.apk` and its `.sha256`. The
+ * server's `v*` tags and any other tag are ignored, and a release that cannot be offered takes no place in the list. The
+ * first one is the release the notices announce.
  */
-fun chooseRelease(releases: List<GithubRelease>): Release? =
+fun recentReleases(releases: List<GithubRelease>, count: Int = RecentCount): List<Release> =
     releases.asSequence()
         .filter { !it.draft && !it.prerelease }
         .mapNotNull { release ->
@@ -88,4 +95,6 @@ fun chooseRelease(releases: List<GithubRelease>): Release? =
             val hash = release.assets.firstOrNull { it.name == "ledgerline-android-$name.apk.sha256" } ?: return@mapNotNull null
             Release(release.tagName, name, code, releaseNotes(release.body), apk.name, apk.size, hash.name)
         }
-        .maxByOrNull { it.code }
+        .sortedByDescending { it.code }
+        .take(count)
+        .toList()

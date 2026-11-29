@@ -14,9 +14,23 @@ import java.io.IOException
 /** Why a check or a download did not complete. */
 class UpdateIoException(val offline: Boolean, message: String) : IOException(message)
 
+/** What GitHub answered to a request for the list: the list and its ETag, or that it is the one already seen. */
+sealed interface ReleaseAnswer {
+    data class Changed(val releases: List<GithubRelease>, val etag: String?) : ReleaseAnswer
+
+    data object NotModified : ReleaseAnswer
+}
+
+private const val MaxEtagLength = 200
+
+/** An ETag worth keeping and sending back: short plain text, nothing a header could not carry. Null for anything else. */
+fun usableEtag(value: String?): String? =
+    value?.takeIf { it.isNotBlank() && it.length <= MaxEtagLength && it.all { c -> c in ' '..'~' } }
+
 /** Where the list of releases comes from: GitHub's public list (a fake in tests and on the scratch machine). */
 interface UpdateSource {
-    suspend fun releases(): List<GithubRelease>
+    /** The list, or [ReleaseAnswer.NotModified] when [etag] (from an earlier answer) still names it. */
+    suspend fun releases(etag: String?): ReleaseAnswer
 }
 
 /** The two files of a release, fetched over https only. */
@@ -63,17 +77,26 @@ class GithubUpdateSource(
     private val apkFile = File(directory, "update.apk")
     private val web = client.newBuilder().followRedirects(false).followSslRedirects(false).build()
 
-    override suspend fun releases(): List<GithubRelease> {
-        val text = fetch(config.releasesUrl(), MaxListBytes, accept = "application/vnd.github+json") { it.readText(MaxListBytes) }
-        return try {
-            UpdateJson.decodeFromString(ListSerializer(GithubRelease.serializer()), text)
-        } catch (e: kotlinx.serialization.SerializationException) {
-            throw UpdateIoException(offline = false, "The release list could not be read")
+    override suspend fun releases(etag: String?): ReleaseAnswer {
+        val ask = usableEtag(etag)
+        return fetch(
+            config.releasesUrl(),
+            MaxListBytes,
+            accept = "application/vnd.github+json",
+            ifNoneMatch = ask,
+            notModified = ask?.let { { ReleaseAnswer.NotModified } },
+        ) { response ->
+            val text = response.body.readText(MaxListBytes)
+            try {
+                ReleaseAnswer.Changed(UpdateJson.decodeFromString(ListSerializer(GithubRelease.serializer()), text), usableEtag(response.header("ETag")))
+            } catch (e: kotlinx.serialization.SerializationException) {
+                throw UpdateIoException(offline = false, "The release list could not be read")
+            }
         }
     }
 
     override suspend fun hashText(release: Release): String =
-        fetch(config.assetUrl(release.tag, release.hashName), MaxHashBytes) { it.readText(MaxHashBytes) }
+        fetch(config.assetUrl(release.tag, release.hashName), MaxHashBytes) { it.body.readText(MaxHashBytes) }
 
     override suspend fun apk(release: Release, onProgress: (Long) -> Unit): File {
         val target = apkFile
@@ -81,7 +104,7 @@ class GithubUpdateSource(
         try {
             fetch(config.assetUrl(release.tag, release.apkName), MaxApkBytes) { response ->
                 var received = 0L
-                response.byteStream().use { input ->
+                response.body.byteStream().use { input ->
                     target.outputStream().use { out ->
                         val buffer = ByteArray(64 * 1024)
                         while (true) {
@@ -108,25 +131,39 @@ class GithubUpdateSource(
         apkFile.delete()
     }
 
-    private suspend fun <T> fetch(url: String, limit: Long, accept: String? = null, read: (okhttp3.ResponseBody) -> T): T =
+    /**
+     * One request. [ifNoneMatch] makes it conditional; GitHub then answers 304 when nothing changed, which gives
+     * [notModified] (only when one was passed: a 304 to a request that asked for nothing is a failure like any other).
+     */
+    private suspend fun <T> fetch(
+        url: String,
+        limit: Long,
+        accept: String? = null,
+        ifNoneMatch: String? = null,
+        notModified: (() -> T)? = null,
+        read: (okhttp3.Response) -> T,
+    ): T =
         withContext(Dispatchers.IO) {
             var current = url.toHttpUrl()
             try {
                 repeat(MaxRedirects + 1) {
                     if (!isAllowedUpdateUrl(current, config)) throw UpdateIoException(false, "The address is not allowed")
                     val request = Request.Builder().url(current).header("User-Agent", userAgent)
-                        .apply { if (accept != null) header("Accept", accept) }.build()
+                        .apply {
+                            if (accept != null) header("Accept", accept)
+                            if (ifNoneMatch != null) header("If-None-Match", ifNoneMatch)
+                        }.build()
                     web.newCall(request).execute().use { response ->
                         if (response.isRedirect) {
                             val location = response.header("Location") ?: throw UpdateIoException(false, "Bad redirect")
                             current = current.resolve(location) ?: throw UpdateIoException(false, "Bad redirect")
                             return@repeat
                         }
+                        if (response.code == 304 && notModified != null) return@withContext notModified()
                         if (!response.isSuccessful) throw UpdateIoException(false, "The server answered ${response.code}")
-                        val body = response.body
-                        val length = body.contentLength()
+                        val length = response.body.contentLength()
                         if (length > limit) throw UpdateIoException(false, "The file is too large")
-                        return@withContext read(body)
+                        return@withContext read(response)
                     }
                 }
                 throw UpdateIoException(false, "Too many redirects")

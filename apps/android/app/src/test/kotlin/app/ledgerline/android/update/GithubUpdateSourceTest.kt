@@ -36,12 +36,14 @@ class GithubUpdateSourceTest {
     @After
     fun stop() = server.close()
 
+    private suspend fun GithubUpdateSource.list(etag: String? = null) = (releases(etag) as ReleaseAnswer.Changed).releases
+
     private fun text(body: String, code: Int = 200) = server.enqueue(MockResponse.Builder().code(code).body(body).build())
 
     @Test
     fun theListIsReadFromTheRepositoryPathWithNothingButTheAppNameAndVersion() = runBlocking {
         text("""[{"tag_name":"android-v0.1.3","assets":[]}]""")
-        val list = source.releases()
+        val list = source.list()
         assertEquals("android-v0.1.3", list.single().tagName)
         val request = server.takeRequest()
         assertEquals("/repos/owner/repo/releases?per_page=30", request.url.encodedPath + "?" + request.url.encodedQuery)
@@ -52,22 +54,75 @@ class GithubUpdateSourceTest {
     }
 
     @Test
+    fun theStoredEtagIsSentBackExactlyAndOnTheListRequestOnly() = runBlocking {
+        text("[]")
+        text("[]")
+        text("abc  file\n")
+        source.releases("W/\"abc\"")
+        assertEquals("W/\"abc\"", server.takeRequest().headers["If-None-Match"])
+        source.releases(null)
+        assertNull(server.takeRequest().headers["If-None-Match"])
+        source.hashText(release)
+        assertNull(server.takeRequest().headers["If-None-Match"])
+    }
+
+    @Test
+    fun anEtagThatIsNotPlainTextIsNeverSent() = runBlocking {
+        text("[]")
+        source.releases("caf\u00e9\u0001")
+        assertNull(server.takeRequest().headers["If-None-Match"])
+    }
+
+    @Test
+    fun aNotModifiedAnswerIsNotAFailure() = runBlocking {
+        text("", code = 304)
+        assertEquals(ReleaseAnswer.NotModified, source.releases("\"abc\""))
+    }
+
+    @Test
+    fun aNotModifiedAnswerToARequestThatAskedForNothingIsAFailure() {
+        text("", code = 304)
+        assertFalse(assertThrows(UpdateIoException::class.java) { runBlocking { source.releases(null) } }.offline)
+    }
+
+    @Test
+    fun aChangedAnswerBringsItsEtagAndAnAnswerWithoutOneBringsNone() = runBlocking {
+        server.enqueue(MockResponse.Builder().addHeader("ETag", "W/\"new\"").body("[]").build())
+        assertEquals(ReleaseAnswer.Changed(emptyList(), "W/\"new\""), source.releases("\"old\""))
+        text("[]")
+        assertEquals(ReleaseAnswer.Changed(emptyList(), null), source.releases("\"new\""))
+    }
+
+    @Test
+    fun anEtagIsKeptOnlyWhenItIsShortPlainText() {
+        assertEquals("\"abc\"", usableEtag("\"abc\""))
+        assertEquals("W/\"abc\"", usableEtag("W/\"abc\""))
+        assertNull(usableEtag(null))
+        assertNull(usableEtag(""))
+        assertNull(usableEtag("  "))
+        assertNull(usableEtag("\"caf\u00e9\""))
+        assertNull(usableEtag("\"a\nb\""))
+        assertEquals("a".repeat(200), usableEtag("a".repeat(200)))
+        assertNull(usableEtag("a".repeat(201)))
+    }
+
+    @Test
     fun anAnswerThatIsNotAReleaseListIsAServerProblem() {
         text("""{"message":"Not Found"}""")
-        val failure = assertThrows(UpdateIoException::class.java) { runBlocking { source.releases() } }
+        val failure = assertThrows(UpdateIoException::class.java) { runBlocking { source.releases(null) } }
         assertFalse(failure.offline)
     }
 
     @Test
     fun aRefusalFromTheServerIsAServerProblemNotAnOfflineOne() {
         text("rate limited", code = 403)
-        assertFalse(assertThrows(UpdateIoException::class.java) { runBlocking { source.releases() } }.offline)
+        assertFalse(assertThrows(UpdateIoException::class.java) { runBlocking { source.releases(null) } }.offline)
     }
 
     @Test
     fun noConnectionIsOffline() {
         server.close()
-        assertTrue(assertThrows(UpdateIoException::class.java) { runBlocking { source.releases() } }.offline)
+        assertTrue(assertThrows(UpdateIoException::class.java) { runBlocking { source.releases(null) } }.offline)
     }
 
     @Test
@@ -182,13 +237,13 @@ class GithubUpdateSourceTest {
     @Test
     fun aReleaseListThatStreamsPastTwoMegabytesWithNoLengthIsRefused() {
         streamed("[" + """{"tag_name":"android-v0.1.3","assets":[]},""".repeat(70_000) + """{"tag_name":"android-v0.1.3","assets":[]}]""")
-        assertFalse(assertThrows(UpdateIoException::class.java) { runBlocking { source.releases() } }.offline)
+        assertFalse(assertThrows(UpdateIoException::class.java) { runBlocking { source.releases(null) } }.offline)
     }
 
     @Test
     fun aStreamedReleaseListUnderTheCapIsStillRead() = runBlocking {
         streamed("""[{"tag_name":"android-v0.1.3","assets":[]}]""")
-        assertEquals("android-v0.1.3", source.releases().single().tagName)
+        assertEquals("android-v0.1.3", source.list().single().tagName)
     }
 
     @Test

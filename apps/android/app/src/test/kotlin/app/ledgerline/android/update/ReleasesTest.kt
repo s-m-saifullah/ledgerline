@@ -16,6 +16,8 @@ private fun release(
     return GithubRelease(tag, draft, prerelease, body, files.map { GithubAsset(it, 1000) })
 }
 
+private fun newestOf(list: List<GithubRelease>) = recentReleases(list).firstOrNull()
+
 class ReleasesTest {
     @Test
     fun theTagGivesTheVersionCodeTheReleaseWorkflowUses() {
@@ -33,7 +35,7 @@ class ReleasesTest {
 
     @Test
     fun theHighestVersionWinsWhateverTheOrderOfTheList() {
-        val chosen = chooseRelease(listOf(release("android-v0.9.0"), release("android-v0.10.0"), release("android-v0.1.2")))
+        val chosen = newestOf(listOf(release("android-v0.9.0"), release("android-v0.10.0"), release("android-v0.1.2")))
         assertEquals("0.10.0", chosen?.name)
         assertEquals(1000, chosen?.code)
     }
@@ -46,21 +48,54 @@ class ReleasesTest {
             release("v0.5.4", assets = listOf("ledgerline-android-0.5.4.apk", "ledgerline-android-0.5.4.apk.sha256")),
             release("android-v0.1.2"),
         )
-        assertEquals("0.1.2", chooseRelease(list)?.name)
-        assertNull(chooseRelease(list.take(3)))
+        assertEquals("0.1.2", newestOf(list)?.name)
+        assertNull(newestOf(list.take(3)))
     }
 
     @Test
     fun aReleaseWithoutBothFilesIsNotOffered() {
-        assertNull(chooseRelease(listOf(release("android-v0.2.0", assets = listOf("ledgerline-android-0.2.0.apk")))))
-        assertNull(chooseRelease(listOf(release("android-v0.2.0", assets = listOf("ledgerline-android-0.2.0.apk.sha256")))))
-        assertNull(chooseRelease(listOf(release("android-v0.2.0", assets = listOf("other.apk", "other.apk.sha256")))))
-        assertNull(chooseRelease(emptyList()))
+        assertNull(newestOf(listOf(release("android-v0.2.0", assets = listOf("ledgerline-android-0.2.0.apk")))))
+        assertNull(newestOf(listOf(release("android-v0.2.0", assets = listOf("ledgerline-android-0.2.0.apk.sha256")))))
+        assertNull(newestOf(listOf(release("android-v0.2.0", assets = listOf("other.apk", "other.apk.sha256")))))
+        assertNull(newestOf(emptyList()))
+    }
+
+    @Test
+    fun theChangelogIsTheThreeNewestReleasesHighestFirstWhateverTheOrderOfTheList() {
+        val list = listOf(
+            release("android-v0.2.0"), release("android-v0.4.1"), release("android-v0.3.6"), release("android-v0.4.0"), release("android-v0.1.2"),
+        )
+        assertEquals(listOf("0.4.1", "0.4.0", "0.3.6"), recentReleases(list).map { it.name })
+        assertEquals(3, RecentCount)
+    }
+
+    @Test
+    fun aReleaseThatCannotBeOfferedNeverTakesAPlaceInTheChangelog() {
+        val list = listOf(
+            release("android-v0.9.0", draft = true),
+            release("android-v0.8.0", prerelease = true),
+            release("android-v0.7.0", assets = listOf("ledgerline-android-0.7.0.apk")),
+            release("v0.9.9", assets = listOf("ledgerline-android-0.9.9.apk", "ledgerline-android-0.9.9.apk.sha256")),
+            release("android-v0.4.0"), release("android-v0.3.0"), release("android-v0.2.0"), release("android-v0.1.0"),
+        )
+        assertEquals(listOf("0.4.0", "0.3.0", "0.2.0"), recentReleases(list).map { it.name })
+    }
+
+    @Test
+    fun fewerThanThreeReleasesGiveFewerAndNoneGivesNone() {
+        assertEquals(listOf("0.2.0", "0.1.0"), recentReleases(listOf(release("android-v0.1.0"), release("android-v0.2.0"))).map { it.name })
+        assertEquals(emptyList<Release>(), recentReleases(emptyList()))
+    }
+
+    @Test
+    fun everyEntryOfTheChangelogCarriesItsOwnNotes() {
+        val list = listOf(release("android-v0.1.0", body = "Old.\n---\nx"), release("android-v0.2.0", body = null), release("android-v0.3.0", body = "New."))
+        assertEquals(listOf("New.", "", "Old."), recentReleases(list).map { it.notes })
     }
 
     @Test
     fun theReleaseCarriesItsFilesSizeAndNotes() {
-        val chosen = chooseRelease(listOf(release("android-v0.1.3")))!!
+        val chosen = newestOf(listOf(release("android-v0.1.3")))!!
         assertEquals("android-v0.1.3", chosen.tag)
         assertEquals("ledgerline-android-0.1.3.apk", chosen.apkName)
         assertEquals("ledgerline-android-0.1.3.apk.sha256", chosen.hashName)
@@ -96,7 +131,7 @@ class ReleasesTest {
             "assets":[{"name":"ledgerline-android-0.1.3.apk","size":5,"download_count":3,"browser_download_url":"https://example.invalid/x"},
             {"name":"ledgerline-android-0.1.3.apk.sha256","size":90}]}]"""
         val parsed = UpdateJson.decodeFromString(kotlinx.serialization.builtins.ListSerializer(GithubRelease.serializer()), json)
-        assertEquals("0.1.3", chooseRelease(parsed)?.name)
-        assertEquals("Hi", chooseRelease(parsed)?.notes)
+        assertEquals("0.1.3", newestOf(parsed)?.name)
+        assertEquals("Hi", newestOf(parsed)?.notes)
     }
 }
