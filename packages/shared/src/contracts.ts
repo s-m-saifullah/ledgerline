@@ -21,7 +21,7 @@ export const usdMoneySchema = moneySchema.extend({
 });
 export const calendarDateSchema = z.iso.date();
 export const versionSchema = z.number().int().min(1).max(2_147_483_647);
-export const expectedVersionSchema = z.object({
+export const expectedVersionSchema = z.strictObject({
   expectedVersion: versionSchema,
 });
 export const ledgerParamsSchema = z.object({ ledgerId: idSchema });
@@ -68,7 +68,7 @@ export const ledgerSchema = z.object({
 export const clearLedgerSchema = z.strictObject({
   confirm: z.literal("CLEAR"),
 });
-export const updateLedgerSchema = z.object({
+export const updateLedgerSchema = z.strictObject({
   timeZone: timeZoneSchema,
   expectedVersion: versionSchema,
 });

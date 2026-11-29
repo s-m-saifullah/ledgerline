@@ -2,6 +2,15 @@
 
 Versions 0.1.19 to 0.1.28 (budgets, currencies and recurring entries, migrations 0011 to 0018) shipped together in release `v0.1.0` on 2026-10-11.
 
+## 0.1.57 — Bodies take only their own fields, and "today" is the ledger's day
+
+Not yet released.
+
+- **Extra fields are refused.** These write bodies were plain objects that dropped an unknown field without a word; they are now strict like every other write body, so an extra field answers `400` with `Check this field.`: `PATCH /ledgers/{ledgerId}`, `PATCH /me`, `POST /me/password`, `POST /users`, `PATCH /users/{id}`, `POST /users/{id}/password`, and the undo of an import (`POST .../imports/{batchId}/undo`, which takes only `expectedVersion`). The web sends exactly these fields and the Android app calls none of these routes, so nothing that exists today is affected. The OpenAPI schemas now say `additionalProperties: false`.
+- **Loans.** `POST .../contacts/{contactId}/loans/{action}` answers a body that fits another action (a lend sent to `waive`, say) with the same fixed field messages as every other route (`Check this field.`) instead of the validator's own words. The status (`400`) and the field names are unchanged.
+- **"Today" is the ledger's own day** (its time zone, UTC when none is set), as it already was for recurring entries and the paid-this-month figure. Before, three places used the server's UTC day: the "as of today" cap of `GET .../reports/net-worth` (a ledger ahead of UTC counted the new day up to half a day late, one behind it up to half a day early), the latest date a rate may carry (`PUT .../exchange-rates` and the rates `POST .../exchange-rates/refresh` fetches: the ledger's tomorrow, not UTC's), and the date in the file name of `GET .../exports/*.csv`.
+- No route, field or status was added. A stale `expectedVersion` still answers `409` everywhere; contacts and services now check it the way the other modules do, which changes nothing a caller sees.
+
 ## 0.1.56 — One description of who may call, and what the shared guards answer
 
 Not yet released. No route, field, status or behavior changes; the document now says what the server already does.

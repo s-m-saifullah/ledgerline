@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Ledgerline API",
-    "version": "0.1.56"
+    "version": "0.1.57"
   },
   "components": {
     "schemas": {
@@ -814,7 +814,8 @@
                 "required": [
                   "timeZone",
                   "expectedVersion"
-                ]
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -64681,7 +64682,8 @@
                 },
                 "required": [
                   "name"
-                ]
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -65043,7 +65045,8 @@
                 "required": [
                   "currentPassword",
                   "newPassword"
-                ]
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -65786,7 +65789,8 @@
                   "name",
                   "email",
                   "temporaryPassword"
-                ]
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -66610,7 +66614,8 @@
                 },
                 "required": [
                   "disabled"
-                ]
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -67406,7 +67411,8 @@
                 },
                 "required": [
                   "temporaryPassword"
-                ]
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -72736,7 +72742,8 @@
                 },
                 "required": [
                   "expectedVersion"
-                ]
+                ],
+                "additionalProperties": false
               }
             }
           }
