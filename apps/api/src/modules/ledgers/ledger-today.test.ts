@@ -29,13 +29,16 @@ import {
 const url = requireTestDatabase("Ledger today tests");
 const config = testConfig(url, "ledger-today");
 const { db, pool } = createDatabase(url);
-/** 2026-11-28 20:00 UTC is already the 29th in Auckland; 2026-11-29 03:00 UTC is still the 28th in Los Angeles. */
-const AHEAD = new Date("2026-11-28T20:00:00Z");
-const BEHIND = new Date("2026-11-29T03:00:00Z");
+/**
+ * 2025-01-28 20:00 UTC is already the 29th in Auckland; 2025-01-29 03:00 UTC is still the 28th in Los Angeles. The days
+ * are long past, so a route that forgot the injected clock and read the real one gives a different answer on any day.
+ */
+const AHEAD = new Date("2025-01-28T20:00:00Z");
+const BEHIND = new Date("2025-01-29T03:00:00Z");
 let clock = AHEAD;
 const app = await buildApp(db, config, {
   now: () => clock,
-  fetchRate: async () => ({ date: "2026-11-30", rate: "1.1" }),
+  fetchRate: async () => ({ date: "2025-01-30", rate: "1.1" }),
 });
 const auckland = newId(),
   losAngeles = newId(),
@@ -112,7 +115,7 @@ beforeAll(async () => {
       accountId,
       categoryId,
       kind: "income",
-      date: "2026-11-29",
+      date: "2025-01-29",
       amount: 500,
       currency: "USD",
       baseAmount: 500,
@@ -142,7 +145,7 @@ afterAll(async () => {
 });
 
 async function netWorthNow(ledger: string) {
-  const r = await call(ledger, "/reports/net-worth?to=2026-11&months=1");
+  const r = await call(ledger, "/reports/net-worth?to=2025-01&months=1");
   expect(r.statusCode, r.body).toBe(200);
   return netWorthReportSchema.parse(r.json()).months.at(-1)?.netWorth.amount;
 }
@@ -178,17 +181,17 @@ describe("net worth 'as of today'", () => {
 describe("the latest date a rate may have is the ledger's tomorrow", () => {
   it("allows the 30th in Auckland (its tomorrow) but not the 1st", async () => {
     clock = AHEAD;
-    expect((await setRate(auckland, "2026-11-30")).statusCode).toBe(201);
-    expect((await setRate(auckland, "2026-12-01")).statusCode).toBe(409);
-    expect((await setRate(plain, "2026-11-29")).statusCode).toBe(201);
-    expect((await setRate(plain, "2026-11-30")).statusCode).toBe(409);
+    expect((await setRate(auckland, "2025-01-30")).statusCode).toBe(201);
+    expect((await setRate(auckland, "2025-02-01")).statusCode).toBe(409);
+    expect((await setRate(plain, "2025-01-29")).statusCode).toBe(201);
+    expect((await setRate(plain, "2025-01-30")).statusCode).toBe(409);
   });
 
   it("refuses the 30th in Los Angeles (its tomorrow is the 29th)", async () => {
     clock = BEHIND;
-    expect((await setRate(losAngeles, "2026-11-29")).statusCode).toBe(201);
-    expect((await setRate(losAngeles, "2026-11-30")).statusCode).toBe(409);
-    expect((await setRate(plain, "2026-11-30")).statusCode).toBe(201);
+    expect((await setRate(losAngeles, "2025-01-29")).statusCode).toBe(201);
+    expect((await setRate(losAngeles, "2025-01-30")).statusCode).toBe(409);
+    expect((await setRate(plain, "2025-01-30")).statusCode).toBe(201);
   });
 
   it("applies the same limit to a fetched rate", async () => {
@@ -204,13 +207,13 @@ describe("the export file name", () => {
   it("carries the ledger's date", async () => {
     clock = AHEAD;
     expect(await exportName(auckland)).toBe(
-      "ledgerline-accounts-2026-11-29.csv",
+      "ledgerline-accounts-2025-01-29.csv",
     );
-    expect(await exportName(plain)).toBe("ledgerline-accounts-2026-11-28.csv");
+    expect(await exportName(plain)).toBe("ledgerline-accounts-2025-01-28.csv");
     clock = BEHIND;
     expect(await exportName(losAngeles)).toBe(
-      "ledgerline-accounts-2026-11-28.csv",
+      "ledgerline-accounts-2025-01-28.csv",
     );
-    expect(await exportName(plain)).toBe("ledgerline-accounts-2026-11-29.csv");
+    expect(await exportName(plain)).toBe("ledgerline-accounts-2025-01-29.csv");
   });
 });
