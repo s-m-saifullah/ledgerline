@@ -381,4 +381,102 @@ class EntryFiltersViewModelTest {
         watcher.cancel()
         reopened.viewModelScope.cancel()
     }
+
+    // The total of the filtered list (the web's Total card): read only while the card is on, open and a filter is applied.
+    private val everything = EntryFilters(accountId = id(1))
+
+    /** Collects the totals in the background, as the screen does. */
+    private fun CoroutineScope.collectTotals() = launch { viewModel.totals.collect {} }
+
+    /** True when no total shows up in half a second: a read is asynchronous, so a bare `null` right away proves nothing. */
+    private suspend fun noTotalComes() = kotlinx.coroutines.withTimeoutOrNull(500) { viewModel.totals.first { it != null } } == null
+
+    @Test
+    fun theTotalCardIsOnAndShutByDefaultAndItsChoicesLiveInTheSettings() = runBlocking {
+        assertTrue(viewModel.showTotal.value)
+        assertFalse(viewModel.totalOpen.value)
+        viewModel.setTotalOpen(true)
+        assertTrue(settings.totalOpen.value)
+        assertTrue(viewModel.totalOpen.value)
+    }
+
+    @Test
+    fun aShutCardReadsNothing() = runBlocking {
+        val job = CoroutineScope(Dispatchers.Unconfined).collectTotals()
+        viewModel.setFilters(everything)
+        assertTrue(noTotalComes())
+        job.cancel()
+    }
+
+    @Test
+    fun anOpenCardAddsUpEveryEntryTheFiltersFindNotOnlyTheFirstPage() = runBlocking {
+        val job = CoroutineScope(Dispatchers.Unconfined).collectTotals()
+        viewModel.setTotalOpen(true)
+        viewModel.setFilters(everything)
+        val total = withTimeout(5_000) { viewModel.totals.first { it != null } }!!.single()
+        // 150 entries of 10.00 each, the list shows 100 of them.
+        assertEquals(150, total.count)
+        assertEquals(150_000L, total.net)
+        viewModel.setFilters(pending)
+        val pendingTotal = withTimeout(5_000) { viewModel.totals.first { it?.singleOrNull()?.count == 1 } }!!.single()
+        assertEquals(1_000L, pendingTotal.moneyIn)
+        job.cancel()
+    }
+
+    @Test
+    fun withoutAFilterThereIsNothingToAddUp() = runBlocking {
+        val job = CoroutineScope(Dispatchers.Unconfined).collectTotals()
+        viewModel.setTotalOpen(true)
+        assertTrue(noTotalComes())
+        viewModel.setFilters(everything)
+        withTimeout(5_000) { viewModel.totals.first { it != null } }
+        viewModel.clearFilters()
+        withTimeout(5_000) { viewModel.totals.first { it == null } }
+        job.cancel()
+    }
+
+    @Test
+    fun turningTheSettingOffReadsNothingEvenWithAFilterAndTheCardOpen() = runBlocking {
+        val job = CoroutineScope(Dispatchers.Unconfined).collectTotals()
+        viewModel.setTotalOpen(true)
+        viewModel.setFilters(everything)
+        withTimeout(5_000) { viewModel.totals.first { it != null } }
+        settings.setShowTotal(false)
+        withTimeout(5_000) { viewModel.totals.first { it == null } }
+        job.cancel()
+    }
+
+    @Test
+    fun anEndDateBeforeTheStartHasNoTotal() = runBlocking {
+        val job = CoroutineScope(Dispatchers.Unconfined).collectTotals()
+        viewModel.setTotalOpen(true)
+        viewModel.setFilters(EntryFilters(from = "2026-10-31", to = "2026-10-01"))
+        assertTrue(noTotalComes())
+        job.cancel()
+    }
+
+    @Test
+    fun theCardCarriesTheSettingsAndItsRowShutsAndOpensIt() = runBlocking {
+        val job = CoroutineScope(Dispatchers.Unconfined).launch { viewModel.totalCard.collect {} }
+        val shut = withTimeout(5_000) { viewModel.totalCard.first { it.on && !it.open } }
+        shut.onToggle()
+        assertTrue(settings.totalOpen.value)
+        val open = withTimeout(5_000) { viewModel.totalCard.first { it.open } }
+        open.onToggle()
+        assertFalse(settings.totalOpen.value)
+        settings.setShowTotal(false)
+        assertFalse(withTimeout(5_000) { viewModel.totalCard.first { !it.on } }.on)
+        job.cancel()
+    }
+
+    @Test
+    fun theCardCarriesTheFiguresOnceOpenWithAFilter() = runBlocking {
+        val job = CoroutineScope(Dispatchers.Unconfined).launch { viewModel.totalCard.collect {} }
+        viewModel.setTotalOpen(true)
+        viewModel.setFilters(pending)
+        val card = withTimeout(5_000) { viewModel.totalCard.first { it.totals?.singleOrNull()?.count == 1 } }
+        assertTrue(card.open)
+        assertEquals(1_000L, card.totals!!.single().moneyIn)
+        job.cancel()
+    }
 }

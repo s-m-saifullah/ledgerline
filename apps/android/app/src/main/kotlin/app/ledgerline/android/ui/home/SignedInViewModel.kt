@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.ledgerline.android.mirror.AccountBalance
 import app.ledgerline.android.mirror.CategoryRow
+import app.ledgerline.android.mirror.CurrencyTotal
 import app.ledgerline.android.mirror.EntryFilters
 import app.ledgerline.android.mirror.MirrorReads
 import app.ledgerline.android.orNull
@@ -192,6 +193,34 @@ class SignedInViewModel @Inject constructor(
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Mirrored.Waiting)
+
+    /** Whether Transactions shows its Total card while a filter is applied (Settings > Transactions). */
+    val showTotal: StateFlow<Boolean> = settings.showTotal
+
+    /** Whether the Total card was left open; kept on the phone. */
+    val totalOpen: StateFlow<Boolean> = settings.totalOpen
+
+    fun setTotalOpen(open: Boolean) = settings.setTotalOpen(open)
+
+    private data class TotalWish(val ledger: String?, val filters: EntryFilters, val wanted: Boolean)
+
+    /**
+     * What every entry the filters find adds up to, for the Total card (null while there is nothing to add up). Read only
+     * while the card is on, open, a filter is applied and the dates make sense, so a shut card costs no read; it follows the
+     * same debounced filters as the list.
+     */
+    val totals: StateFlow<List<CurrencyTotal>?> = combine(ledger, searched, settings.showTotal, settings.totalOpen) { id, filters, show, open ->
+        TotalWish(id, filters, show && open)
+    }
+        .flatMapLatest { (id, filters, wanted) ->
+            if (id == null || !wanted || !filters.applied || filters.rangeInvalid) flowOf(null) else view.total(id, filters)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Everything the Total card needs: whether it is on, how it was left, its figures, and what its row does. */
+    val totalCard: StateFlow<TotalCard> = combine(settings.showTotal, settings.totalOpen, totals) { show, open, totals ->
+        TotalCard(show, open, totals) { setTotalOpen(!open) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TotalCard(settings.showTotal.value, settings.totalOpen.value, null) { setTotalOpen(!settings.totalOpen.value) })
 
     /** True when the list may have more entries than it shows. */
     val canShowMore: StateFlow<Boolean> = combine(entries, entryLimit) { list, limit ->
