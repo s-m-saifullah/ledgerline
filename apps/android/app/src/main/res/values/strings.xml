@@ -432,6 +432,7 @@
     <string name="editor_account">Account</string>
     <string name="editor_from">From</string>
     <string name="editor_to">To</string>
+    <string name="editor_received">Received</string>
     <string name="editor_category">Category</string>
     <string name="editor_choose_category">Choose a category</string>
     <string name="editor_error_category">Choose a category.</string>
@@ -471,7 +472,7 @@
     <string name="editor_error_same">Choose two different accounts.</string>
     <string name="editor_readonly_split">Split transactions are edited on the web.</string>
     <string name="editor_readonly_linked">This transaction belongs to a client payment, a loan, a tip, a transfer fee or a bonus, so it is edited on the web.</string>
-    <string name="editor_readonly_transfer">Transfers with a fee, a bonus or two currencies are edited on the web.</string>
+    <string name="editor_readonly_transfer">Only tags can be changed here. The rest of this transfer is edited on the web.</string>
     <string name="editor_readonly_gone">This is no longer on your phone. It may have been deleted on another device.</string>
     <plurals name="unsent_count">
         <item quantity="one">%d change not sent yet</item>
