@@ -25,11 +25,11 @@
     "setup": "node infra/scripts/setup.mjs"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.0",
+    "@axe-core/playwright": "^4.14.1",
     "@biomejs/biome": "^2.3.0",
     "@playwright/test": "^1.65.1",
-    "@types/node": "^24.19.2",
-    "turbo": "^2.11.11",
+    "@types/node": "^24.19.4",
+    "turbo": "^2.11.13",
     "typescript": "^5.9.0",
     "vitest": "^4.1.12"
   }
