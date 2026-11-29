@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -280,6 +281,18 @@ class TransactionsContentTest {
         compose.onNodeWithText("15.00", substring = true).assertDoesNotExist()
         compose.onNodeWithText("35.00", substring = true).assertDoesNotExist()
         compose.onNodeWithContentDescription("50.00", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun aScreenReaderHearsEveryHiddenFigureOfTheTotalAsAmountHidden() {
+        show(oneLine, applied, hidden = true, total = card(open = true))
+        compose.onAllNodesWithContentDescription("Amount hidden").assertCountEquals(3)
+    }
+
+    @Test
+    fun withAmountsShownTheFiguresAreReadAsTheyAreWritten() {
+        show(oneLine, applied, total = card(open = true))
+        compose.onAllNodesWithContentDescription("Amount hidden").assertCountEquals(0)
     }
 
     @Test

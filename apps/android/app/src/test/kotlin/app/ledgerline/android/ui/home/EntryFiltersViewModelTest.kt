@@ -447,6 +447,20 @@ class EntryFiltersViewModelTest {
     }
 
     @Test
+    fun theTotalWaitsForTheTypingToPauseLikeTheList() = runBlocking {
+        val job = CoroutineScope(Dispatchers.Unconfined).collectTotals()
+        viewModel.setTotalOpen(true)
+        viewModel.setFilters(everything)
+        withTimeout(5_000) { viewModel.totals.first { it?.singleOrNull()?.count == 150 } }
+        viewModel.setFilters(everything.copy(text = "cinema"))
+        // A letter typed reads nothing: the pause has not come (the clock is the test's own).
+        assertEquals(null, kotlinx.coroutines.withTimeoutOrNull(500) { viewModel.totals.first { it?.singleOrNull()?.count == 1 } })
+        scheduler.advanceTimeBy(300)
+        withTimeout(5_000) { viewModel.totals.first { it?.singleOrNull()?.count == 1 } }
+        job.cancel()
+    }
+
+    @Test
     fun anEndDateBeforeTheStartHasNoTotal() = runBlocking {
         val job = CoroutineScope(Dispatchers.Unconfined).collectTotals()
         viewModel.setTotalOpen(true)
