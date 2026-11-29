@@ -45,7 +45,11 @@ let cookie = "",
   categoryId = "",
   expenseId = "";
 const money = (amount: number, currency = "USD") => ({ amount, currency });
-const send = (path: string, body: unknown, method: "POST" | "PUT" = "POST") =>
+const send = (
+  path: string,
+  body: unknown,
+  method: "POST" | "PUT" | "DELETE" = "POST",
+) =>
   app.inject({
     url: `/api/v1/ledgers/${ledgerId}${path}`,
     method,
@@ -202,6 +206,113 @@ describe("an import does not read or write once per row", () => {
     const few = await importCost(euroId, 100);
     const many = await importCost(euroId, 600);
     expect(many - few).toBeLessThanOrEqual(6);
+  });
+});
+
+describe("a page gives each row its own figures", () => {
+  it("services: what each has received, without a deleted payment or another service's", async () => {
+    const who = await client();
+    const [paid, undone, untouched] = [
+      await service(who),
+      await service(who),
+      await service(who),
+    ];
+    const pay = async (s: Receivable, amount: number) => {
+      const r = await send(`/receivables/${s.id}/payments`, {
+        amount: money(amount),
+        accountId,
+        categoryId,
+        date: "2026-10-07",
+        time: null,
+        note: null,
+        expectedReceivableVersion: s.version,
+      });
+      expect(r.statusCode, r.body).toBe(201);
+      return r.json() as {
+        id: string;
+        version: number;
+        receivable: Receivable;
+      };
+    };
+    await pay(paid, 4000);
+    const gone = await pay(undone, 2500);
+    const removed = await send(
+      `/receivables/${undone.id}/payments/${gone.id}`,
+      {
+        expectedVersion: gone.version,
+        expectedReceivableVersion: gone.receivable.version,
+      },
+      "DELETE",
+    );
+    expect(removed.statusCode, removed.body).toBe(204);
+    const listed = (await read("/receivables?limit=100")).json()
+      .items as Receivable[];
+    const received = (id: string) =>
+      listed.find((s) => s.id === id)?.received.amount;
+    expect(received(paid.id)).toBe(4000);
+    expect(received(undone.id)).toBe(0);
+    expect(received(untouched.id)).toBe(0);
+  });
+
+  it("people with loans: each person's accounts by currency, each with its own balance", async () => {
+    const who = await client("loan");
+    for (const [amount, currency] of [
+      [500, "USD"],
+      [700, "EUR"],
+    ] as const) {
+      const r = await send(`/contacts/${who.id}/loans/opening`, {
+        amount: money(amount, currency),
+      });
+      expect(r.statusCode, r.body).toBe(200);
+    }
+    const people = (await read("/loans?limit=100")).json().items as {
+      id: string;
+      balances: { currency: string; balance: { amount: number } }[];
+    }[];
+    const mine = people.find((p) => p.id === who.id);
+    expect(mine?.balances.map((b) => [b.currency, b.balance.amount])).toEqual([
+      ["EUR", 700],
+      ["USD", 500],
+    ]);
+  });
+
+  it("an import: each line is priced at the rate of its own date", async () => {
+    expect(
+      (
+        await send(
+          "/exchange-rates",
+          { code: "EUR", date: "2026-10-05", rate: "2" },
+          "PUT",
+        )
+      ).statusCode,
+    ).toBe(201);
+    const lines = [
+      ["2026-10-02", "Early rate"],
+      ["2026-10-06", "Later rate"],
+    ] as const;
+    const r = await send("/imports", {
+      accountId: euroId,
+      sourceName: "rates.csv",
+      rows: lines.map(([date, payee], i) => ({
+        ...importRow(i),
+        date,
+        amount: 1000,
+        payee,
+      })),
+    });
+    expect(r.statusCode, r.body).toBe(201);
+    const saved = await db
+      .select()
+      .from(transactions)
+      .where(
+        inArray(
+          transactions.payee,
+          lines.map(([, payee]) => payee),
+        ),
+      );
+    const byPayee = new Map(saved.map((row) => [row.payee, row]));
+    expect(byPayee.get("Early rate")?.baseAmount).toBe(-1100);
+    expect(byPayee.get("Later rate")?.baseAmount).toBe(-2000);
   });
 });
 
