@@ -2,6 +2,14 @@
 
 Versions 0.1.19 to 0.1.28 (budgets, currencies and recurring entries, migrations 0011 to 0018) shipped together in release `v0.1.0` on 2026-10-11.
 
+## 0.1.58 — The total of the filtered transactions
+
+Not yet released. One read-only route is added; nothing that exists changed.
+
+- **`GET /api/v1/ledgers/{ledgerId}/transactions/totals`** adds up the entries the list would show for the same filters (`accountId`, `categoryId`, `includeSubcategories`, `from`, `to`, `text`, `status`, `kind`, `tagId`; no `cursor` or `limit`). The answer is `{ totals: [{ currency, moneyIn, moneyOut, net, count }] }`, one row per currency in code order, each amount `{ amount, currency }` in minor units: `moneyIn` the positive amounts, `moneyOut` the negative ones, `net` their sum, `count` the entries. A currency with no entries has no row, so no match is `{ totals: [] }`.
+- It counts what the list shows: pending entries and both legs of a transfer count, and a split entry counts whole (its category filter matches any line, as on the list). An end date before the start date answers `400` like the list. A sum past the exact money range answers `409`. It answers `401`, `403`, `404` and `500` like every ledger read.
+- The list's query schema now shares its filter fields with this one; the list itself is unchanged.
+
 ## 0.1.57 — Bodies take only their own fields, and "today" is the ledger's day
 
 Not yet released.

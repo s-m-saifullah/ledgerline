@@ -177,25 +177,49 @@ export const transactionCursorSchema = z
       idSchema.safeParse(id).success
     );
   }, "Provide a valid transaction cursor.");
+// The filters the list and its totals share, so the two can never mean different things.
+const transactionFilterFields = {
+  accountId: idSchema.optional(),
+  categoryId: idSchema.optional(),
+  // With "true", categoryId also matches the entries filed under its subcategories.
+  includeSubcategories: z.enum(["true"]).optional(),
+  from: transactionDateSchema.optional(),
+  to: transactionDateSchema.optional(),
+  text: z.string().trim().min(1).max(200).optional(),
+  status: transactionStatusSchema.optional(),
+  kind: z.enum(["expense", "income", "transfer"]).optional(),
+  tagId: idSchema.optional(),
+};
+const rangeInOrder = (body: {
+  from?: string | undefined;
+  to?: string | undefined;
+}) => !body.from || !body.to || body.from <= body.to;
+const rangeMessage = {
+  path: ["to"],
+  message: "End date must be on or after start date.",
+};
 export const transactionListQuerySchema = z
   .object({
     cursor: transactionCursorSchema.optional(),
     limit: pageLimitSchema(),
-    accountId: idSchema.optional(),
-    categoryId: idSchema.optional(),
-    // With "true", categoryId also matches the entries filed under its subcategories.
-    includeSubcategories: z.enum(["true"]).optional(),
-    from: transactionDateSchema.optional(),
-    to: transactionDateSchema.optional(),
-    text: z.string().trim().min(1).max(200).optional(),
-    status: transactionStatusSchema.optional(),
-    kind: z.enum(["expense", "income", "transfer"]).optional(),
-    tagId: idSchema.optional(),
+    ...transactionFilterFields,
   })
-  .refine((body) => !body.from || !body.to || body.from <= body.to, {
-    path: ["to"],
-    message: "End date must be on or after start date.",
-  });
+  .refine(rangeInOrder, rangeMessage);
+export const transactionTotalsQuerySchema = z
+  .object(transactionFilterFields)
+  .refine(rangeInOrder, rangeMessage);
+// What the filtered list adds up to, one row per currency: positive amounts, negative amounts and their sum.
+export const transactionTotalsSchema = z.object({
+  totals: z.array(
+    z.object({
+      currency: moneySchema.shape.currency,
+      moneyIn: moneySchema,
+      moneyOut: moneySchema,
+      net: moneySchema,
+      count: z.number().int().min(1),
+    }),
+  ),
+});
 export const transactionSchema = z.object({
   ...fields,
   categoryId: idSchema.nullable(),
@@ -233,5 +257,9 @@ export type CreateTransaction = z.infer<typeof createTransactionSchema>;
 export type UpdateTransaction = z.infer<typeof updateTransactionSchema>;
 export type DeleteTransaction = z.infer<typeof deleteTransactionSchema>;
 export type TransactionListQuery = z.infer<typeof transactionListQuerySchema>;
+export type TransactionTotalsQuery = z.infer<
+  typeof transactionTotalsQuerySchema
+>;
+export type TransactionTotals = z.infer<typeof transactionTotalsSchema>;
 
 export type TransactionSplit = z.infer<typeof transactionSplitSchema>;

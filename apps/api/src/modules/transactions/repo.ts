@@ -2,6 +2,7 @@ import type {
   CreateTransaction,
   ExportTransactionsQuery,
   TransactionListQuery,
+  TransactionTotalsQuery,
 } from "@ledgerline/shared";
 import {
   and,
@@ -48,6 +49,21 @@ export function transactionRepository(
     eq(transactions.ledgerId, ledgerId),
     isNull(transactions.deletedAt),
   );
+  /** The filters the list and its totals share: each one narrows the entries, none is required. */
+  const filtered = (query: TransactionTotalsQuery) => [
+    query.accountId ? eq(transactions.accountId, query.accountId) : undefined,
+    query.categoryId ? categoryFilter(query) : undefined,
+    query.tagId
+      ? sql`exists (select 1 from ${transactionTags} where ${transactionTags.ledgerId} = ${transactions.ledgerId} and ${transactionTags.transactionId} = ${transactions.id} and ${transactionTags.tagId} = ${query.tagId} and ${transactionTags.deletedAt} is null)`
+      : undefined,
+    query.from ? gte(transactions.date, query.from) : undefined,
+    query.to ? lte(transactions.date, query.to) : undefined,
+    query.status ? eq(transactions.status, query.status) : undefined,
+    query.kind ? eq(transactions.kind, query.kind) : undefined,
+    query.text
+      ? sql`(strpos(lower(coalesce(${transactions.payee}, '')), lower(${query.text})) > 0 OR strpos(lower(coalesce(${transactions.note}, '')), lower(${query.text})) > 0)`
+      : undefined,
+  ];
   return {
     categoryMergeRows: (sourceId: string) =>
       db
@@ -147,25 +163,26 @@ export function transactionRepository(
                   and(eq(transactions.date, date), lt(transactions.id, id)),
                 )
               : undefined,
-            query.accountId
-              ? eq(transactions.accountId, query.accountId)
-              : undefined,
-            query.categoryId ? categoryFilter(query) : undefined,
-            query.tagId
-              ? sql`exists (select 1 from ${transactionTags} where ${transactionTags.ledgerId} = ${transactions.ledgerId} and ${transactionTags.transactionId} = ${transactions.id} and ${transactionTags.tagId} = ${query.tagId} and ${transactionTags.deletedAt} is null)`
-              : undefined,
-            query.from ? gte(transactions.date, query.from) : undefined,
-            query.to ? lte(transactions.date, query.to) : undefined,
-            query.status ? eq(transactions.status, query.status) : undefined,
-            query.kind ? eq(transactions.kind, query.kind) : undefined,
-            query.text
-              ? sql`(strpos(lower(coalesce(${transactions.payee}, '')), lower(${query.text})) > 0 OR strpos(lower(coalesce(${transactions.note}, '')), lower(${query.text})) > 0)`
-              : undefined,
+            ...filtered(query),
           ),
         )
         .orderBy(desc(transactions.date), desc(transactions.id))
         .limit(query.limit + 1);
     },
+    /** What the same filtered entries add up to, one row per currency (amounts as text: sums can pass a safe number). */
+    totals: (query: TransactionTotalsQuery) =>
+      db
+        .select({
+          currency: transactions.currency,
+          moneyIn: sql<string>`coalesce(sum(${transactions.amount}) filter (where ${transactions.amount} > 0), 0)::text`,
+          moneyOut: sql<string>`coalesce(sum(${transactions.amount}) filter (where ${transactions.amount} < 0), 0)::text`,
+          net: sql<string>`sum(${transactions.amount})::text`,
+          count: sql<string>`count(*)::text`,
+        })
+        .from(transactions)
+        .where(and(scope, ...filtered(query)))
+        .groupBy(transactions.currency)
+        .orderBy(transactions.currency),
     /**
      * One page of an export, oldest first, with each transfer as its outgoing leg only. The
      * filters mean what they mean on the list; an account filter also keeps a transfer that
