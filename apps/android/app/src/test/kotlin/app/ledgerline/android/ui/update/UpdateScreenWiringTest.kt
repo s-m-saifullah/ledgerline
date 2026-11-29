@@ -83,9 +83,10 @@ class UpdateScreenWiringTest {
                 opened += uri
             }
         }
+        val viewModel = UpdateViewModel(manager)
         compose.setContent {
             CompositionLocalProvider(LocalUriHandler provides handler) {
-                UpdateScreen(onBack = {}, bottomSpace = 0.dp, modifier = Modifier.requiredHeight(3000.dp), viewModel = UpdateViewModel(manager))
+                UpdateScreen(onBack = {}, bottomSpace = 0.dp, modifier = Modifier.requiredHeight(3000.dp), viewModel = viewModel)
             }
         }
     }
