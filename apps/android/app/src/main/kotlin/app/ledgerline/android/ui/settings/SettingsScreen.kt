@@ -79,6 +79,7 @@ class SettingsViewModel @Inject constructor(private val settings: PhoneSettings)
     val filterKeep: StateFlow<FilterKeep> = settings.filterKeep
     val autoUpdateCheck: StateFlow<Boolean> = settings.autoUpdateCheck
     val showTotal: StateFlow<Boolean> = settings.showTotal
+    val rollingRanges: StateFlow<Boolean> = settings.rollingRanges
 
     fun setTheme(choice: ThemeChoice) = settings.setTheme(choice)
 
@@ -93,6 +94,8 @@ class SettingsViewModel @Inject constructor(private val settings: PhoneSettings)
     fun setAutoUpdateCheck(on: Boolean) = settings.setAutoUpdateCheck(on)
 
     fun setShowTotal(on: Boolean) = settings.setShowTotal(on)
+
+    fun setRollingRanges(on: Boolean) = settings.setRollingRanges(on)
 }
 
 /** Everything Settings shows, as plain data. */
@@ -103,6 +106,7 @@ data class SettingsState(
     val allowScreenshots: Boolean,
     val filterKeep: FilterKeep,
     val showTotal: Boolean,
+    val rollingRanges: Boolean,
     val updates: UpdatesInfo?,
     val unsent: Int,
     val attention: Int,
@@ -146,6 +150,7 @@ class SettingsActions(
     val setAllowScreenshots: (Boolean) -> Unit,
     val setFilterKeep: (FilterKeep) -> Unit,
     val setShowTotal: (Boolean) -> Unit,
+    val setRollingRanges: (Boolean) -> Unit,
     val setAutoUpdate: (Boolean) -> Unit,
     val openUpdates: () -> Unit,
     val openAttention: () -> Unit,
@@ -172,6 +177,7 @@ fun SettingsScreen(
     val screenshots by settings.allowScreenshots.collectAsStateWithLifecycle()
     val filterKeep by settings.filterKeep.collectAsStateWithLifecycle()
     val showTotal by settings.showTotal.collectAsStateWithLifecycle()
+    val rollingRanges by settings.rollingRanges.collectAsStateWithLifecycle()
     val auto by settings.autoUpdateCheck.collectAsStateWithLifecycle()
     val newer by update.newer.collectAsStateWithLifecycle()
     val unsent by signedIn.unsent.collectAsStateWithLifecycle()
@@ -180,7 +186,7 @@ fun SettingsScreen(
     val line by signedIn.syncLine.collectAsStateWithLifecycle()
     BackHandler(onBack = onBack)
     SettingsContent(
-        SettingsState(theme, hide, centsFirst, screenshots, filterKeep, showTotal, if (update.enabled) UpdatesInfo(auto, newer?.name) else null, unsent, attention.size, signedIn.canLock, signingOut, syncPill(line, unsent)),
+        SettingsState(theme, hide, centsFirst, screenshots, filterKeep, showTotal, rollingRanges, if (update.enabled) UpdatesInfo(auto, newer?.name) else null, unsent, attention.size, signedIn.canLock, signingOut, syncPill(line, unsent)),
         SettingsActions(
             onBack,
             settings::setTheme,
@@ -189,6 +195,7 @@ fun SettingsScreen(
             settings::setAllowScreenshots,
             settings::setFilterKeep,
             settings::setShowTotal,
+            settings::setRollingRanges,
             settings::setAutoUpdateCheck,
             openUpdates,
             openAttention,
@@ -237,6 +244,14 @@ fun SettingsContent(state: SettingsState, actions: SettingsActions, bottomSpace:
             item {
                 Section(R.string.settings_transactions) {
                     row { SwitchRow(stringResource(R.string.show_total), stringResource(R.string.show_total_detail), state.showTotal, actions.setShowTotal) }
+                    row {
+                        SwitchRow(
+                            stringResource(R.string.rolling_ranges),
+                            stringResource(if (state.rollingRanges) R.string.rolling_ranges_on else R.string.rolling_ranges_off),
+                            state.rollingRanges,
+                            actions.setRollingRanges,
+                        )
+                    }
                 }
             }
             item {

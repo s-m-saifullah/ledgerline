@@ -6,6 +6,7 @@ import {
   invertRate,
   rateFromInverse,
 } from "./currency";
+import { datePresets, presetOf, presetRange } from "./date-ranges";
 import { hourlyTotal, hoursToHundredths } from "./receivables";
 import { hoursFromTyped, rateFromTyped } from "./typed";
 
@@ -297,6 +298,82 @@ function hourlyParity() {
   };
 }
 
+
+/**
+ * The Transactions Date range (date-ranges.ts): what each named range is on a day, in both modes (counting back from
+ * today, or whole calendar months), and which named range a pair of dates is. Days are fixed ones that matter (a month's
+ * first and last day, leap days, the century years, the turn of the year) and a seeded spread of the rest.
+ */
+function dateRangeParity() {
+  const { next } = sequence(20261129);
+  const today = new Set<string>([
+    "2026-11-29",
+    "2026-01-15",
+    "2026-12-31",
+    "2026-12-01",
+    "2027-02-10",
+    "2028-02-10",
+    "2028-02-29",
+    "2028-03-31",
+    "2026-05-31",
+    "2026-03-31",
+    "2026-01-31",
+    "2026-10-31",
+    "2025-08-31",
+    "2100-02-10",
+    "2000-02-10",
+    "2024-02-29",
+    "2027-12-31",
+  ]);
+  const fixed = new Set(today);
+  while (today.size < 40) {
+    const year = 2015 + Math.floor(next() * 25);
+    const month = 1 + Math.floor(next() * 12);
+    const day = 1 + Math.floor(next() * 31);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (date.getUTCMonth() === month - 1)
+      today.add(date.toISOString().slice(0, 10));
+  }
+  const days = [...today].sort();
+  const ranges = days.flatMap((day) =>
+    datePresets.flatMap((preset) =>
+      [true, false].map((rolling) => ({
+        today: day,
+        rolling,
+        preset,
+        ...presetRange(preset, day, rolling),
+      })),
+    ),
+  );
+  const names = days.flatMap((day) =>
+    datePresets.flatMap((preset) =>
+      [true, false].flatMap((rolling) => {
+        const own = presetRange(preset, day, rolling);
+        const other = presetRange(preset, day, !rolling);
+        const ask = (from: string | null, to: string | null) => ({
+          today: day,
+          rolling,
+          from,
+          to,
+          preset: presetOf(from ?? undefined, to ?? undefined, day, rolling),
+        });
+        // The range itself, the other mode's range, a range with one end, and a backwards one on the fixed days.
+        return [
+          ask(own.from, own.to),
+          ask(other.from, other.to),
+          ask(own.from, null),
+          ...(fixed.has(day) ? [ask(own.to, own.from), ask(null, own.to)] : []),
+        ];
+      }),
+    ),
+  );
+  return {
+    note: "Generated from packages/shared/src/date-ranges.ts (presetRange, presetOf) by android-parity.test.ts; synthetic days.",
+    ranges,
+    names,
+  };
+}
+
 describe("the phone's fixtures follow the shared code", () => {
   it("rate-parity.json holds what currency.ts and typed.ts give", () => {
     expectFixture(
@@ -307,6 +384,20 @@ describe("the phone's fixtures follow the shared code", () => {
 
   it("hourly-parity.json holds what receivables.ts and typed.ts give", () => {
     expectFixture("hourly-parity.json", hourlyParity());
+  });
+
+  it("date-range-parity.json holds what date-ranges.ts gives", () => {
+    expectFixture("date-range-parity.json", dateRangeParity());
+  });
+
+  it("the date range cases include every named range, both modes, and names and refusals", () => {
+    const dates = dateRangeParity();
+    expect(new Set(dates.ranges.map((c) => c.preset)).size).toBe(5);
+    expect(dates.ranges.some((c) => c.rolling)).toBe(true);
+    expect(dates.ranges.some((c) => !c.rolling)).toBe(true);
+    expect(dates.names.some((c) => c.preset === null)).toBe(true);
+    expect(dates.names.some((c) => c.preset !== null)).toBe(true);
+    expect(new Set(dates.names.map((c) => c.preset)).size).toBe(6);
   });
 
   it("the cases include answers and refusals, so neither side can pass by returning one kind", () => {

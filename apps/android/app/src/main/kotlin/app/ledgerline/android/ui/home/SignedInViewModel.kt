@@ -202,6 +202,9 @@ class SignedInViewModel @Inject constructor(
 
     fun setTotalOpen(open: Boolean) = settings.setTotalOpen(open)
 
+    /** Whether the Date range's "Last" choices end today (the default) or are whole calendar months (Settings > Transactions). */
+    val rollingRanges: StateFlow<Boolean> = settings.rollingRanges
+
     private data class TotalWish(val ledger: String?, val filters: EntryFilters, val wanted: Boolean)
 
     /**

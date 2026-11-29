@@ -58,6 +58,12 @@ interface PhoneSettings {
     /** The Total card was left open. Shut by default; kept so the next visit finds it as it was. */
     val totalOpen: StateFlow<Boolean>
 
+    /**
+     * The Transactions date filter's "Last 3 months", "Last 6 months" and "Last year" end today (on, the default) or are whole
+     * calendar months before this one (off), as on the web (Settings > Transactions > Date filter counts back from today).
+     */
+    val rollingRanges: StateFlow<Boolean>
+
     fun setPrivacyMode(on: Boolean)
 
     fun setAllowScreenshots(allow: Boolean)
@@ -73,6 +79,8 @@ interface PhoneSettings {
     fun setShowTotal(on: Boolean)
 
     fun setTotalOpen(open: Boolean)
+
+    fun setRollingRanges(on: Boolean)
 }
 
 @Singleton
@@ -87,6 +95,7 @@ class PrefsPhoneSettings @Inject constructor(@ApplicationContext context: Contex
     private val _autoUpdateCheck = MutableStateFlow(prefs.getBoolean(AutoUpdateCheck, true))
     private val _showTotal = MutableStateFlow(prefs.getBoolean(ShowTotal, true))
     private val _totalOpen = MutableStateFlow(prefs.getBoolean(TotalOpen, false))
+    private val _rollingRanges = MutableStateFlow(prefs.getBoolean(RollingRanges, true))
     private val _filterKeep = MutableStateFlow(
         FilterKeep(
             mode = KeepMode.entries.find { it.name == prefs.getString(KeepModeKey, null) } ?: KeepMode.UntilAppCloses,
@@ -103,6 +112,7 @@ class PrefsPhoneSettings @Inject constructor(@ApplicationContext context: Contex
     override val autoUpdateCheck: StateFlow<Boolean> = _autoUpdateCheck.asStateFlow()
     override val showTotal: StateFlow<Boolean> = _showTotal.asStateFlow()
     override val totalOpen: StateFlow<Boolean> = _totalOpen.asStateFlow()
+    override val rollingRanges: StateFlow<Boolean> = _rollingRanges.asStateFlow()
 
     override fun setPrivacyMode(on: Boolean) {
         prefs.edit(commit = true) { putBoolean(PrivacyMode, on) }
@@ -148,7 +158,13 @@ class PrefsPhoneSettings @Inject constructor(@ApplicationContext context: Contex
         _totalOpen.value = open
     }
 
+    override fun setRollingRanges(on: Boolean) {
+        prefs.edit(commit = true) { putBoolean(RollingRanges, on) }
+        _rollingRanges.value = on
+    }
+
     private companion object {
+        const val RollingRanges = "rollingRanges"
         const val ShowTotal = "showTotal"
         const val TotalOpen = "totalOpen"
         const val AutoUpdateCheck = "autoUpdateCheck"

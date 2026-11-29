@@ -70,6 +70,9 @@
     <string name="settings_transactions">Transactions</string>
     <string name="show_total">Show the total</string>
     <string name="show_total_detail">Adds up the filtered list</string>
+    <string name="rolling_ranges">Date filter counts back from today</string>
+    <string name="rolling_ranges_on">Last 3 months, 6 months and year end today</string>
+    <string name="rolling_ranges_off">Last 3 months, 6 months and year use whole calendar months</string>
     <string name="total_title">Total</string>
     <string name="settings_sync">Sync</string>
     <string name="all_sent">All changes sent</string>
@@ -387,6 +390,14 @@
     <string name="filter_from">From date</string>
     <string name="filter_to">To date</string>
     <string name="filter_any_date">Any date</string>
+    <string name="filter_date_range">Date range</string>
+    <string name="filter_range_this_month">This month</string>
+    <string name="filter_range_previous_month">Previous month</string>
+    <string name="filter_range_last_3_months">Last 3 months</string>
+    <string name="filter_range_last_6_months">Last 6 months</string>
+    <string name="filter_range_last_year">Last year</string>
+    <string name="filter_range_custom">Custom</string>
+    <string name="filter_no_match_range">No matching range.</string>
     <string name="filter_clear_date">Clear %1$s</string>
     <string name="filter_kind_expense">Expenses</string>
     <string name="filter_kind_income">Income</string>

@@ -493,4 +493,11 @@ class EntryFiltersViewModelTest {
         assertEquals(1_000L, card.totals!!.single().moneyIn)
         job.cancel()
     }
+
+    @Test
+    fun theDateFilterModeIsTheSettingsAndCountsBackFromTodayByDefault() = runBlocking {
+        assertTrue(viewModel.rollingRanges.value)
+        settings.setRollingRanges(false)
+        assertFalse(viewModel.rollingRanges.value)
+    }
 }

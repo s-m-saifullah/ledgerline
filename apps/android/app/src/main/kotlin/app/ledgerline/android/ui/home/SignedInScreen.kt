@@ -188,10 +188,11 @@ fun SignedInScreen(
                     val filters by viewModel.filters.collectAsStateWithLifecycle()
                     val options by viewModel.filterOptions.collectAsStateWithLifecycle()
                     val totalCard by viewModel.totalCard.collectAsStateWithLifecycle()
+                    val rollingRanges by viewModel.rollingRanges.collectAsStateWithLifecycle()
                     TransactionsContent(
                         status, entries, canShowMore, viewModel::showMoreEntries,
                         filters, options, filtersOpen, { filtersOpen = !filtersOpen }, viewModel::setFilters,
-                        onRetrySync = viewModel::refresh, onOpenAttention = { showAttention = true }, total = totalCard,
+                        onRetrySync = viewModel::refresh, onOpenAttention = { showAttention = true }, total = totalCard, rollingRanges = rollingRanges,
                     ) { line: EntryLine ->
                         edit(
                             if (line.kind == "transfer" && line.transferId != null) {

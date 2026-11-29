@@ -51,6 +51,7 @@ class SettingsContentTest {
         allowScreenshots = false,
         filterKeep = FilterKeep(),
         showTotal = true,
+        rollingRanges = true,
         updates = UpdatesInfo(auto = true, newVersion = null),
         unsent = 0,
         attention = 0,
@@ -66,6 +67,7 @@ class SettingsContentTest {
         val keeps = mutableListOf<FilterKeep>()
         val auto = mutableListOf<Boolean>()
         val total = mutableListOf<Boolean>()
+        val rolling = mutableListOf<Boolean>()
         var updatesOpened = 0
         var locked = 0
         var signedOut = 0
@@ -81,6 +83,7 @@ class SettingsContentTest {
             setAllowScreenshots = {},
             setFilterKeep = { keeps += it },
             setShowTotal = { total += it },
+            setRollingRanges = { rolling += it },
             setAutoUpdate = { auto += it },
             openUpdates = { updatesOpened++ },
             openAttention = { attentionOpened++ },
@@ -127,6 +130,36 @@ class SettingsContentTest {
     fun theTotalSwitchShowsOffWhenTheCardWasTurnedOff() {
         compose.setContent { SettingsContent(state.copy(showTotal = false), Taps().actions(), 0.dp, Modifier.requiredHeight(3000.dp)) }
         compose.onNodeWithText("Show the total").assertIsOff()
+    }
+
+    @Test
+    fun theDateFilterSwitchSaysItIsForTheDateFilterAndWhatItDoesNow() {
+        val taps = Taps()
+        compose.setContent { SettingsContent(state, taps.actions(), 0.dp, Modifier.requiredHeight(3000.dp)) }
+        compose.onNodeWithText("Date filter counts back from today").assertIsOn()
+        compose.onNodeWithText("Last 3 months, 6 months and year end today").assertExists()
+        compose.onNodeWithText("Date filter counts back from today").performClick()
+        assertEquals(listOf(false), taps.rolling)
+    }
+
+    @Test
+    fun theDateFilterSwitchShowsOffWithTheOtherHint() {
+        val taps = Taps()
+        compose.setContent { SettingsContent(state.copy(rollingRanges = false), taps.actions(), 0.dp, Modifier.requiredHeight(3000.dp)) }
+        compose.onNodeWithText("Date filter counts back from today").assertIsOff()
+        compose.onNodeWithText("Last 3 months, 6 months and year use whole calendar months").assertExists()
+        compose.onNodeWithText("Last 3 months, 6 months and year end today").assertDoesNotExist()
+        compose.onNodeWithText("Date filter counts back from today").performClick()
+        assertEquals(listOf(true), taps.rolling)
+    }
+
+    @Test
+    fun theDateFilterSwitchIsInTheTransactionsSectionUnderTheTotalSwitch() {
+        compose.setContent { SettingsContent(state, Taps().actions(), 0.dp, Modifier.requiredHeight(3000.dp)) }
+        fun top(label: String) = compose.onNodeWithText(label).getUnclippedBoundsInRoot().top
+        assertTrue(top("TRANSACTIONS") < top("Show the total"))
+        assertTrue(top("Show the total") < top("Date filter counts back from today"))
+        assertTrue(top("Date filter counts back from today") < top("SYNC"))
     }
 
     @Test

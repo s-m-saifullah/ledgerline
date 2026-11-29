@@ -27,9 +27,9 @@ data class EntryFilters(
     /** The end date is before the start date: the web shows a message and no entries until it is corrected. */
     val rangeInvalid: Boolean get() = from != null && to != null && from > to
 
-    /** How many filters are set (the search counts as one). */
+    /** How many filters are set (the search counts as one, and so does a date range, whichever of its ends are set). */
     val count: Int
-        get() = listOf(text.isNotBlank(), accountId != null, categoryId != null, tagId != null, from != null, to != null, kind != null, status != null).count { it }
+        get() = listOf(text.isNotBlank(), accountId != null, categoryId != null, tagId != null, from != null || to != null, kind != null, status != null).count { it }
 
     val applied: Boolean get() = count > 0
 
