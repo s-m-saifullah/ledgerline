@@ -35,7 +35,7 @@ import {
   type WriteIdentity,
   type WriteResponse,
 } from "../writes/service";
-import { nextVersion } from "../writes/version";
+import { nextVersion, requireVersionUpdate } from "../writes/version";
 import { checkOwedLimits, safeOwed } from "./balance-service";
 import {
   eventRepository,
@@ -280,7 +280,7 @@ export function saveReceivable(
           "Service amount cannot be less than received payments.",
         );
       const before = await snapshot(c, current);
-      const row = required(
+      const row = requireVersionUpdate(
         await repo.update(id, expected, {
           contactId: body.contactId,
           description: body.description,
@@ -357,7 +357,9 @@ export function receivableAction(
           writeOffReason: null,
         };
       }
-      const row = required(await repo.update(id, current.version, changes));
+      const row = requireVersionUpdate(
+        await repo.update(id, current.version, changes),
+      );
       await event(
         c,
         row,
@@ -545,14 +547,16 @@ export async function paymentStep(
         }
       : {}),
   });
-  const payment = required(
-    current
-      ? await repo.update(pid, current.version, {
+  const payment = current
+    ? requireVersionUpdate(
+        await repo.update(pid, current.version, {
           amount,
           version: pv,
           deletedAt,
-        })
-      : await repo.create({
+        }),
+      )
+    : required(
+        await repo.create({
           id: pid,
           ledgerId: c.ledgerId,
           receivableId: id,
@@ -561,7 +565,7 @@ export async function paymentStep(
           currency: service.currency,
           ...(options.receiptId ? { receiptId: options.receiptId } : {}),
         }),
-  );
+      );
   // The tip is its own income entry that comes, goes and returns with its payment (ADR 0027).
   const tipInput = options.tip ?? (action === "create" ? input.tip : undefined);
   if (action === "create" && tipInput)
@@ -578,7 +582,7 @@ export async function paymentStep(
     await tipLifecycle(c, pid, { deletedAt });
   else if (action === "restore" && current?.deletedAt)
     await tipLifecycle(c, pid, { restoreFrom: current.deletedAt });
-  const updated = required(
+  const updated = requireVersionUpdate(
     await receivableRepository(c.tx, c.ledgerId).update(id, service.version, {
       version,
     }),
@@ -744,12 +748,12 @@ export async function mergeLinkedPaymentCategories(
         sourceId,
         destinationId,
       });
-      const updatedPayment = required(
+      const updatedPayment = requireVersionUpdate(
         await repo.update(payment.id, payment.version, {
           version: paymentVersion,
         }),
       );
-      service = required(
+      service = requireVersionUpdate(
         await receivableRepository(c.tx, c.ledgerId).update(
           service.id,
           service.version,

@@ -71,19 +71,13 @@ export function receivableRepository(db: DatabaseConnection, ledgerId: string) {
       version: number,
       changes: Partial<typeof receivables.$inferInsert>,
     ) =>
-      (
-        await db
-          .update(receivables)
-          .set(changes)
-          .where(
-            and(
-              scope,
-              eq(receivables.id, id),
-              eq(receivables.version, version),
-            ),
-          )
-          .returning()
-      )[0],
+      db
+        .update(receivables)
+        .set(changes)
+        .where(
+          and(scope, eq(receivables.id, id), eq(receivables.version, version)),
+        )
+        .returning(),
     /** Live, unwaived services with money left, oldest service date first (ties by ID). */
     openForContact: (contactId: string, currency: string) =>
       db
@@ -218,19 +212,17 @@ export function paymentRepository(
       version: number,
       changes: Partial<typeof receivablePayments.$inferInsert>,
     ) =>
-      (
-        await db
-          .update(receivablePayments)
-          .set(changes)
-          .where(
-            and(
-              scope,
-              eq(receivablePayments.id, id),
-              eq(receivablePayments.version, version),
-            ),
-          )
-          .returning()
-      )[0],
+      db
+        .update(receivablePayments)
+        .set(changes)
+        .where(
+          and(
+            scope,
+            eq(receivablePayments.id, id),
+            eq(receivablePayments.version, version),
+          ),
+        )
+        .returning(),
   };
 }
 /** Payments created together by one client-level receipt, across services. */

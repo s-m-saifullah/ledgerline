@@ -4,6 +4,8 @@ import {
   idSchema,
   ledgerParamsSchema,
   moneySchema,
+  pageLimitSchema,
+  pageOfCursor,
   usdMoneySchema,
   versionSchema,
 } from "./contracts";
@@ -178,7 +180,7 @@ export const transactionCursorSchema = z
 export const transactionListQuerySchema = z
   .object({
     cursor: transactionCursorSchema.optional(),
-    limit: z.coerce.number().int().min(1).max(100).default(50),
+    limit: pageLimitSchema(),
     accountId: idSchema.optional(),
     categoryId: idSchema.optional(),
     // With "true", categoryId also matches the entries filed under its subcategories.
@@ -222,10 +224,10 @@ export const transactionSchema = z.object({
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
-export const transactionListSchema = z.object({
-  items: z.array(transactionSchema),
-  nextCursor: transactionCursorSchema.nullable(),
-});
+export const transactionListSchema = pageOfCursor(
+  transactionSchema,
+  transactionCursorSchema,
+);
 export type Transaction = z.infer<typeof transactionSchema>;
 export type CreateTransaction = z.infer<typeof createTransactionSchema>;
 export type UpdateTransaction = z.infer<typeof updateTransactionSchema>;

@@ -21,10 +21,26 @@ export const usdMoneySchema = moneySchema.extend({
 });
 export const calendarDateSchema = z.iso.date();
 export const versionSchema = z.number().int().min(1).max(2_147_483_647);
-export const expectedVersionSchema = z.object({
+export const expectedVersionSchema = z.strictObject({
   expectedVersion: versionSchema,
 });
 export const ledgerParamsSchema = z.object({ ledgerId: idSchema });
+/** How many rows a page may hold: 1 to 100, `defaultLimit` when the caller leaves it out (50 unless a list says otherwise). */
+export const pageLimitSchema = (defaultLimit = 50) =>
+  z.coerce.number().int().min(1).max(100).default(defaultLimit);
+/** The query fields of a list read page by page: where to start (the last page's `nextCursor`) and how many rows. */
+export const pageFields = (defaultLimit = 50) => ({
+  cursor: idSchema.optional(),
+  limit: pageLimitSchema(defaultLimit),
+});
+/** A page of rows whose cursor is some other string than an ID (transactions); `nextCursor` is null on the last page. */
+export const pageOfCursor = <T extends z.ZodType, C extends z.ZodType>(
+  item: T,
+  cursor: C,
+) => z.object({ items: z.array(item), nextCursor: cursor.nullable() });
+/** A page of rows, with the ID to start the next page from, or null on the last page. */
+export const pageOf = <T extends z.ZodType>(item: T) =>
+  pageOfCursor(item, idSchema);
 export const idempotencyKeySchema = z
   .string()
   .regex(/^[A-Za-z0-9._:-]{8,128}$/, "Provide a valid Idempotency-Key.");
@@ -68,7 +84,7 @@ export const ledgerSchema = z.object({
 export const clearLedgerSchema = z.strictObject({
   confirm: z.literal("CLEAR"),
 });
-export const updateLedgerSchema = z.object({
+export const updateLedgerSchema = z.strictObject({
   timeZone: timeZoneSchema,
   expectedVersion: versionSchema,
 });

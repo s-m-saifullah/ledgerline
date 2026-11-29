@@ -162,13 +162,30 @@ describe("GET /me", () => {
 });
 
 describe("PATCH /me", () => {
+  it("refuses a field that is not the name, and changes nothing", async () => {
+    const { cookie } = await signedIn(people.ann.email);
+    for (const extra of [
+      { email: "someone-else@example.com" },
+      { isAdmin: true },
+    ])
+      expect(
+        (await write("PATCH", "", cookie, { name: "Ann Lee", ...extra }))
+          .statusCode,
+      ).toBe(400);
+    const [row] = await db
+      .select()
+      .from(user)
+      .where(eq(user.id, people.ann.id));
+    expect(row).toMatchObject({
+      name: "Ann",
+      email: people.ann.email,
+      isAdmin: false,
+    });
+  });
+
   it("changes only my name, trimmed, and never my email", async () => {
     const { cookie } = await signedIn(people.ann.email);
-    const response = await write("PATCH", "", cookie, {
-      name: "  Ann Lee  ",
-      email: "someone-else@example.com",
-      isAdmin: true,
-    });
+    const response = await write("PATCH", "", cookie, { name: "  Ann Lee  " });
     expect(response.statusCode, response.body).toBe(200);
     expect(response.json()).toMatchObject({
       name: "Ann Lee",

@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { idSchema, ledgerParamsSchema, versionSchema } from "./contracts";
+import {
+  idSchema,
+  ledgerParamsSchema,
+  pageFields,
+  pageOf,
+  versionSchema,
+} from "./contracts";
 
 /** Most tags one entry can carry (ADR 0035). */
 export const maxTagsPerEntry = 10;
@@ -42,15 +48,11 @@ export const tagSchema = z.object({
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
-export const tagListSchema = z.object({
-  items: z.array(tagSchema),
-  nextCursor: idSchema.nullable(),
-});
+export const tagListSchema = pageOf(tagSchema);
 export const tagParamsSchema = ledgerParamsSchema.extend({ tagId: idSchema });
 export const tagListQuerySchema = z.object({
   status: z.enum(["all", "active", "archived"]).default("all"),
-  cursor: idSchema.optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(100),
+  ...pageFields(100),
 });
 export const createTagSchema = z.strictObject({ name: tagNameSchema });
 export const updateTagSchema = z.strictObject({

@@ -445,6 +445,19 @@ describe("lending and borrowing", () => {
     });
     expect(wrongCurrency.statusCode).toBe(409);
     expect((await move("lend", 0)).statusCode).toBe(400);
+    // Money fields sent to the wrong action answer like every other bad body: the fixed words, never Zod's own.
+    for (const [action, body] of [
+      ["waive", { accountId, amount: money(100), date: "2026-10-07" }],
+      ["lend", { currency: "USD", categoryId: accountId, date: "2026-10-07" }],
+    ] as const) {
+      const wrong = await write(`/contacts/${client.id}/loans/${action}`, body);
+      expect(wrong.statusCode, wrong.body).toBe(400);
+      const { errors } = wrong.json() as { errors: { message: string }[] };
+      expect(errors.length).toBeGreaterThan(0);
+      expect(errors.map((e) => e.message)).toEqual(
+        errors.map(() => "Check this field."),
+      );
+    }
     expect((await move("lend", 100, {}, client)).statusCode).toBe(201);
     await db
       .update(ledgerMembers)

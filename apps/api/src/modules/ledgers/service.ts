@@ -1,4 +1,8 @@
-import type { ClearLedger, UpdateLedger } from "@ledgerline/shared";
+import {
+  type ClearLedger,
+  localDate,
+  type UpdateLedger,
+} from "@ledgerline/shared";
 import type {
   Database,
   DatabaseConnection,
@@ -51,6 +55,24 @@ export async function ledgerBaseCurrency(
 
 /** The ledger's time zone, or null when none is set (callers then use UTC). The caller has already checked access. */
 export const ledgerTimeZone = findTimeZone;
+/** The ledger's calendar date at `now`, in its own time zone (UTC when none is set; API-C7). */
+export async function ledgerToday(
+  db: DatabaseConnection,
+  ledgerId: string,
+  now: Date,
+) {
+  return localDate(now, await findTimeZone(db, ledgerId));
+}
+/** The day after `ledgerToday`: the latest date a rate may carry. Counted on the calendar, so a 23 or 25 hour day cannot skip one. */
+export async function ledgerTomorrow(
+  db: DatabaseConnection,
+  ledgerId: string,
+  now: Date,
+) {
+  const next = new Date(`${await ledgerToday(db, ledgerId, now)}T00:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  return next.toISOString().slice(0, 10);
+}
 
 /** A new ledger in USD with the person as its only owner; for the one way to make an account (ADR 0048). */
 export const createOwnLedger = insertOwnLedger;

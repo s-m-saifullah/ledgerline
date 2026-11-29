@@ -35,13 +35,6 @@ import {
   waiveLoan,
 } from "./service";
 
-const bodies = {
-  lend: loanMoveSchema,
-  borrow: loanMoveSchema,
-  repay: loanMoveSchema,
-  waive: waiveLoanSchema,
-  opening: loanOpeningSchema,
-};
 const summaries = {
   lend: "Lend money to a client",
   borrow: "Borrow money from a client",
@@ -49,6 +42,29 @@ const summaries = {
   waive: "Waive what is left",
   opening: "Add an existing loan",
 };
+
+/**
+ * The body the action needs. Fastify can only check that the body fits one of the three shapes, because the shape
+ * depends on `:action`, so the action's own schema reads it here, once, and answers with the fixed words every
+ * other bad body gets.
+ */
+function bodyFor<T>(
+  schema: z.ZodType<T>,
+  action: keyof typeof summaries,
+  body: unknown,
+): T {
+  const parsed = schema.safeParse(body);
+  if (parsed.success) return parsed.data;
+  throw new ApiProblem(
+    400,
+    "Invalid request",
+    `That is not a valid ${summaries[action].toLowerCase()} request.`,
+    parsed.error.issues.map((issue) => ({
+      field: issue.path.join("."),
+      message: "Check this field.",
+    })),
+  );
+}
 
 /** Money lent to or borrowed from clients (ADR 0030). */
 export async function loanRoutes(
@@ -107,38 +123,27 @@ export async function loanRoutes(
     async (r, reply) => {
       const identity = await financialWriteIdentity(auth, config, r);
       const { contactId, action } = r.params;
-      const parsed = bodies[action].safeParse(r.body);
-      if (!parsed.success)
-        throw new ApiProblem(
-          400,
-          "Invalid request",
-          `That is not a valid ${summaries[action].toLowerCase()} request.`,
-          parsed.error.issues.map((issue) => ({
-            field: issue.path.join("."),
-            message: issue.message,
-          })),
-        );
       const result =
         action === "waive"
           ? await waiveLoan(
               db,
               identity,
               contactId,
-              waiveLoanSchema.parse(parsed.data),
+              bodyFor(waiveLoanSchema, action, r.body),
             )
           : action === "opening"
             ? await setLoanOpening(
                 db,
                 identity,
                 contactId,
-                loanOpeningSchema.parse(parsed.data),
+                bodyFor(loanOpeningSchema, action, r.body),
               )
             : await moveLoan(
                 db,
                 identity,
                 contactId,
                 action,
-                loanMoveSchema.parse(parsed.data),
+                bodyFor(loanMoveSchema, action, r.body),
               );
       return sendFinancialWrite(reply, result);
     },

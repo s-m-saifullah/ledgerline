@@ -12,10 +12,10 @@ export const meSchema = z.object({
   mustChangePassword: z.boolean(),
   twoFactorEnabled: z.boolean(),
 });
-export const updateMeSchema = z.object({
+export const updateMeSchema = z.strictObject({
   name: z.string().trim().min(1).max(100),
 });
-export const changePasswordSchema = z.object({
+export const changePasswordSchema = z.strictObject({
   currentPassword: z.string().min(1).max(128),
   // The sign-in rule: 12 to 128 characters.
   newPassword: z.string().min(12).max(128),

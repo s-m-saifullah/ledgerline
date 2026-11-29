@@ -476,18 +476,20 @@ describe("POST /users", () => {
       ).toBe(201);
   });
 
-  it("cannot make an admin or set the flags: unknown fields are ignored", async () => {
-    const response = await call("POST", "/users", who.admin?.cookie, {
-      name: "Sly",
-      email: mailbox("sly"),
-      temporaryPassword: temporary,
-      isAdmin: true,
-      mustChangePassword: false,
-    });
-    expect(response.statusCode).toBe(201);
-    const stored = await row(response.json().id);
-    expect(stored.isAdmin).toBe(false);
-    expect(stored.mustChangePassword).toBe(true);
+  it("cannot make an admin or set the flags: unknown fields are refused and nobody is added", async () => {
+    const email = mailbox("sly");
+    for (const extra of [{ isAdmin: true }, { mustChangePassword: false }]) {
+      const response = await call("POST", "/users", who.admin?.cookie, {
+        name: "Sly",
+        email,
+        temporaryPassword: temporary,
+        ...extra,
+      });
+      expect(response.statusCode).toBe(400);
+    }
+    expect(await db.select().from(user).where(eq(user.email, email))).toEqual(
+      [],
+    );
   });
 });
 

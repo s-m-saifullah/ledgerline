@@ -4,6 +4,8 @@ import {
   idSchema,
   ledgerParamsSchema,
   moneySchema,
+  pageFields,
+  pageOf,
   usdMoneySchema,
   versionSchema,
 } from "./contracts";
@@ -51,8 +53,7 @@ export const contactParamsSchema = ledgerParamsSchema.extend({
   contactId: idSchema,
 });
 export const clientListQuerySchema = z.object({
-  cursor: idSchema.optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
+  ...pageFields(),
   status: z.enum(["all", "active", "archived"]).default("all"),
   text: z.string().trim().min(1).max(200).optional(),
   // "clients" leaves out people who were only added for loans and have no services (ADR 0030).
@@ -91,10 +92,7 @@ export const contactSchema = z.object({
     amounts: [],
   }),
 });
-export const contactListSchema = z.object({
-  items: z.array(contactSchema),
-  nextCursor: idSchema.nullable(),
-});
+export const contactListSchema = pageOf(contactSchema);
 const serviceFields = {
   contactId: idSchema,
   description: z.string().trim().min(1).max(2000),
@@ -133,8 +131,7 @@ export const receivableStatusSchema = z.enum([
 ]);
 export const receivableListQuerySchema = z
   .object({
-    cursor: idSchema.optional(),
-    limit: z.coerce.number().int().min(1).max(100).default(50),
+    ...pageFields(),
     contactId: idSchema.optional(),
     status: receivableStatusSchema.optional(),
     from: transactionDateSchema.optional(),
@@ -159,10 +156,7 @@ export const receivableSchema = z.object({
   writtenOffAmount: moneySchema.nullable(),
   writeOffReason: nullableText(2000),
 });
-export const receivableListSchema = z.object({
-  items: z.array(receivableSchema),
-  nextCursor: idSchema.nullable(),
-});
+export const receivableListSchema = pageOf(receivableSchema);
 // The extra money received on top of what a payment settles (ADR 0027): its own income entry, in
 // the receiving account's currency, in a category the client chose.
 export const tipInputSchema = z.strictObject({
@@ -210,10 +204,7 @@ export const paymentActionSchema = z.strictObject({
 export const paymentParamsSchema = receivableParamsSchema.extend({
   paymentId: idSchema,
 });
-export const pageQuerySchema = z.object({
-  cursor: idSchema.optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
-});
+export const pageQuerySchema = z.object(pageFields());
 export const paymentSchema = z.object({
   id: idSchema,
   ledgerId: idSchema,
@@ -229,10 +220,7 @@ export const paymentSchema = z.object({
   transaction: transactionSchema,
   receivable: receivableSchema,
 });
-export const paymentListSchema = z.object({
-  items: z.array(paymentSchema),
-  nextCursor: idSchema.nullable(),
-});
+export const paymentListSchema = pageOf(paymentSchema);
 export const receivableEventActionSchema = z.enum([
   "created",
   "edited",
@@ -274,10 +262,7 @@ export const receivableEventSchema = z.object({
   after: eventSnapshotSchema,
   ...timestamps,
 });
-export const receivableEventListSchema = z.object({
-  items: z.array(receivableEventSchema),
-  nextCursor: idSchema.nullable(),
-});
+export const receivableEventListSchema = pageOf(receivableEventSchema);
 export type Contact = z.infer<typeof contactSchema>;
 export type CreateContact = z.infer<typeof createContactSchema>;
 export type UpdateContact = z.infer<typeof updateContactSchema>;
