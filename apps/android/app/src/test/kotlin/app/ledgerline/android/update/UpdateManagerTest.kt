@@ -20,6 +20,7 @@ import java.security.MessageDigest
 
 private const val Pin = "e1962ec389f268fbefff81423e12a554a5b358b11bf7cec3a2192d54e1f2651d"
 private const val Day = 24L * 60 * 60 * 1000
+private const val FourHours = 4L * 60 * 60 * 1000
 
 private fun github(tag: String) = GithubRelease(
     tag, false, false, "Notes of $tag\n---\nhashes",
@@ -34,10 +35,16 @@ class UpdateManagerTest {
     private class Source(var list: List<GithubRelease> = emptyList(), var failure: Exception? = null) : UpdateSource {
         var calls = 0
 
-        override suspend fun releases(): List<GithubRelease> {
+        /** What each request asked with, and what the next answers carry. */
+        val sent = mutableListOf<String?>()
+        var etag: String? = null
+        var notModified = false
+
+        override suspend fun releases(etag: String?): ReleaseAnswer {
             calls++
+            sent += etag
             failure?.let { throw it }
-            return list
+            return if (notModified) ReleaseAnswer.NotModified else ReleaseAnswer.Changed(list, this.etag)
         }
     }
 
@@ -97,7 +104,16 @@ class UpdateManagerTest {
     private class Store : UpdateStore {
         override var lastCheckMillis = 0L
         override var found: Release? = null
+        override var recent: List<Release>? = null
+        override var etag: String? = null
         override var dismissedCode = 0
+
+        override fun recordCheck(at: Long, found: Release?, recent: List<Release>, etag: String?) {
+            lastCheckMillis = at
+            this.found = found
+            this.recent = recent
+            this.etag = etag
+        }
     }
 
     private var now = 1_000_000_000_000L
@@ -180,15 +196,34 @@ class UpdateManagerTest {
     }
 
     @Test
-    fun theLaunchCheckRunsOnceADayAtMost() = runTest {
+    fun theLaunchCheckRunsEveryFourHoursAtMost() = runTest {
         manager.checkOnLaunch()
         assertEquals(1, source.calls)
-        now += Day - 1
+        now += FourHours - 1
         manager.checkOnLaunch()
         assertEquals(1, source.calls)
         now += 1
         manager.checkOnLaunch()
         assertEquals(2, source.calls)
+    }
+
+    @Test
+    fun aCheckWithNothingSavedToShowYetIsDueEvenInsideTheLimit() = runTest {
+        // A phone updated from a version that kept no changelog: its last check was a moment ago, but there is nothing to show.
+        store.lastCheckMillis = now - 1000
+        manager.checkOnLaunch()
+        assertEquals(1, source.calls)
+        assertEquals(1, store.recent?.size)
+    }
+
+    @Test
+    fun aSavedAnswerWithNoReleasesStillCountsAsChecked() = runTest {
+        // No release at all must not make every opening ask again.
+        source.list = emptyList()
+        manager.checkOnLaunch()
+        manager.checkOnLaunch()
+        assertEquals(1, source.calls)
+        assertEquals(emptyList<Release>(), store.recent)
     }
 
     @Test
@@ -199,16 +234,17 @@ class UpdateManagerTest {
         manager.checkNow()
         assertEquals(1, source.calls)
         settings.setAutoUpdateCheck(true)
-        now += Day
+        now += FourHours
         manager.checkOnLaunch()
         assertEquals(2, source.calls)
     }
 
     @Test
     fun aClockSetBackNeverLocksTheLaunchCheckOut() = runTest {
+        manager.checkOnLaunch()
         store.lastCheckMillis = now + 5 * Day
         manager.checkOnLaunch()
-        assertEquals(1, source.calls)
+        assertEquals(2, source.calls)
     }
 
     @Test
@@ -427,5 +463,121 @@ class UpdateManagerTest {
         assertEquals("nothing is deleted while starting", before, files.deletes)
         scope.testScheduler.runCurrent()
         assertEquals("the file left by an earlier run is cleared, once, in the scope", before + 1, files.deletes)
+    }
+
+    @Test
+    fun theEtagOfAnAnswerIsSentBackAndANotModifiedAnswerKeepsTheNotice() = runTest {
+        source.etag = "\"a\""
+        manager.checkOnLaunch()
+        val first = manager.found.value!!
+        source.notModified = true
+        now += FourHours
+        manager.checkOnLaunch()
+        assertEquals(listOf(null, "\"a\""), source.sent)
+        assertEquals(first, manager.found.value)
+        assertEquals(first, store.found)
+        assertTrue(manager.state.value is UpdateState.Available)
+        assertEquals(now, store.lastCheckMillis)
+        assertEquals("\"a\"", store.etag)
+        assertEquals(listOf(first), manager.recent.value)
+    }
+
+    @Test
+    fun aNotModifiedAnswerAfterInstallingTheFoundVersionShowsNoNotice() = runTest {
+        source.etag = "\"a\""
+        manager.checkOnLaunch()
+        manager = build(installedCode = 103)
+        source.notModified = true
+        now += FourHours
+        manager.checkOnLaunch()
+        assertEquals(UpdateState.UpToDate, manager.state.value)
+        assertNull(manager.found.value)
+        assertNull(store.found)
+        assertEquals("the changelog still lists it", listOf("0.1.3"), manager.recent.value.map { it.name })
+        assertEquals(now, store.lastCheckMillis)
+    }
+
+    @Test
+    fun aChangedAnswerReplacesTheEtagAndTheChangelogAndOneWithoutAnEtagClearsIt() = runTest {
+        source.etag = "\"a\""
+        manager.checkOnLaunch()
+        source.list = listOf(github("android-v0.1.4"), github("android-v0.1.3"))
+        source.etag = "\"b\""
+        now += FourHours
+        manager.checkOnLaunch()
+        assertEquals("\"b\"", store.etag)
+        assertEquals(listOf("0.1.4", "0.1.3"), store.recent?.map { it.name })
+        assertEquals("0.1.4", manager.found.value?.name)
+        source.etag = null
+        now += FourHours
+        manager.checkOnLaunch()
+        assertNull(store.etag)
+        now += FourHours
+        manager.checkOnLaunch()
+        assertEquals(listOf(null, "\"a\"", "\"b\"", null), source.sent)
+    }
+
+    @Test
+    fun anEtagWithNoSavedChangelogIsNotSent() = runTest {
+        store.etag = "\"stale\""
+        manager.checkOnLaunch()
+        assertEquals(listOf<String?>(null), source.sent)
+    }
+
+    @Test
+    fun aFailedCheckKeepsTheSavedAnswerItsEtagAndTheTime() = runTest {
+        source.etag = "\"a\""
+        manager.checkOnLaunch()
+        val saved = store.recent
+        val at = store.lastCheckMillis
+        source.failure = UpdateIoException(offline = true, "x")
+        now += FourHours
+        manager.checkOnLaunch()
+        source.failure = IllegalStateException("odd")
+        manager.checkOnLaunch()
+        assertEquals(saved, store.recent)
+        assertEquals("\"a\"", store.etag)
+        assertEquals(at, store.lastCheckMillis)
+        assertEquals(saved, manager.recent.value)
+        source.failure = null
+        source.notModified = true
+        manager.checkOnLaunch()
+        assertEquals("the retry still sends the etag", "\"a\"", source.sent.last())
+    }
+
+    @Test
+    fun theButtonSendsTheEtagToo() {
+        source.etag = "\"a\""
+        manager.checkNow()
+        source.notModified = true
+        manager.checkNow()
+        assertEquals(listOf(null, "\"a\""), source.sent)
+        assertTrue(manager.state.value is UpdateState.Available)
+    }
+
+    @Test
+    fun aNotModifiedAnswerWhenNothingIsSavedIsAFailedCheck() {
+        source.notModified = true
+        manager.checkNow()
+        assertEquals(UpdateState.Failed(UpdateProblem.ServerError, null), manager.state.value)
+        assertEquals(0L, store.lastCheckMillis)
+        assertNull(store.recent)
+    }
+
+    @Test
+    fun anEtagThatIsNotPlainTextIsNotSaved() {
+        source.etag = "caf\u00e9"
+        manager.checkNow()
+        assertNull(store.etag)
+        assertEquals(1, store.recent?.size)
+    }
+
+    @Test
+    fun theChangelogIsKeptThroughARestartAndShownBeforeAnyCheck() {
+        source.list = listOf(github("android-v0.1.4"), github("android-v0.1.3"))
+        manager.checkNow()
+        val again = build()
+        assertEquals(listOf("0.1.4", "0.1.3"), again.recent.value.map { it.name })
+        assertEquals("the restart asked nobody", 1, source.calls)
     }
 }

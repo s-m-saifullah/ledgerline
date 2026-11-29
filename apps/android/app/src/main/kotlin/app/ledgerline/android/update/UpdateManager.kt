@@ -56,11 +56,12 @@ fun noticeOf(found: Release?, dismissed: Int): Release? = found?.takeIf { it.cod
 /** What the system installer reported. */
 enum class InstallStatus { Installed, Aborted, Failed }
 
-private const val DayMillis = 24L * 60 * 60 * 1000
+/** How soon after a check that reached GitHub the app opening may ask again (ADR 0043). */
+private const val CheckEveryMillis = 4L * 60 * 60 * 1000
 
 /**
- * The in-app update (ADR 0043): finds a newer release on the button, or when the app opens (at most once a day, only
- * with the "Check for updates automatically" switch on), downloads it only when the owner asks, refuses it unless every
+ * The in-app update (ADR 0043): finds a newer release on the button, or when the app opens (at most every four hours, only
+ * with the "Check for updates automatically" switch on; the answer carries GitHub's ETag, so a repeat usually costs an empty reply), downloads it only when the owner asks, refuses it unless every
  * check passes ([verifyUpdate]) and hands it to the system installer, which asks the owner once more. Nothing here
  * runs in the background.
  */
@@ -79,6 +80,7 @@ class UpdateManager @Inject constructor(
     private var scope: CoroutineScope? = null
     private var job: Job? = null
 
+    private val _recent = MutableStateFlow(store.recent.orEmpty())
     private val _found = MutableStateFlow(store.found?.takeIf { it.code > installed.code })
     private val _dismissed = MutableStateFlow(store.dismissedCode)
     private val _state = MutableStateFlow<UpdateState>(_found.value?.let { UpdateState.Available(it) } ?: UpdateState.Idle)
@@ -87,6 +89,9 @@ class UpdateManager @Inject constructor(
 
     /** Whether this build can check at all (a release build without the pinned certificate cannot). */
     val enabled: Boolean get() = config.enabled
+
+    /** The changelog: the newest releases of the last check that reached GitHub (highest first), kept through restarts. */
+    val recent: StateFlow<List<Release>> = _recent.asStateFlow()
 
     /** The newest release found that is newer than the app, kept through restarts. */
     val found: StateFlow<Release?> = _found.asStateFlow()
@@ -107,13 +112,13 @@ class UpdateManager @Inject constructor(
         scope?.launch { check(silent = false) }
     }
 
-    /** The check when the app opens: once a day at most, only with the switch on; a failure says nothing. */
+    /** The check when the app opens: every four hours at most, only with the switch on; a failure says nothing. */
     suspend fun checkOnLaunch() {
         if (!config.enabled || !settings.autoUpdateCheck.value || busy()) return
         val last = store.lastCheckMillis
         val now = clock.nowMillis()
-        // A clock set back counts as due, so the limit can never lock the check out.
-        if (last in 1..now && now - last < DayMillis) return
+        // A clock set back counts as due, so the limit can never lock the check out; so does having no changelog saved yet.
+        if (store.recent != null && last in 1..now && now - last < CheckEveryMillis) return
         check(silent = true)
     }
 
@@ -121,17 +126,26 @@ class UpdateManager @Inject constructor(
         val before = _state.value
         _state.value = UpdateState.Checking
         try {
-            val newest = recentReleases(source.releases(), 1).firstOrNull()
-            store.lastCheckMillis = clock.nowMillis()
-            if (newest != null && newest.code > installed.code) {
-                _found.value = newest
-                store.found = newest
-                _state.value = UpdateState.Available(newest)
-            } else {
-                _found.value = null
-                store.found = null
-                _state.value = UpdateState.UpToDate
+            // An ETag only names a list this phone still has the changelog of.
+            val saved = store.recent
+            val answer = source.releases(store.etag.takeIf { saved != null })
+            val recent: List<Release>
+            val etag: String?
+            when (answer) {
+                is ReleaseAnswer.Changed -> {
+                    recent = recentReleases(answer.releases)
+                    etag = usableEtag(answer.etag)
+                }
+                ReleaseAnswer.NotModified -> {
+                    recent = saved ?: throw UpdateIoException(offline = false, "Nothing is saved to keep")
+                    etag = store.etag
+                }
             }
+            val newest = recent.firstOrNull()?.takeIf { it.code > installed.code }
+            store.recordCheck(clock.nowMillis(), newest, recent, etag)
+            _recent.value = recent
+            _found.value = newest
+            _state.value = if (newest != null) UpdateState.Available(newest) else UpdateState.UpToDate
         } catch (e: CancellationException) {
             throw e
         } catch (e: UpdateIoException) {
