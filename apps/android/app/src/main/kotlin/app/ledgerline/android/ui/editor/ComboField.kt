@@ -61,7 +61,7 @@ fun ComboField(
     val archivedTemplate = stringResource(R.string.editor_archived)
     fun Choice.shown() = if (this.archived) archivedTemplate.format(this.label) else this.label
     val current = choices.find { it.id == selected }?.shown().orEmpty()
-    val matches = if (searchable) choices.matching(query) else choices
+    val matches = choices.matching(query)
     val pick = { choice: Choice ->
         onSelect(choice.id)
         open = false
