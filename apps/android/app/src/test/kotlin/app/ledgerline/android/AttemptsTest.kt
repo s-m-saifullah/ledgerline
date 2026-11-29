@@ -37,6 +37,6 @@ class AttemptsTest {
     fun theEditorWritesThroughItAndNeverThroughRunCatching() {
         val text = File("src/main/kotlin/app/ledgerline/android/ui/editor/EditorViewModel.kt").readText()
         assertFalse("runCatching swallows a cancellation around a suspend write", Regex("""\brunCatching\b""").containsMatchIn(text))
-        assertEquals("save and delete both use it", 2, Regex("""\bsucceeded \{""").findAll(text).count())
+        assertEquals("save, delete and the tags-only save all use it", 3, Regex("""\bsucceeded \{""").findAll(text).count())
     }
 }
