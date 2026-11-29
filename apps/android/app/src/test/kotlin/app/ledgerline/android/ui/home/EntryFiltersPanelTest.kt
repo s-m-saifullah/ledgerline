@@ -29,6 +29,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import app.ledgerline.android.ui.format.DayClock
+import app.ledgerline.android.ui.format.LocalDayClock
+import java.time.LocalDate
 import java.time.YearMonth
 
 /** The filters of Transactions, as plain data: what each control shows and what it asks for. */
@@ -61,14 +64,18 @@ class EntryFiltersPanelTest {
     }
 
     /** The sheet as its host holds it: each change is kept as the filters, so the sheet shows what it just asked for. */
-    private fun sheet(filters: EntryFilters = EntryFilters(), fontScale: Float = 1f) {
+    private fun sheet(filters: EntryFilters = EntryFilters(), fontScale: Float = 1f, rolling: Boolean = true) {
         compose.setContent {
             val density = androidx.compose.ui.platform.LocalDensity.current
-            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, fontScale)) {
+            // Today is 2026-11-14, so the Date range choices (and the one a range is) are the same on every day the tests run.
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, fontScale),
+                LocalDayClock provides DayClock(LocalDate.of(2026, 11, 14), true),
+            ) {
                 LedgerlineTheme {
                     var current by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(filters) }
                     androidx.compose.foundation.layout.Box(Modifier.requiredHeight(3000.dp)) {
-                        EntryFiltersSheetContent(current, options, { applied += it; current = it }, { closed++ })
+                        EntryFiltersSheetContent(current, options, { applied += it; current = it }, { closed++ }, rolling)
                     }
                 }
             }
@@ -112,7 +119,10 @@ class EntryFiltersPanelTest {
     @Test
     fun theSheetOffersEveryFilterButTheTypeWhichHasChips() {
         sheet()
-        listOf("Account", "Category", "Tag", "From date", "To date", "Cleared", "Pending").forEach { compose.onNodeWithText(it).assertExists() }
+        listOf("Account", "Category", "Tag", "Date range", "Cleared", "Pending").forEach { compose.onNodeWithText(it).assertExists() }
+        // The two dates are for Custom: none of them shows until it is chosen.
+        compose.onNodeWithText("From date").assertDoesNotExist()
+        compose.onNodeWithText("To date").assertDoesNotExist()
         compose.onNodeWithText("Entry type").assertDoesNotExist()
     }
 
@@ -232,6 +242,7 @@ class EntryFiltersPanelTest {
     @Test
     fun aDatePillOpensTheSharedPickerAndCancelChangesNothing() {
         sheet()
+        chooseRange("Custom")
         compose.onAllNodesWithText("Any date")[0].performClick()
         compose.onNode(androidx.compose.ui.test.hasText("OK") and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())).assertExists()
         compose.onNode(androidx.compose.ui.test.hasText("Cancel") and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())).performClick()
@@ -263,6 +274,22 @@ class EntryFiltersPanelTest {
     fun theSheetCountIgnoresTheSearchAndTheType() {
         assertEquals(0, EntryFilters(text = "x", kind = "income").sheetCount)
         assertEquals(3, EntryFilters(accountId = "a", tagId = "t", status = "pending", kind = "expense", text = "q").sheetCount)
+    }
+
+    @Test
+    fun theDateRangeCountsOnceWhateverItsEnds() {
+        assertEquals(1, EntryFilters(from = "2026-10-01").sheetCount)
+        assertEquals(1, EntryFilters(to = "2026-10-31").sheetCount)
+        assertEquals(1, EntryFilters(from = "2026-10-01", to = "2026-10-31").sheetCount)
+        assertEquals(2, EntryFilters(accountId = "a", from = "2026-10-01", to = "2026-10-31").sheetCount)
+        // The search is one filter and the range is one.
+        assertEquals(2, EntryFilters(text = "x", from = "2026-10-01", to = "2026-10-31").count)
+    }
+
+    @Test
+    fun theFiltersButtonShowsOneForARange() {
+        bar(EntryFilters(from = "2026-11-01", to = "2026-11-30"))
+        compose.onNodeWithContentDescription("Filters (1)").assertExists()
     }
 
     @Test
@@ -368,5 +395,116 @@ class EntryFiltersPanelTest {
     fun theyStayTheSameHeightWithTheLargestText() {
         val (search, button) = searchAndButtonHeights(EntryFilters(accountId = "a1", tagId = "t1"), fontScale = 2f)
         assertEquals(search, button, 0.5f)
+    }
+
+    // The Date range choice: Any date, the five ranges and Custom. A range fills both dates; the choice shown is worked out from them.
+    private fun chooseRange(label: String) {
+        compose.onNodeWithText("Date range").performClick()
+        compose.onNodeWithText(label).performClick()
+    }
+
+    @Test
+    fun theDateRangeBoxOffersEveryChoiceInOrder() {
+        sheet()
+        compose.onNodeWithText("Date range").performClick()
+        listOf("This month", "Previous month", "Last 3 months", "Last 6 months", "Last year", "Custom").forEach { compose.onNodeWithText(it).assertExists() }
+        // The box shows Any date as its choice, and the open list offers it again.
+        assertEquals(2, compose.onAllNodesWithText("Any date").fetchSemanticsNodes().size)
+        val tops = listOf("Any date", "This month", "Previous month", "Last 3 months", "Last 6 months", "Last year", "Custom")
+            .map { name -> compose.onAllNodesWithText(name).fetchSemanticsNodes().maxOf { it.boundsInRoot.top } }
+        assertEquals(tops.sorted(), tops)
+    }
+
+    @Test
+    fun aRangeAsksForBothDatesAtOnceAndKeepsTheOtherFilters() {
+        sheet(EntryFilters(text = "x", accountId = "a1"))
+        chooseRange("This month")
+        assertEquals(EntryFilters(text = "x", accountId = "a1", from = "2026-11-01", to = "2026-11-30"), applied.single())
+    }
+
+    @Test
+    fun theLastRangesCountBackFromTodayByDefault() {
+        sheet()
+        chooseRange("Last 3 months")
+        assertEquals(EntryFilters(from = "2026-08-15", to = "2026-11-14"), applied.last())
+        chooseRange("Last year")
+        assertEquals(EntryFilters(from = "2025-11-15", to = "2026-11-14"), applied.last())
+    }
+
+    @Test
+    fun theLastRangesAreWholeCalendarMonthsWhenTheSettingIsOff() {
+        sheet(rolling = false)
+        chooseRange("Last 6 months")
+        assertEquals(EntryFilters(from = "2026-05-01", to = "2026-10-31"), applied.last())
+        chooseRange("Last year")
+        assertEquals(EntryFilters(from = "2025-01-01", to = "2025-12-31"), applied.last())
+    }
+
+    @Test
+    fun anyDateClearsBothDates() {
+        sheet(EntryFilters(text = "x", from = "2026-11-01", to = "2026-11-30"))
+        chooseRange("Any date")
+        assertEquals(EntryFilters(text = "x"), applied.single())
+    }
+
+    @Test
+    fun theBoxNamesTheRangeTheDatesAreAndShowsNoDateRows() {
+        sheet(EntryFilters(from = "2026-11-01", to = "2026-11-30"))
+        compose.onNodeWithText("This month").assertExists()
+        compose.onNodeWithText("From date").assertDoesNotExist()
+        compose.onNodeWithText("To date").assertDoesNotExist()
+    }
+
+    @Test
+    fun theBoxNamesARangeOnlyInTheModeThatIsOn() {
+        sheet(EntryFilters(from = "2026-08-01", to = "2026-10-31"), rolling = false)
+        compose.onNodeWithText("Last 3 months").assertExists()
+        compose.onNodeWithText("From date").assertDoesNotExist()
+    }
+
+    @Test
+    fun aRangeThatIsNoneOfThemIsCustomWithItsDatesShown() {
+        sheet(EntryFilters(from = "2026-08-01", to = "2026-10-31"))
+        compose.onNodeWithText("Custom").assertExists()
+        compose.onNodeWithText("From date").assertExists()
+        compose.onNodeWithText("Aug 1, 2026").assertExists()
+        compose.onNodeWithText("Oct 31, 2026").assertExists()
+    }
+
+    @Test
+    fun customShowsTheDatesTheRangeHadAndAsksForNothingItself() {
+        sheet(EntryFilters(from = "2026-11-01", to = "2026-11-30"))
+        chooseRange("Custom")
+        assertEquals(emptyList<EntryFilters>(), applied)
+        compose.onNodeWithText("From date").assertExists()
+        compose.onNodeWithText("To date").assertExists()
+        compose.onNodeWithText("Nov 1, 2026").assertExists()
+        compose.onNodeWithText("Nov 30, 2026").assertExists()
+    }
+
+    @Test
+    fun customStaysWhileItIsChosenEvenWhenTheDatesMakeANamedRange() {
+        sheet(EntryFilters(from = "2026-11-01", to = "2026-11-30"))
+        chooseRange("Custom")
+        compose.onNodeWithContentDescription("Clear To date").performClick()
+        compose.onNodeWithText("From date").assertExists()
+        compose.onNodeWithText("To date").assertExists()
+    }
+
+    @Test
+    fun anotherChoiceClosesTheDateRows() {
+        sheet(EntryFilters(from = "2026-08-01", to = "2026-10-31"))
+        chooseRange("Last year")
+        compose.onNodeWithText("From date").assertDoesNotExist()
+    }
+
+    @Test
+    fun resetAllClosesCustomAndShowsAnyDate() {
+        sheet(EntryFilters(from = "2026-11-01", to = "2026-11-30"))
+        chooseRange("Custom")
+        compose.onNodeWithText("Reset all").performClick()
+        assertEquals(EntryFilters(), applied.last())
+        compose.onNodeWithText("From date").assertDoesNotExist()
+        compose.onNodeWithText("Any date").assertExists()
     }
 }

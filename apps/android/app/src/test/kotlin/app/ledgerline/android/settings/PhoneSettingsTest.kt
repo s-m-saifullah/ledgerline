@@ -111,4 +111,21 @@ class PhoneSettingsTest {
         assertTrue(PrefsPhoneSettings(context).showTotal.value)
         assertFalse(PrefsPhoneSettings(context).totalOpen.value)
     }
+
+    @Test
+    fun theDateFilterCountsBackFromTodayByDefault() {
+        assertTrue(PrefsPhoneSettings(context).rollingRanges.value)
+    }
+
+    @Test
+    fun theDateFilterChoiceIsKeptForTheNextStartAndApartFromTheTotalCard() {
+        val settings = PrefsPhoneSettings(context)
+        settings.setRollingRanges(false)
+        val later = PrefsPhoneSettings(context)
+        assertFalse(later.rollingRanges.value)
+        assertTrue(later.showTotal.value)
+        assertFalse(later.totalOpen.value)
+        later.setRollingRanges(true)
+        assertTrue(PrefsPhoneSettings(context).rollingRanges.value)
+    }
 }

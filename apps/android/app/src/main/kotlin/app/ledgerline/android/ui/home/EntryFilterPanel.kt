@@ -29,7 +29,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.ledgerline.android.R
+import app.ledgerline.android.mirror.DatePreset
 import app.ledgerline.android.mirror.EntryFilters
+import app.ledgerline.android.mirror.presetOf
+import app.ledgerline.android.mirror.presetRange
 import app.ledgerline.android.ui.design.FilterChip
 import app.ledgerline.android.ui.design.FiltersButton
 import app.ledgerline.android.ui.design.SegmentedControl
@@ -43,6 +46,7 @@ import app.ledgerline.android.ui.design.RowHeight
 import app.ledgerline.android.ui.design.SheetTitle
 import app.ledgerline.android.ui.design.ValuePill
 import app.ledgerline.android.ui.editor.ComboField
+import app.ledgerline.android.ui.format.dayClock
 import app.ledgerline.android.ui.format.formatEntryDate
 import app.ledgerline.android.ui.theme.LocalPalette
 import java.time.LocalDate
@@ -95,17 +99,20 @@ private fun RangeInvalid() {
  * sheet follows; Close shuts it. There is no Apply: nothing is pending, so there is nothing to cancel.
  */
 @Composable
-internal fun EntryFiltersSheet(filters: EntryFilters, options: FilterOptions, onChange: (EntryFilters) -> Unit, onDismiss: () -> Unit) {
-    LedgerSheet(onDismiss) { EntryFiltersSheetContent(filters, options, onChange, onDismiss) }
+internal fun EntryFiltersSheet(filters: EntryFilters, options: FilterOptions, onChange: (EntryFilters) -> Unit, onDismiss: () -> Unit, rollingRanges: Boolean = true) {
+    LedgerSheet(onDismiss) { EntryFiltersSheetContent(filters, options, onChange, onDismiss, rollingRanges) }
 }
 
 /**
  * What the sheet holds, apart from the sheet itself, so it can be tested and photographed: the title with Reset all (while
- * any sheet filter is set) and Close, the account and category, the tag, the From and To dates as pills (two fields to a row
- * where the width allows), and the status. Each change is reported at once through [onChange].
+ * any sheet filter is set) and Close, the account and category, the tag, the Date range (and, under Custom, the From and To dates
+ * as pills), and the status. Each change is reported at once through [onChange]. [rollingRanges] is Settings > Transactions >
+ * Date filter counts back from today.
  */
 @Composable
-internal fun EntryFiltersSheetContent(filters: EntryFilters, options: FilterOptions, onChange: (EntryFilters) -> Unit, onClose: () -> Unit) {
+internal fun EntryFiltersSheetContent(filters: EntryFilters, options: FilterOptions, onChange: (EntryFilters) -> Unit, onClose: () -> Unit, rollingRanges: Boolean = true) {
+    // Custom stays while it is chosen (its rows are for picking days, whatever the days come to); otherwise the box is worked out from the dates.
+    var customChosen by rememberSaveable { mutableStateOf(false) }
     Column(
         modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = ScreenMargin).padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -117,6 +124,7 @@ internal fun EntryFiltersSheetContent(filters: EntryFilters, options: FilterOpti
             action = if (filters.sheetCount > 0) {
                 {
                     LinkButton(stringResource(R.string.filters_reset), {
+                        customChosen = false
                         onChange(filters.copy(accountId = null, categoryId = null, tagId = null, from = null, to = null, status = null))
                     })
                 }
@@ -151,14 +159,66 @@ internal fun EntryFiltersSheetContent(filters: EntryFilters, options: FilterOpti
                 }
             }
         }
-        Column {
-            DateFilterRow(stringResource(R.string.filter_from), filters.from) { onChange(filters.copy(from = it)) }
-            DateFilterRow(stringResource(R.string.filter_to), filters.to) { onChange(filters.copy(to = it)) }
-        }
+        DateRangeFilter(filters, rollingRanges, customChosen, { customChosen = it }, onChange)
         Text(stringResource(R.string.filter_status), style = MaterialTheme.typography.labelLarge, modifier = Modifier.semantics { heading() })
         val statuses = listOf(null to R.string.filter_status_all, "cleared" to R.string.filter_status_cleared, "pending" to R.string.filter_status_pending)
         SegmentedControl(statuses.map { stringResource(it.second) }, statuses.indexOfFirst { it.first == filters.status }, { onChange(filters.copy(status = statuses[it].first)) })
         if (filters.rangeInvalid) RangeInvalid()
+    }
+}
+
+/** The id of the "Custom" choice of the Date range box ("Any date" is [Any], and a named range has its [DatePreset.id]). */
+private const val RangeCustom = "custom"
+
+@Composable
+private fun presetLabel(preset: DatePreset): String = stringResource(
+    when (preset) {
+        DatePreset.ThisMonth -> R.string.filter_range_this_month
+        DatePreset.PreviousMonth -> R.string.filter_range_previous_month
+        DatePreset.Last3Months -> R.string.filter_range_last_3_months
+        DatePreset.Last6Months -> R.string.filter_range_last_6_months
+        DatePreset.LastYear -> R.string.filter_range_last_year
+    },
+)
+
+/**
+ * The Date range box: Any date, This month, Previous month, Last 3 months, Last 6 months, Last year and Custom. A range only fills
+ * the From and To dates, so nothing else changes; the box shows the range the dates are exactly (in the mode [rolling] says),
+ * else Custom, else Any date. Custom shows the two date rows, with the dates the range had.
+ */
+@Composable
+private fun DateRangeFilter(filters: EntryFilters, rolling: Boolean, customChosen: Boolean, onCustomChosen: (Boolean) -> Unit, onChange: (EntryFilters) -> Unit) {
+    val today = dayClock().today
+    val named = presetOf(filters.from, filters.to, today, rolling)
+    val shown = when {
+        customChosen -> RangeCustom
+        named != null -> named.id
+        filters.from != null || filters.to != null -> RangeCustom
+        else -> Any
+    }
+    val choices = listOf(Choice(Any, stringResource(R.string.filter_any_date))) +
+        DatePreset.entries.map { Choice(it.id, presetLabel(it)) } +
+        Choice(RangeCustom, stringResource(R.string.filter_range_custom))
+    ComboField(
+        stringResource(R.string.filter_date_range),
+        choices,
+        shown,
+        { id ->
+            onCustomChosen(id == RangeCustom)
+            val preset = DatePreset.entries.firstOrNull { it.id == id }
+            when {
+                id == RangeCustom -> Unit
+                preset == null -> onChange(filters.copy(from = null, to = null))
+                else -> presetRange(preset, today, rolling).let { onChange(filters.copy(from = it.from, to = it.to)) }
+            }
+        },
+        emptyText = stringResource(R.string.filter_no_match_range),
+    )
+    if (shown == RangeCustom) {
+        Column {
+            DateFilterRow(stringResource(R.string.filter_from), filters.from) { onChange(filters.copy(from = it)) }
+            DateFilterRow(stringResource(R.string.filter_to), filters.to) { onChange(filters.copy(to = it)) }
+        }
     }
 }
 

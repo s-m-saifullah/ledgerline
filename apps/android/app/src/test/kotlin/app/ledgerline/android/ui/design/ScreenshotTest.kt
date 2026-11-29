@@ -201,7 +201,18 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
     /** The Filters sheet's content on its own (a screenshot cannot capture the sheet; the sheet itself is checked on the phone). */
     @Test
     fun filtersSheet() = shot("filters-sheet", Tab.Transactions) {
-        val filters = EntryFilters(text = "cafe", accountId = "a1", categoryId = "c1", from = "2026-10-01", to = "2026-10-31", status = "pending")
+        // Two days that are no named range, so the box says Custom and the From and To rows show.
+        val filters = EntryFilters(text = "cafe", accountId = "a1", categoryId = "c1", from = "2026-09-10", to = "2026-10-20", status = "pending")
+        androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.surface) {
+            app.ledgerline.android.ui.home.EntryFiltersSheetContent(filters, filterOptions, {}, {})
+        }
+    }
+
+    /** The Date range box with a named range chosen (the dates are the real This month, so the box names it); no date rows. */
+    @Test
+    fun filtersSheetRange() = shot("filters-sheet-range", Tab.Transactions) {
+        val range = app.ledgerline.android.mirror.presetRange(app.ledgerline.android.mirror.DatePreset.ThisMonth, java.time.LocalDate.now(), true)
+        val filters = EntryFilters(accountId = "a1", from = range.from, to = range.to)
         androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.surface) {
             app.ledgerline.android.ui.home.EntryFiltersSheetContent(filters, filterOptions, {}, {})
         }
@@ -856,8 +867,8 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
     @Test
     fun settingsUpdates() = shot("settings-updates", Tab.More) {
         SettingsContent(
-            SettingsState(ThemeChoice.System, hideAmounts = false, centsFirst = true, allowScreenshots = false, filterKeep = FilterKeep(), showTotal = true, updates = UpdatesInfo(auto = false, newVersion = "0.1.3"), unsent = 0, attention = 0, canLock = true, signingOut = false, pill = app.ledgerline.android.ui.settings.SyncPill.Synced),
-            SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+            SettingsState(ThemeChoice.System, hideAmounts = false, centsFirst = true, allowScreenshots = false, filterKeep = FilterKeep(), showTotal = true, rollingRanges = true, updates = UpdatesInfo(auto = false, newVersion = "0.1.3"), unsent = 0, attention = 0, canLock = true, signingOut = false, pill = app.ledgerline.android.ui.settings.SyncPill.Synced),
+            SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
             ListBottomSpace,
             // The Updates card sits below the first screen of Settings; shift the page up so this shot shows it.
             androidx.compose.ui.Modifier.requiredHeight(2800.dp).offset(y = (-760).dp),
@@ -867,8 +878,8 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
     @Test
     fun settings() = shot("settings", Tab.More) {
         SettingsContent(
-            SettingsState(ThemeChoice.System, hideAmounts = false, centsFirst = true, allowScreenshots = false, filterKeep = FilterKeep(KeepMode.ForAWhile, 30, KeepUnit.Minutes), showTotal = true, updates = UpdatesInfo(auto = true, newVersion = "0.1.3"), unsent = 0, attention = 2, canLock = true, signingOut = false, pill = app.ledgerline.android.ui.settings.SyncPill.Synced),
-            SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+            SettingsState(ThemeChoice.System, hideAmounts = false, centsFirst = true, allowScreenshots = false, filterKeep = FilterKeep(KeepMode.ForAWhile, 30, KeepUnit.Minutes), showTotal = true, rollingRanges = true, updates = UpdatesInfo(auto = true, newVersion = "0.1.3"), unsent = 0, attention = 2, canLock = true, signingOut = false, pill = app.ledgerline.android.ui.settings.SyncPill.Synced),
+            SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
             ListBottomSpace,
         )
     }

@@ -67,6 +67,7 @@ internal fun TransactionsContent(
     onRetrySync: () -> Unit,
     onOpenAttention: () -> Unit,
     total: TotalCard = TotalCard.Off,
+    rollingRanges: Boolean = true,
     modifier: Modifier = Modifier,
     onOpen: (EntryLine) -> Unit,
 ) {
@@ -130,7 +131,7 @@ internal fun TransactionsContent(
             }
         }
     }
-    if (filtersOpen) EntryFiltersSheet(filters, options, onFilters, onToggleFilters)
+    if (filtersOpen) EntryFiltersSheet(filters, options, onFilters, onToggleFilters, rollingRanges)
 }
 
 /** A positive amount with its plus sign (income, a day that came out ahead); a hidden amount keeps its mask, which shows no sign. */
