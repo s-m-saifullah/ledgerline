@@ -11,7 +11,7 @@ import { latestRates } from "../currencies/service";
 import { requireLedgerRead } from "../ledgers/service";
 import { owedOverview } from "../receivables/balance-service";
 import { homeTransactionOverview } from "../transactions/home-service";
-import { convertOrConflict } from "../transactions/pricing";
+import { convertOrConflict } from "../transactions/pricing-service";
 
 const SHOWN_ACCOUNTS = 8;
 const LATEST = 5;

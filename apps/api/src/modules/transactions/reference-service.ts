@@ -1,6 +1,6 @@
 import type { DatabaseConnection } from "../../db/client";
 import { ApiProblem } from "../../lib/problem";
-import { hasActiveRuleReference } from "../recurring/references";
+import { hasActiveRuleReference } from "../recurring/reference-service";
 import { transactionRepository } from "./repo";
 import { splitRepository } from "./split-repo";
 /** Caller must hold the account assignment lock or category ledger lock. */

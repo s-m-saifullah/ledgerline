@@ -11,7 +11,7 @@ import type { Database, DatabaseConnection } from "../../db/client";
 import { ApiProblem } from "../../lib/problem";
 import { lockTransactionCategories } from "../categories/service";
 import { requireLedgerRead } from "../ledgers/service";
-import { removeTagFromRules } from "../recurring/references";
+import { removeTagFromRules } from "../recurring/reference-service";
 import { detachUnusedTag, tagUsage } from "../transactions/tag-service";
 import {
   runFinancialWrite,

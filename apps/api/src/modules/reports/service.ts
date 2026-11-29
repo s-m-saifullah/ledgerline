@@ -13,7 +13,7 @@ import { ratesUpTo } from "../currencies/service";
 import { requireLedgerRead } from "../ledgers/service";
 import { postedBalance } from "../transactions/balance-service";
 import { spendingByCategoryMonth } from "../transactions/budget-service";
-import { convertOrConflict } from "../transactions/pricing";
+import { convertOrConflict } from "../transactions/pricing-service";
 import {
   accountTotalsByMonth,
   cashFlowByMonth,

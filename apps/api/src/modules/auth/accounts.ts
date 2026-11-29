@@ -1,6 +1,7 @@
 import { newId } from "@ledgerline/shared";
 import type { Database } from "../../db/client";
-import { account, ledgerMembers, ledgers, user } from "../../db/schema";
+import { account, user } from "../../db/schema";
+import { createOwnLedger } from "../ledgers/service";
 import { assertPasswordAllowed, hashPassword } from "./password";
 
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -22,7 +23,6 @@ export async function createAccount(
 ) {
   assertPasswordAllowed(input.password);
   const userId = newId();
-  const ledgerId = newId();
   await tx.insert(user).values({
     id: userId,
     email: input.email.toLowerCase(),
@@ -37,9 +37,6 @@ export async function createAccount(
     providerId: "credential",
     password: await hashPassword(input.password),
   });
-  await tx
-    .insert(ledgers)
-    .values({ id: ledgerId, name: "Personal ledger", baseCurrency: "USD" });
-  await tx.insert(ledgerMembers).values({ ledgerId, userId, role: "owner" });
+  const ledgerId = await createOwnLedger(tx, userId);
   return { userId, ledgerId };
 }

@@ -62,7 +62,7 @@ infra/              Dockerfiles, Compose, deploy/backup/restore scripts, example
 docs/               plan, decisions, API contract
 ```
 
-Code is grouped by feature. API: `apps/api/src/modules/<feature>/{routes,service,repo,schema}.ts` plus tests. Web: `apps/web/src/features/<feature>/`. A feature may call another feature's service, never its tables or internal files.
+Code is grouped by feature. API: `apps/api/src/modules/<feature>/{routes,service,repo,schema}.ts` plus tests. Web: `apps/web/src/features/<feature>/`. A feature may call another feature's service, never its tables or internal files (the API's exceptions are in [ADR 0057](adr/0057-api-module-boundaries.md)).
 
 ## Data model
 

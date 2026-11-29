@@ -8,7 +8,12 @@ import { ApiProblem } from "../../lib/problem";
 import { runFinancialWrite, type WriteIdentity } from "../writes/service";
 import { nextVersion, requireVersionUpdate } from "../writes/version";
 import { clearLedgerRows, restoreClearedRows } from "./clear";
-import { ledgerRepository } from "./repo";
+import {
+  findTimeZone,
+  insertOwnLedger,
+  ledgerRepository,
+  lockForOwner,
+} from "./repo";
 
 export const ledgerService = (db: DatabaseConnection, userId: string) =>
   ledgerRepository(db, userId);
@@ -43,6 +48,15 @@ export async function ledgerBaseCurrency(
 ) {
   return (await requireLedgerRead(db, actorId, ledgerId)).baseCurrency;
 }
+
+/** The ledger's time zone, or null when none is set (callers then use UTC). The caller has already checked access. */
+export const ledgerTimeZone = findTimeZone;
+
+/** A new ledger in USD with the person as its only owner; for the one way to make an account (ADR 0048). */
+export const createOwnLedger = insertOwnLedger;
+
+/** Takes the ledger's row lock when the actor owns it, for the writes that must not run beside another one (clear, restore). */
+export const lockLedgerForOwner = lockForOwner;
 
 /** Only the owner changes ledger settings; the new version is returned like any editable record. */
 export function updateLedger(

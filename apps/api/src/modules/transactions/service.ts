@@ -26,7 +26,7 @@ import {
 import { nextVersion, requireVersionUpdate } from "../writes/version";
 import { postedBalance, postedTransactionTotals } from "./balance-service";
 import { transactionDto } from "./dto";
-import { type EntryPricing, priceEntry, pricePayment } from "./pricing";
+import { type EntryPricing, priceEntry, pricePayment } from "./pricing-service";
 import { type TransactionRow, transactionRepository } from "./repo";
 
 import { type SplitRow, splitRepository } from "./split-repo";

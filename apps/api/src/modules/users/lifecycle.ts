@@ -4,7 +4,6 @@ import {
   asc,
   desc,
   eq,
-  getTableName,
   gt,
   inArray,
   isNotNull,
@@ -14,31 +13,15 @@ import {
   sql,
 } from "drizzle-orm";
 import type { Database, DatabaseConnection } from "../../db/client";
+import { PURGE_ORDER, RETENTION_DAYS } from "../../db/ledger-tables";
 import {
   account,
-  accounts,
-  budgets,
-  categories,
-  contacts,
-  currencies,
-  exchangeRates,
-  importBatches,
   ledgerMembers,
   ledgers,
-  receivableEvents,
-  receivablePayments,
-  receivables,
-  recurringRules,
-  recurringRuns,
   session,
-  tags,
-  transactionSplits,
-  transactions,
-  transactionTags,
   twoFactor,
   user,
   verification,
-  writeReceipts,
 } from "../../db/schema";
 import type { JobLog } from "../../jobs/runner";
 import { safeErrorFields } from "../../lib/error-log";
@@ -49,8 +32,6 @@ import { ledgerClearedAtFor } from "../ledgers/cleared-at";
 // were or delete them at once; after that they and all their data are removed for good. Nothing here reads or
 // returns anything from a ledger.
 
-/** How long a deleted person can be restored, counted from the moment they were deleted. */
-export const RETENTION_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const purgeAtOf = (deletedAt: Date) =>
   new Date(deletedAt.getTime() + RETENTION_DAYS * DAY_MS);
@@ -58,35 +39,6 @@ const purgeAtOf = (deletedAt: Date) =>
 const daysLeft = (purgeAt: Date, now: Date) =>
   Math.ceil((purgeAt.getTime() - now.getTime()) / DAY_MS);
 const cutoff = (now: Date) => new Date(now.getTime() - RETENTION_DAYS * DAY_MS);
-
-/**
- * Every table that holds a ledger's rows, children before the rows they point at, so one pass over a ledger's
- * ids removes everything (the deferred constraints settle the few circular links at commit). A test walks the
- * database's own table list and fails when a table that points at a ledger or a person is missing here.
- */
-export const PURGE_ORDER = [
-  transactionTags,
-  transactionSplits,
-  receivableEvents,
-  recurringRuns,
-  transactions,
-  receivablePayments,
-  receivables,
-  recurringRules,
-  budgets,
-  writeReceipts,
-  importBatches,
-  accounts,
-  categories,
-  contacts,
-  tags,
-  currencies,
-  exchangeRates,
-  ledgerMembers,
-] as const;
-export const PURGED_TABLES: readonly string[] = PURGE_ORDER.map((table) =>
-  getTableName(table),
-);
 
 const toDeleted = (row: typeof user.$inferSelect): DeletedUser => ({
   id: row.id,
