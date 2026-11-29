@@ -63,9 +63,7 @@ export function FilteredTotals({
             </div>
             <div>
               <dt>Net</dt>
-              <dd
-                className={`tx-net-total ${pos(row.net.amount) ?? ""}`.trim()}
-              >
+              <dd className={pos(row.net.amount)}>
                 <Amount cents={row.net.amount} currency={row.currency} plus />
               </dd>
             </div>

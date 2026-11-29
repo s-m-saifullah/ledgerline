@@ -450,6 +450,14 @@ test("the total's figures are stacked on a phone and side by side from 700 px, w
         nodes.map((node) => Math.round(node.getBoundingClientRect().top)),
       );
   expect(new Set(await tops()).size).toBe(3);
+  // In, Out and Net are all semibold.
+  expect(
+    await fold
+      .locator("dd")
+      .evaluateAll((nodes) =>
+        nodes.map((node) => getComputedStyle(node).fontWeight),
+      ),
+  ).toEqual(["600", "600", "600"]);
   await page.setViewportSize({ width: 1280, height: 900 });
   await expect.poll(async () => new Set(await tops()).size).toBe(1);
   await page.setViewportSize({ width: 320, height: 900 });

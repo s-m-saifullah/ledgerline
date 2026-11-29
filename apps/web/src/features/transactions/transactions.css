@@ -97,10 +97,8 @@
 }
 .tx-total-line dd {
   margin: 0;
-  font-variant-numeric: tabular-nums;
-}
-.tx-net-total {
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 .tx-totals[aria-busy="true"] {
   opacity: 0.6;
