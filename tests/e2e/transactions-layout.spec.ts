@@ -381,28 +381,135 @@ test("nothing moves when a search applies or Clear filters appears", async ({
     chipsHeight: Math.round((await box(page, ".tx-chips")).height),
     list: await top(".tx-days"),
   };
+  const gap = before.list - (before.chips + before.chipsHeight);
   const field = page.getByLabel("Search payer, payee or note");
   await field.fill("Lunch");
   await field.press("Enter");
-  // While the answer is on its way the old rows stay, and the page does not shift.
+  // While the answer is on its way the old rows stay, and the search and the chips do not shift. The total of the
+  // filtered transactions appears under the chips: it is the one thing that pushes the list down, by its own height.
   await expect(
     page.getByRole("button", { name: "Clear filters" }),
   ).toBeVisible();
   await expect(page.locator(".tx-days")).toHaveAttribute("aria-busy", "true");
+  await expect(page.locator(".tx-totals-fold")).toBeVisible();
+  const pushed = Math.round((await box(page, ".tx-totals-fold")).height) + gap;
   expect(await top("#transaction-search")).toBe(before.search);
   expect(await top(".tx-chips")).toBe(before.chips);
   expect(Math.round((await box(page, ".tx-chips")).height)).toBe(
     before.chipsHeight,
   );
-  expect(await top(".tx-days")).toBe(before.list);
+  expect(await top(".tx-days")).toBe(before.list + pushed);
   await expect(page.locator(".tx-days")).toHaveAttribute("aria-busy", "false");
   await expect(page.locator(".tx-row")).toHaveCount(1);
-  expect(await top(".tx-days")).toBe(before.list);
+  expect(await top(".tx-days")).toBe(before.list + pushed);
   // And back again.
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(page.locator(".tx-row")).toHaveCount(5);
   expect(await top(".tx-days")).toBe(before.list);
 });
+
+// The total of the filtered transactions (API 0.1.58): added up by the server, a fold that loads shut and remembers
+// how it was left, stacked on a phone, side by side from 700 px, absent while nothing is filtered, and off in Settings.
+test("the total of the filtered transactions is absent without a filter, loads shut, remembers its state and adds up everything the filter finds", async ({
+  page,
+}) => {
+  await openList(page, 390);
+  const fold = page.locator(".tx-totals-fold");
+  await expect(fold).toHaveCount(0);
+  await page.getByRole("button", { name: "Expenses", exact: true }).click();
+  await expect(fold).toBeVisible();
+  await expect(fold).not.toHaveAttribute("open", "");
+  await fold.locator("summary").click();
+  await expect(fold).toHaveAttribute("open", "");
+  // The three expenses, the pending one included: more than the rows a page of a long list would hold.
+  await expect(fold).toContainText("-$74.00");
+  // A reload finds it open; shut again, a reload finds it shut (once the choice is kept: it is saved a moment after the click).
+  const kept = (value: string) =>
+    expect
+      .poll(() =>
+        page.evaluate(() => localStorage.getItem("ledgerline.totalOpen")),
+      )
+      .toBe(value);
+  await kept("true");
+  await page.reload();
+  await expect(fold).toHaveAttribute("open", "");
+  await fold.locator("summary").click();
+  await expect(fold).not.toHaveAttribute("open", "");
+  await kept("false");
+  await page.reload();
+  await expect(fold).toBeVisible();
+  await expect(fold).not.toHaveAttribute("open", "");
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(fold).toHaveCount(0);
+});
+
+test("the total's figures are stacked on a phone and side by side from 700 px, with no sideways scroll", async ({
+  page,
+}) => {
+  await openList(page, 390);
+  await page.getByRole("button", { name: "Expenses", exact: true }).click();
+  const fold = page.locator(".tx-totals-fold");
+  if ((await fold.getAttribute("open")) === null)
+    await fold.locator("summary").click();
+  const tops = async () =>
+    fold
+      .locator("dt")
+      .evaluateAll((nodes) =>
+        nodes.map((node) => Math.round(node.getBoundingClientRect().top)),
+      );
+  expect(new Set(await tops()).size).toBe(3);
+  // In, Out and Net are all semibold.
+  expect(
+    await fold
+      .locator("dd")
+      .evaluateAll((nodes) =>
+        nodes.map((node) => getComputedStyle(node).fontWeight),
+      ),
+  ).toEqual(["600", "600", "600"]);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect.poll(async () => new Set(await tops()).size).toBe(1);
+  await page.setViewportSize({ width: 320, height: 900 });
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document.documentElement.scrollWidth <=
+          document.documentElement.clientWidth,
+      ),
+    )
+    .toBe(true);
+});
+
+test("Settings can turn the total off, and on again", async ({ page }) => {
+  await openList(page, 390);
+  await page.goto("/settings");
+  const total = page.getByRole("switch", { name: "Show the total" });
+  await expect(total).toHaveAttribute("aria-checked", "true");
+  await total.click();
+  await expect(total).toHaveAttribute("aria-checked", "false");
+  await page.goto("/transactions?kind=expense");
+  await expect(page.locator(".tx-row").first()).toBeVisible();
+  await expect(page.locator(".tx-totals-fold")).toHaveCount(0);
+  await page.goto("/settings");
+  await page.getByRole("switch", { name: "Show the total" }).click();
+  await page.goto("/transactions?kind=expense");
+  await expect(page.locator(".tx-totals-fold")).toBeVisible();
+});
+
+for (const theme of ["light", "dark"] as const)
+  test(`the total has no accessibility violations in ${theme}, shut and open`, async ({
+    page,
+  }) => {
+    await openList(page, 390);
+    await setTheme(page, theme);
+    await page.getByRole("button", { name: "Expenses", exact: true }).click();
+    const fold = page.locator(".tx-totals-fold");
+    await expect(fold).toBeVisible();
+    expect(await violations(page)).toEqual([]);
+    await fold.locator("summary").click();
+    await expect(fold).toHaveAttribute("open", "");
+    expect(await violations(page)).toEqual([]);
+  });
 
 for (const theme of ["light", "dark"] as const)
   test(`has no accessibility violations in ${theme}, with the sheet shut and open`, async ({

@@ -15,6 +15,7 @@ import {
   PrivacyControlContext,
   SignOutContext,
   ThemeContext,
+  TotalCardContext,
 } from "../../lib/preferences";
 import { TimeZoneCard } from "../ledger/time-zone-card";
 import { ClearLedger } from "./clear-ledger";
@@ -33,6 +34,8 @@ export function SettingsPage() {
   const { theme, setTheme } = useContext(ThemeContext);
   const { privateMode, setPrivateMode } = useContext(PrivacyControlContext);
   const { centsFirst, setCentsFirst } = useContext(AmountEntryContext);
+  const { show: showTotal, setShow: setShowTotal } =
+    useContext(TotalCardContext);
   const signOut = useContext(SignOutContext);
   // One notice for the whole page; its number restarts the timer when the same words come twice in a row.
   const [notice, setNotice] = useState<{ id: number; text: string } | null>(
@@ -78,6 +81,22 @@ export function SettingsPage() {
                 hint="1, 2, 3 reads 1.23"
                 checked={centsFirst}
                 onChange={setCentsFirst}
+              />
+            </ListCard>
+          </section>
+          <section
+            aria-labelledby="transactions-set-title"
+            className="set-sect"
+          >
+            <SectionLabel as="h2" id="transactions-set-title">
+              Transactions
+            </SectionLabel>
+            <ListCard>
+              <SwitchRow
+                title="Show the total"
+                hint="Adds up the filtered list"
+                checked={showTotal}
+                onChange={setShowTotal}
               />
             </ListCard>
           </section>

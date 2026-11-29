@@ -122,3 +122,11 @@ export function groupDays(
   }
   return days;
 }
+/** The filters with the search text set (or removed when it is empty); everything else stays. */
+export function withText(
+  filters: TransactionFilters,
+  text: string,
+): TransactionFilters {
+  const { text: _dropped, ...rest } = filters;
+  return text ? { ...rest, text } : rest;
+}

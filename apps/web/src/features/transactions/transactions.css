@@ -71,6 +71,47 @@
 .tx-pos {
   color: var(--accent);
 }
+/* The total of the filtered transactions: in, out and net per currency, stacked on a phone, side by side from 700 px. */
+.tx-totals {
+  padding: 16px;
+}
+.tx-total-line {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+.tx-total-line + .tx-total-line {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.tx-total-line > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.tx-total-line dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+.tx-total-line dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.tx-totals[aria-busy="true"] {
+  opacity: 0.6;
+}
+@container app (min-width: 700px) {
+  .tx-total-line {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .tx-total-line > div {
+    display: block;
+  }
+}
 .tx-load-more {
   justify-self: center;
 }

@@ -251,6 +251,7 @@ test("a phone stacks the groups in one column; from a 700 px page the left and r
   const names = [
     "Appearance",
     "Privacy and input",
+    "Transactions",
     "Ledger",
     "Your data",
     "Security",

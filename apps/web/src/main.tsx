@@ -37,6 +37,7 @@ import {
   PrivacyContext,
   PrivacyControlContext,
   ThemeContext,
+  TotalCardContext,
   usePreferences,
 } from "./lib/preferences";
 import { createQueryClient, prefetchStartup } from "./lib/query-client";
@@ -101,19 +102,28 @@ function Root() {
               setCentsFirst: preferences.setCentsFirst,
             }}
           >
-            <ThemeContext
+            <TotalCardContext
               value={{
-                theme: preferences.theme,
-                setTheme: preferences.setTheme,
+                show: preferences.showTotal,
+                setShow: preferences.setShowTotal,
+                open: preferences.totalOpen,
+                setOpen: preferences.setTotalOpen,
               }}
             >
-              <Shell
-                key={session.data.user.id}
-                preferences={preferences}
-                session={session.data}
-                onSignOut={signedOut}
-              />
-            </ThemeContext>
+              <ThemeContext
+                value={{
+                  theme: preferences.theme,
+                  setTheme: preferences.setTheme,
+                }}
+              >
+                <Shell
+                  key={session.data.user.id}
+                  preferences={preferences}
+                  session={session.data}
+                  onSignOut={signedOut}
+                />
+              </ThemeContext>
+            </TotalCardContext>
           </AmountEntryContext>
         </PrivacyControlContext>
       </PrivacyContext>
