@@ -774,4 +774,21 @@ class EditorViewModelTest {
     fun aSplitEntryHasNoTransferFacts() = runBlocking {
         assertNull(editor().opened(EditorTarget.Entry(id(11))).facts)
     }
+
+    @Test
+    fun theSameTagsInAnotherOrderSendNothing() = runBlocking {
+        val first = editor()
+        first.opened(EditorTarget.New())
+        first.update { it.copy(mode = EntryMode.Transfer, accountId = id(1), amount = "50", tagIds = listOf(id(30), id(31))) }
+        first.update { it.copy(toAccountId = id(2)) }
+        first.save()
+        first.saved()
+        val sent = rows().single().body
+        val again = editor()
+        again.opened(EditorTarget.Transfer(rows().single().entityId))
+        again.update { it.copy(tagIds = listOf(id(31), id(30))) }
+        again.save()
+        again.saved()
+        assertEquals(sent, rows().single().body)
+    }
 }
