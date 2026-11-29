@@ -26,6 +26,11 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # Compose 1.13 (BOM 2026.11) needs compileSdk 37.1, which is its own pull request: the build change, the
+      # runner's SDK platform and a look at the screenshots. Patch releases of the current BOM still arrive.
+      # Remove this entry then.
+      - dependency-name: "androidx.compose:compose-bom"
+        update-types: ["version-update:semver-minor"]
     groups:
       gradle-minor-and-patch:
         update-types: ["minor", "patch"]
