@@ -813,6 +813,59 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
         )
     }
 
+    private fun tagRowFixture(n: Int, name: String, archived: Boolean = false) =
+        app.ledgerline.android.mirror.TagRow("ledger-a", "tag-$n", 1, "2026-10-01T00:00:00Z", "2026-10-01T00:00:00Z", null, name, if (archived) "2026-10-02T00:00:00Z" else null)
+
+    private val tagItems = listOf(
+        tagRowFixture(1, "work"), tagRowFixture(2, "weekend trip"), tagRowFixture(3, "reimbursable"), tagRowFixture(4, "holiday"),
+        tagRowFixture(5, "A tag with a rather long name that must wrap"), tagRowFixture(6, "old project", archived = true), tagRowFixture(7, "2024 taxes", archived = true),
+    )
+    private val tagUsage = mapOf("tag-1" to 128, "tag-2" to 14, "tag-3" to 1, "tag-4" to 0, "tag-5" to 3, "tag-6" to 9, "tag-7" to 41)
+    private val tagActions = app.ledgerline.android.ui.tags.TagsActions({}, {}, {}, {}, {}, {}, {}, {})
+
+    private fun tagsShot(
+        name: String,
+        view: app.ledgerline.android.ui.tags.TagsView = app.ledgerline.android.ui.tags.TagsView(),
+        items: List<app.ledgerline.android.mirror.TagRow> = tagItems,
+    ) = shot(name, Tab.More) {
+        app.ledgerline.android.ui.tags.TagsContent(view, app.ledgerline.android.ui.tags.tagGroups(items, view.search), tagUsage, items, tagActions, ListBottomSpace)
+    }
+
+    @Test
+    fun tags() = tagsShot("tags")
+
+    @Test
+    fun tagsWithTheArchivedFoldOpen() = tagsShot("tags-archived-open", app.ledgerline.android.ui.tags.TagsView(archivedOpen = true))
+
+    @Test
+    fun tagsSearching() = tagsShot("tags-search", app.ledgerline.android.ui.tags.TagsView(search = "o"))
+
+    @Test
+    fun tagsWithANotice() = tagsShot("tags-notice", app.ledgerline.android.ui.tags.TagsView(notice = app.ledgerline.android.ui.tags.TagNotice.Added("holiday")))
+
+    @Test
+    fun tagsNone() = tagsShot("tags-empty", items = emptyList())
+
+    @Test
+    fun tagsNoMatch() = tagsShot("tags-none-match", app.ledgerline.android.ui.tags.TagsView(search = "zzz"))
+
+    @Test
+    fun tagAddSheet() = sheetShot("tag-add") {
+        app.ledgerline.android.ui.tags.TagFormContent(app.ledgerline.android.ui.tags.TagForm("holiday 2026"), tagItems, false, null, tagActions)
+    }
+
+    @Test
+    fun tagAddSheetWithATakenName() = sheetShot("tag-add-taken") {
+        app.ledgerline.android.ui.tags.TagFormContent(app.ledgerline.android.ui.tags.TagForm("Work"), tagItems, false, null, tagActions)
+    }
+
+    @Test
+    fun tagAddSheetWithAnError() = sheetShot("tag-add-error") {
+        app.ledgerline.android.ui.tags.TagFormContent(
+            app.ledgerline.android.ui.tags.TagForm("holiday 2026"), tagItems, false, app.ledgerline.android.online.WriteError.Offline, tagActions,
+        )
+    }
+
     /** A sheet's content on the sheet's own surface: the screenshot tool cannot capture the sheet itself (check that on the phone). */
     private fun sheetShot(name: String, content: @Composable () -> Unit) = shot(name, Tab.More) {
         androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.surface) { content() }
