@@ -64,7 +64,7 @@ class TagsViewModel @Inject constructor(
 
     fun toggleArchived() = _view.update { it.copy(archivedOpen = !it.archivedOpen) }
 
-    fun startAdd() = _view.update { it.copy(form = TagForm(), error = null, notice = null) }
+    fun startAdd() = _view.update { it.copy(form = TagForm(), notice = null) }
 
     fun changeName(name: String) = _view.update { v -> v.copy(form = v.form?.copy(name = name), error = null) }
 

@@ -331,16 +331,46 @@ class TagsViewModelTest {
     }
 
     @Test
-    fun theNoticeGoesWhenAnotherAddStartsOrItIsDismissed() {
+    fun theNoticeGoesWhenAnotherAddStarts() {
         harness.route(TagsRoute) { answer(created(33, "Holiday")) }
         typeAndSave("Holiday")
         finished()
         assertEquals(TagNotice.Added("Holiday"), viewModel.view.value.notice)
-        viewModel.dismissNotice()
-        assertNull(viewModel.view.value.notice)
-        typeAndSave("Holiday")
         viewModel.startAdd()
         assertNull(viewModel.view.value.notice)
+    }
+
+    @Test
+    fun theNoticeGoesWhenItIsDismissed() {
+        harness.route(TagsRoute) { answer(created(33, "Holiday")) }
+        typeAndSave("Holiday")
+        finished()
+        viewModel.dismissNotice()
+        assertNull(viewModel.view.value.notice)
+    }
+
+    @Test
+    fun closingTheSheetAfterAFailureTakesTheErrorAway() {
+        harness.route(TagsRoute) { harness.json(500, "{}") }
+        typeAndSave("Holiday")
+        finished()
+        assertEquals(WriteError.Failed, viewModel.view.value.error)
+        viewModel.closeForm()
+        assertNull(viewModel.view.value.form)
+        assertNull(viewModel.view.value.error)
+    }
+
+    @Test
+    fun aKeyIsForgottenWhenTheSheetIsClosed() {
+        harness.route(TagsRoute) { harness.json(500, "{}") }
+        typeAndSave("Holiday")
+        finished()
+        viewModel.closeForm()
+        typeAndSave("Holiday")
+        finished()
+        val keys = harness.recorded.map { it.idempotencyKey }
+        assertEquals(2, keys.size)
+        assertNotEquals(keys[0], keys[1])
     }
 
     // The real screen over this view model.

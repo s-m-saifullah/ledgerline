@@ -247,6 +247,16 @@ class TagsContentTest {
     }
 
     @Test
+    fun theSheetInsideTheScreenShowsItsErrorAndItsSavingState() {
+        var view by mutableStateOf(TagsView(form = TagForm("Holiday"), error = WriteError.Offline))
+        compose.setContent { TagsContent(view, tagGroups(items, ""), usage, items, actions(), 0.dp, Modifier.requiredHeight(3000.dp)) }
+        compose.onNodeWithText("Needs a connection.").assertExists()
+        view = TagsView(form = TagForm("Holiday"), saving = true)
+        compose.waitForIdle()
+        compose.onNode(hasText("Adding…") and hasClickAction()).assertExists()
+    }
+
+    @Test
     fun theSheetShowsInsideTheScreenWhileTheFormIsOpen() {
         var view by mutableStateOf(TagsView())
         compose.setContent { TagsContent(view, tagGroups(items, ""), usage, items, actions(), 0.dp, Modifier.requiredHeight(3000.dp)) }

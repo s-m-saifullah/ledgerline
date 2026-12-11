@@ -27,6 +27,9 @@ class TagsModelTest {
     fun aSearchNarrowsBothListsByPartOfANameIgnoringCase() {
         val groups = tagGroups(items, "  R ")
         assertEquals(listOf("Trip", "work"), names(groups.active))
+        // A small letter finds a capital one, and the other way round.
+        assertEquals(listOf("Trip"), names(tagGroups(items, " tr ").active))
+        assertEquals(listOf("Trip"), names(tagGroups(items, "TRIP").active))
         assertEquals(emptyList<String>(), names(groups.archived))
         val old = tagGroups(items, "OL")
         assertEquals(emptyList<String>(), names(old.active))

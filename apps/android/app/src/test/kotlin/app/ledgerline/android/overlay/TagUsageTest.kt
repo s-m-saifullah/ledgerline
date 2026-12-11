@@ -158,6 +158,24 @@ class TagUsageTest {
     }
 
     @Test
+    fun aTransferTaggedOnOneLegOnlyIsStillOneEntryWhateverLegComesFirst() = runBlocking {
+        // Two transfers whose tag link is on one leg: the first transfer's on its first leg, the second's on its second.
+        database.dao().putTransactions(
+            listOf(
+                entry(22, accountN = 1, amount = -100, kind = "transfer", payee = null).copy(transferId = "t2").toRow(ledger),
+                entry(23, accountN = 2, amount = 100, kind = "transfer", payee = null).copy(transferId = "t2").toRow(ledger),
+                entry(24, accountN = 1, amount = -100, kind = "transfer", payee = null).copy(transferId = "t3").toRow(ledger),
+                entry(25, accountN = 2, amount = 100, kind = "transfer", payee = null).copy(transferId = "t3").toRow(ledger),
+            ),
+        )
+        database.dao().putTransactionTags(listOf(tagLink(50, 22, 31).toRow(ledger), tagLink(51, 25, 31).toRow(ledger)))
+        assertEquals(4, usage()[trip])
+        outbox.updateTransfer(ledger, "t2", newTransfer())
+        outbox.updateTransfer(ledger, "t3", newTransfer())
+        assertEquals(2, usage()[trip])
+    }
+
+    @Test
     fun anUnsentDeleteOfATransferTakesItOutOnce() = runBlocking {
         outbox.deleteTransfer(ledger, "t1")
         assertEquals(mapOf(work to 2, trip to 1, old to 1), usage())
