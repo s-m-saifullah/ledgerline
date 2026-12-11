@@ -628,7 +628,7 @@ class TagsViewModelTest {
         // ...then the tags change on the server (a pull brings version 2) and the same writes are tried again.
         listOf(30, 31, 32).forEach { bumpVersion(it) }
         harness.until { tagRow(30).version == 2 && tagRow(31).version == 2 && tagRow(32).version == 2 }
-        viewModel.closeForm()
+        // (Nothing closes the sheet or clears the keys in between: only the version tells the two tries apart.)
         rename(30, "office")
         finished()
         viewModel.archive(tagRow(31))
