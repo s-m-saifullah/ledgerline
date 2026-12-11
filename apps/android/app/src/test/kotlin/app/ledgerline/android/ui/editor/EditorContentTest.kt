@@ -408,6 +408,24 @@ class EditorContentTest {
     }
 
     @Test
+    fun aTransferThatIsOnlyTaggedShowsTheTagStepToo() {
+        var creation by mutableStateOf(TagCreation())
+        show(tagsOnly(facts(tagIds = emptyList()), tagIds = emptyList()).copy(tags = emptyList()), taps = Taps(form(EntryMode.Transfer).copy(accountId = "a1", toAccountId = "a2", amount = "7.00")), tagCreation = { creation })
+        compose.onNodeWithText("+ Tag").performClick()
+        tagBox().performTextReplacement("Holiday")
+        compose.onNodeWithText("Create tag “Holiday”").performClick()
+        creation = TagCreation(error = app.ledgerline.android.online.WriteError.Offline)
+        compose.waitForIdle()
+        compose.onNodeWithText("Needs a connection.").assertExists()
+        creation = TagCreation(creating = true)
+        compose.waitForIdle()
+        compose.onNodeWithText("Adding…").assertExists()
+        creation = TagCreation()
+        compose.waitForIdle()
+        tagBox().assertDoesNotExist()
+    }
+
+    @Test
     fun aTransferThatIsOnlyTaggedCanMakeATagToo() {
         val taps = show(tagsOnly(facts(tagIds = emptyList()), tagIds = emptyList()).copy(tags = emptyList()), taps = Taps(form(EntryMode.Transfer).copy(accountId = "a1", toAccountId = "a2", amount = "7.00")))
         compose.onNodeWithText("+ Tag").performClick()

@@ -280,6 +280,21 @@ class NewTagInEditorTest {
     }
 
     @Test
+    fun noTagIsMadeWhileTheEntryIsBeingSaved() = runBlocking {
+        harness.route(TagsRoute) { answer(created(32, "Holiday")) }
+        val editor = editor()
+        editor.opened(EditorTarget.New())
+        editor.update { it.copy(amount = "4.50", categoryId = id(20)) }
+        editor.save()
+        // Saving ends by putting back the state it began with, so a tag made meanwhile would be lost from the picker.
+        assertTrue(editor.state.value!!.saving)
+        editor.createTag("Holiday")
+        assertTrue(harness.quiet())
+        assertTrue(harness.recorded.isEmpty())
+        assertEquals(TagCreation(), editor.tagCreation.value)
+    }
+
+    @Test
     fun anEntryThatCannotBeEditedMakesNoTag() = runBlocking {
         val editor = editor()
         editor.opened(EditorTarget.Entry(id(11)))

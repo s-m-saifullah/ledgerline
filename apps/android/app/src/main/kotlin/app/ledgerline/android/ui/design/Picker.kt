@@ -179,7 +179,8 @@ private fun CreateSlot(create: PickerCreate, name: String, tried: String?, onTry
             Text(
                 message,
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                // A name that cannot be used is an input error, like a failed try (the category box says its invalid name in the same color).
+                color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.padding(horizontal = ScreenMargin + 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
