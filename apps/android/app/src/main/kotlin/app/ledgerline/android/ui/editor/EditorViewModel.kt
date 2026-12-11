@@ -9,6 +9,8 @@ import app.ledgerline.android.mirror.CategoryRow
 import app.ledgerline.android.mirror.MirrorDao
 import app.ledgerline.android.mirror.MirrorReads
 import app.ledgerline.android.online.CategoryWrites
+import app.ledgerline.android.online.TagWrites
+import app.ledgerline.android.online.WriteError
 import app.ledgerline.android.online.WriteKeys
 import app.ledgerline.android.online.Written
 import app.ledgerline.android.online.toWriteError
@@ -23,6 +25,7 @@ import app.ledgerline.android.sync.SyncCoordinator
 import app.ledgerline.android.ui.clients.BaseCurrency
 import app.ledgerline.android.ui.design.Choice
 import app.ledgerline.api.CreateCategory
+import app.ledgerline.api.CreateTag
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -56,14 +59,20 @@ class EditorViewModel @Inject constructor(
     private val memory: FormMemory,
     private val clock: WallClock,
     private val categoryWrites: CategoryWrites,
+    private val tagWrites: TagWrites,
     saved: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
     private val _state = MutableStateFlow<EditorState?>(null)
     private val _newCategory = MutableStateFlow<NewCategory?>(null)
     private val categoryKeys = WriteKeys("cat")
+    private val _tagCreation = MutableStateFlow(TagCreation())
+    private val tagKeys = WriteKeys("tag")
 
     /** The inline "New category" box: null while closed. */
     val newCategory: StateFlow<NewCategory?> = _newCategory.asStateFlow()
+
+    /** The Tag picker's "Create tag" step: working, or why it did not go through. */
+    val tagCreation: StateFlow<TagCreation> = _tagCreation.asStateFlow()
 
     /** Null while loading. */
     val state: StateFlow<EditorState?> = _state.asStateFlow()
@@ -78,6 +87,7 @@ class EditorViewModel @Inject constructor(
     private lateinit var target: EditorTarget
     private var accounts: List<AccountRow> = emptyList()
     private var categories: List<CategoryRow> = emptyList()
+    private var knownTags: List<Choice> = emptyList()
 
     /** The entry (or the transfer's outgoing and incoming legs) as it stands with every pending change. */
     private var current: ShownEntry? = null
@@ -94,6 +104,8 @@ class EditorViewModel @Inject constructor(
         loading?.cancel()
         _newCategory.value = null
         categoryKeys.clear()
+        _tagCreation.value = TagCreation()
+        tagKeys.clear()
         _state.value = null
         current = null
         currentTo = null
@@ -134,6 +146,7 @@ class EditorViewModel @Inject constructor(
         accounts = dao.allAccounts(ledger).filter { it.deletedAt == null }
         categories = dao.allCategories(ledger).filter { it.deletedAt == null }
         val tags = dao.allTags(ledger).filter { it.deletedAt == null }
+        knownTags = tags.map { Choice(it.id, it.name, archived = it.archivedAt != null) }
         val today = clock.now().atZone(ZoneId.systemDefault()).toLocalDate().toString()
         val tagChoices = { chosen: List<String> ->
             tags.filter { it.archivedAt == null || it.id in chosen }.sortedBy { it.name.lowercase() }.map { Choice(it.id, it.name, archived = it.archivedAt != null) }
@@ -254,6 +267,50 @@ class EditorViewModel @Inject constructor(
                 _newCategory.value = null
             } else {
                 _newCategory.value = _newCategory.value?.copy(creating = false, error = result.toWriteError())
+            }
+        }
+    }
+
+    /** Makes the tag the web's way (see [checkTagName]), online as one idempotent call, and chooses it for the entry. */
+    fun createTag(raw: String) {
+        val now = _state.value ?: return
+        // A transfer that is only tagged here may still gain tags; anything else read-only may not.
+        if ((now.readOnly != null && now.facts == null) || now.saving || _tagCreation.value.creating) return
+        if (now.form.tagIds.size >= MaxTagsPerEntry) return
+        val name = when (val check = checkTagName(raw, knownTags)) {
+            is TagNameCheck.Free -> check.name
+            // A live tag's name is in the picker already; only an archived one's is worth saying (the server counts it too).
+            is TagNameCheck.Taken -> {
+                _tagCreation.value = TagCreation(error = WriteError.Rejected(TagTakenSentence).takeIf { check.archived })
+                return
+            }
+            TagNameCheck.Blank, TagNameCheck.Invalid -> return
+        }
+        // A retry of the same name keeps its key, so a lost reply and a second tap cannot make two.
+        val key = tagKeys.keyFor(name)
+        val opening = session
+        _tagCreation.value = TagCreation(creating = true)
+        viewModelScope.launch {
+            val result = tagWrites.create(ledgerId, key, CreateTag(name))
+            // The owner may have closed the editor meanwhile; the tag is saved either way, but this opening is gone.
+            if (opening != session) return@launch
+            if (result is Written.Done) {
+                val made = Choice(result.value.id, result.value.name)
+                knownTags = knownTags.filter { it.id != made.id } + made
+                // Read the state again: the owner may have kept typing while the call was away.
+                _state.value?.let { current ->
+                    // Made, so in the list either way; chosen only while the entry has room for it.
+                    val room = current.form.tagIds.size < MaxTagsPerEntry
+                    _state.value = current.copy(
+                        form = if (room) current.form.copy(tagIds = current.form.tagIds + made.id) else current.form,
+                        tags = (current.tags.filter { it.id != made.id } + made).sortedBy { it.label.lowercase() },
+                        knownTags = knownTags,
+                    )
+                }
+                // Chosen before the step is seen done: whoever sees it done (a screen, a test) then also sees the choice.
+                _tagCreation.value = TagCreation()
+            } else {
+                _tagCreation.value = TagCreation(error = result.toWriteError())
             }
         }
     }
@@ -400,7 +457,7 @@ class EditorViewModel @Inject constructor(
             editingEntry -> listOf(EntryMode.Expense, EntryMode.Income)
             else -> listOf(form.mode)
         }
-        return EditorState(isNew, form, modes, accountChoices, toChoices, categoryChoices, tags, readOnly, canDelete, facts)
+        return EditorState(isNew, form, modes, accountChoices, toChoices, categoryChoices, tags, readOnly, canDelete, facts, knownTags = knownTags)
     }
 
     private fun gone() = EditorState(

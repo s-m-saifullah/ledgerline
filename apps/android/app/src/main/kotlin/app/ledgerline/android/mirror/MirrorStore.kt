@@ -57,6 +57,13 @@ class MirrorStore @Inject constructor(private val database: MirrorDatabase) {
      */
     suspend fun deleteCategory(row: CategoryRow, at: String) = putCategory(row.copy(version = row.version + 1, updatedAt = at, deletedAt = at))
 
+    /** Puts a tag the server just returned; an older copy never replaces a newer one. */
+    suspend fun putTag(row: TagRow) {
+        database.withTransaction {
+            dao.putTags(newer(listOf(row), { it.id }, { it.version }) { dao.tagVersions(row.ledgerId, it) })
+        }
+    }
+
     /** Replaces everything held for [ledgerId] (and drops any other ledger's rows) with a full pull, or changes nothing. */
     suspend fun replaceAll(ledgerId: String, rows: MirrorRows, cursor: String, serverTime: String) {
         database.withTransaction {

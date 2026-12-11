@@ -905,7 +905,7 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
     private val editorAccounts = listOf(Choice("a1", "Everyday checking", "USD"), Choice("a2", "Wallet", "USD"), Choice("a3", "Savings account with a long name", "USD"))
     private val editorCategories = listOf(Choice("c1", "Food"), Choice("c2", "Food › Groceries"), Choice("c3", "Transport › Gas"), Choice("c4", "Home and garden", archived = true))
     private val editorTags = listOf(Choice("t1", "work"), Choice("t2", "weekend trip"), Choice("t3", "home"))
-    private val editorActions = app.ledgerline.android.ui.editor.EditorActions({}, {}, {}, {}, {}, {}, {})
+    private val editorActions = app.ledgerline.android.ui.editor.EditorActions({}, {}, {}, {}, {}, {}, {}, {})
 
     private fun editorForm(mode: app.ledgerline.android.ui.editor.EntryMode = app.ledgerline.android.ui.editor.EntryMode.Expense) = app.ledgerline.android.ui.editor.EditorForm(
         mode, "", "a1", null, null, "2026-10-23", "", "", emptyList(),
@@ -983,6 +983,59 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
     fun editorCategoryPickerWithSearch() = sheetShot("editor-picker-categories") {
         val many = (1..9).map { Choice("c$it", if (it % 3 == 0) "Food › Category number $it" else "Category $it") }
         PickerContent("Category", many, "c2", {}, {}, onNew = {})
+    }
+
+    private fun tagCreate(creating: Boolean = false, error: String? = null) = PickerCreate(
+        searchLabel = "Search or add a tag",
+        label = { q -> q.takeIf { it.isNotBlank() && !it.contains(",") }?.let { "Create tag “$it”" } },
+        invalid = { q -> "Tag names have 1–40 characters, no , or ;".takeIf { q.contains(",") } },
+        onCreate = {},
+        creating = creating,
+        creatingLabel = "Adding…",
+        error = error,
+    )
+
+    @Test
+    fun editorTagPicker() = sheetShot("editor-tag-picker") {
+        PickerContent("Tags", editorTags, null, {}, {}, create = tagCreate())
+    }
+
+    @Test
+    fun editorTagPickerWithAName() = sheetShot("editor-tag-create") {
+        PickerContent("Tags", editorTags, null, {}, {}, create = tagCreate(), startingText = "Holiday in the mountains")
+    }
+
+    @Test
+    fun editorTagPickerWithAnError() = sheetShot("editor-tag-create-error") {
+        PickerContent("Tags", editorTags, null, {}, {}, create = tagCreate(error = "Needs a connection."), startingText = "Holiday")
+    }
+
+    @Test
+    fun editorTagPickerWithTheServersSentence() = sheetShot("editor-tag-create-sentence") {
+        PickerContent(
+            "Tags", editorTags, null, {}, {},
+            create = tagCreate(error = "A tag with this name already exists, including archived tags."), startingText = "Holiday",
+        )
+    }
+
+    @Test
+    fun editorTagPickerWithANameThatCannotBeUsed() = sheetShot("editor-tag-invalid") {
+        PickerContent("Tags", editorTags, null, {}, {}, create = tagCreate(), startingText = "a,b")
+    }
+
+    @Test
+    fun editorTagPickerWhileCreating() = sheetShot("editor-tag-creating") {
+        PickerContent("Tags", editorTags, null, {}, {}, create = tagCreate(creating = true), startingText = "Holiday")
+    }
+
+    @Test
+    fun editorTagPickerOfALedgerWithNoTags() = sheetShot("editor-tag-none") {
+        PickerContent("Tags", emptyList(), null, {}, {}, create = tagCreate(), startingText = "Holiday")
+    }
+
+    @Test
+    fun editorNewWithNoTags() = fullShot("editor-new-no-tags") {
+        app.ledgerline.android.ui.editor.EditorContent(editorState(editorForm()).copy(tags = emptyList()), null, R.string.editor_title_new, editorActions)
     }
 
     @Test

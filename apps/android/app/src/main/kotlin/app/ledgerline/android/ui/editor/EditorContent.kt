@@ -47,6 +47,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -66,6 +67,7 @@ import app.ledgerline.android.ui.design.LedgerSheet
 import app.ledgerline.android.ui.design.LinkButton
 import app.ledgerline.android.ui.design.PickRow
 import app.ledgerline.android.ui.design.PickerContent
+import app.ledgerline.android.ui.design.PickerCreate
 import app.ledgerline.android.ui.design.PrimaryButton
 import app.ledgerline.android.ui.design.Question
 import app.ledgerline.android.ui.design.RowHeight
@@ -74,6 +76,8 @@ import app.ledgerline.android.ui.design.SegmentedControl
 import app.ledgerline.android.ui.design.SwitchRow
 import app.ledgerline.android.ui.design.TouchTarget
 import app.ledgerline.android.ui.design.ValuePill
+import app.ledgerline.android.ui.design.WriteCopy
+import app.ledgerline.android.ui.design.text
 import app.ledgerline.android.ui.format.dayClock
 import app.ledgerline.android.ui.format.formatClock
 import app.ledgerline.android.ui.format.formatEntryDate
@@ -94,6 +98,7 @@ class EditorActions(
     val toggleNewCategory: () -> Unit,
     val setNewCategoryName: (String) -> Unit,
     val createCategory: () -> Unit,
+    val createTag: (String) -> Unit,
 )
 
 /**
@@ -102,15 +107,15 @@ class EditorActions(
  * pinned at the bottom. A transfer shows From and To with a swap between them. [state] is null while it loads.
  */
 @Composable
-internal fun EditorContent(state: EditorState?, newCategory: NewCategory?, title: Int, actions: EditorActions, modifier: Modifier = Modifier) {
+internal fun EditorContent(state: EditorState?, newCategory: NewCategory?, title: Int, actions: EditorActions, modifier: Modifier = Modifier, tagCreation: TagCreation = TagCreation()) {
     Column(modifier.fillMaxSize()) {
         EditorTopBar(stringResource(title), canDelete = state != null && state.canDelete && state.readOnly == null, transfer = state?.form?.mode == EntryMode.Transfer, actions)
         Box(Modifier.weight(1f)) {
             when {
                 state == null -> Unit
-                state.facts != null -> TransferTagsOnly(state, state.facts, actions)
+                state.facts != null -> TransferTagsOnly(state, state.facts, actions, tagCreation)
                 state.readOnly != null -> EmptyState(stringResource(state.readOnly.text()), stringResource(R.string.back) to actions.close)
-                else -> EditorBody(state, newCategory, actions)
+                else -> EditorBody(state, newCategory, actions, tagCreation)
             }
         }
         if (state != null && (state.readOnly == null || state.facts != null)) SaveBar(state, actions)
@@ -180,7 +185,7 @@ private fun SaveBar(state: EditorState, actions: EditorActions) {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun EditorBody(state: EditorState, newCategory: NewCategory?, actions: EditorActions) {
+private fun EditorBody(state: EditorState, newCategory: NewCategory?, actions: EditorActions, tagCreation: TagCreation) {
     val form = state.form
     val isTransfer = form.mode == EntryMode.Transfer
     val amountFocus = remember { FocusRequester() }
@@ -265,9 +270,7 @@ private fun EditorBody(state: EditorState, newCategory: NewCategory?, actions: E
             }
         }
         GroupedListCard {
-            if (state.tags.isNotEmpty()) {
-                row { TagsRow(state.tags, form.tagIds, onRemove = { id -> actions.update { it.copy(tagIds = it.tagIds - id) } }, onAdd = { picker = Picker.Tag }) }
-            }
+            row { TagsRow(state.tags, form.tagIds, onRemove = { id -> actions.update { it.copy(tagIds = it.tagIds - id) } }, onAdd = { picker = Picker.Tag }) }
             row { InputRow(stringResource(R.string.editor_note), form.note, onChange = { text -> actions.update { it.copy(note = text) } }, singleLine = false) }
             if (!isTransfer) row { PendingRow(form.pending) { on -> actions.update { it.copy(pending = on) } } }
         }
@@ -293,7 +296,7 @@ private fun EditorBody(state: EditorState, newCategory: NewCategory?, actions: E
                         onNew = actions.toggleNewCategory,
                     )
                 }
-                Picker.Tag -> TagPickerContent(state, form, actions, close)
+                Picker.Tag -> TagPickerContent(state, form, actions, tagCreation, close)
             }
         }
     }
@@ -301,21 +304,51 @@ private fun EditorBody(state: EditorState, newCategory: NewCategory?, actions: E
     if (pickingTime) TimePickerStep(form.time, onPick = { time -> actions.update { it.copy(time = time) } }, onClose = { pickingTime = false })
 }
 
-/** The tags not yet chosen (and not archived) to add to the entry. */
+/**
+ * The tags not yet chosen (and not archived) to add to the entry, with a name box: a name no tag has offers "Create tag",
+ * which makes it, chooses it for the entry and closes the sheet. A refusal (no connection, a viewer, the server's sentence)
+ * stays in the sheet with the name still typed.
+ */
 @Composable
-private fun TagPickerContent(state: EditorState, form: EditorForm, actions: EditorActions, close: () -> Unit) {
+private fun TagPickerContent(state: EditorState, form: EditorForm, actions: EditorActions, tagCreation: TagCreation, close: () -> Unit) {
+    val resources = LocalResources.current
+    // Done without an error: the tag is made and chosen, so the sheet has nothing more to do.
+    var wasCreating by remember { mutableStateOf(false) }
+    LaunchedEffect(tagCreation) {
+        if (wasCreating && !tagCreation.creating && tagCreation.error == null) close()
+        wasCreating = tagCreation.creating
+    }
+    val create = PickerCreate(
+        searchLabel = stringResource(R.string.editor_tag_search),
+        label = { typed ->
+            when (val check = checkTagName(typed, state.knownTags)) {
+                is TagNameCheck.Free -> resources.getString(R.string.editor_tag_create, check.name)
+                // An archived tag's name still gets the row: the answer to it says why (the server counts archived names).
+                is TagNameCheck.Taken -> if (check.archived) resources.getString(R.string.editor_tag_create, typed) else null
+                TagNameCheck.Blank, TagNameCheck.Invalid -> null
+            }
+        },
+        invalid = { typed -> if (checkTagName(typed, state.knownTags) == TagNameCheck.Invalid) resources.getString(R.string.editor_tag_invalid) else null },
+        onCreate = actions.createTag,
+        creating = tagCreation.creating,
+        creatingLabel = stringResource(R.string.editor_tag_creating),
+        error = tagCreation.error?.text(TagCopy),
+    )
     PickerContent(
         stringResource(R.string.editor_tags), state.tags.filter { !it.archived && it.id !in form.tagIds }, null,
         { id -> actions.update { it.copy(tagIds = it.tagIds + id) }; close() }, close,
+        create = create,
     )
 }
+
+private val TagCopy = WriteCopy(forbidden = R.string.tag_error_forbidden, offline = R.string.write_error_offline)
 
 /**
  * A transfer with a fee, a bonus or two currencies: its facts as plain text and its tags, which are all the phone changes
  * (the web edits the rest). Save sends the whole transfer as it is, with the new tags.
  */
 @Composable
-private fun TransferTagsOnly(state: EditorState, facts: TransferFacts, actions: EditorActions) {
+private fun TransferTagsOnly(state: EditorState, facts: TransferFacts, actions: EditorActions, tagCreation: TagCreation) {
     val form = state.form
     var picking by rememberSaveable { mutableStateOf(false) }
     val is24Hour = dayClock().is24Hour
@@ -342,15 +375,13 @@ private fun TransferTagsOnly(state: EditorState, facts: TransferFacts, actions: 
             color = LocalPalette.current.muted,
             modifier = Modifier.padding(horizontal = ScreenMargin),
         )
-        if (state.tags.isNotEmpty()) {
-            GroupedListCard {
-                row { TagsRow(state.tags, form.tagIds, onRemove = { id -> actions.update { it.copy(tagIds = it.tagIds - id) } }, onAdd = { picking = true }) }
-            }
+        GroupedListCard {
+            row { TagsRow(state.tags, form.tagIds, onRemove = { id -> actions.update { it.copy(tagIds = it.tagIds - id) } }, onAdd = { picking = true }) }
         }
     }
     if (picking) {
         val close = { picking = false }
-        LedgerSheet(close) { TagPickerContent(state, form, actions, close) }
+        LedgerSheet(close) { TagPickerContent(state, form, actions, tagCreation, close) }
     }
 }
 
@@ -448,7 +479,8 @@ private fun TagsRow(tags: List<Choice>, chosen: List<String>, onRemove: (String)
             }
             if (chosen.size >= MaxTagsPerEntry) {
                 Text(stringResource(R.string.editor_tags_full), style = MaterialTheme.typography.labelMedium, color = palette.muted)
-            } else if (tags.any { !it.archived && it.id !in chosen }) {
+            } else {
+                // Always offered, even with nothing left to pick: the picker is also where a new tag is made.
                 ValuePill(stringResource(R.string.editor_tag_add), onAdd, dashed = true)
             }
         }

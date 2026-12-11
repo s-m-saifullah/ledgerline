@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -72,6 +73,7 @@ private class Taps(val start: EditorForm = form()) {
         toggleNewCategory = { log += "toggleNew" },
         setNewCategoryName = { log += "name:$it" },
         createCategory = { log += "create" },
+        createTag = { log += "createTag:$it" },
     )
 }
 
@@ -82,10 +84,10 @@ class EditorContentTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private fun show(state: EditorState?, newCategory: NewCategory? = null, taps: Taps = Taps(state?.form ?: form()), is24Hour: Boolean = false): Taps {
+    private fun show(state: EditorState?, newCategory: NewCategory? = null, taps: Taps = Taps(state?.form ?: form()), is24Hour: Boolean = false, tagCreation: () -> TagCreation = { TagCreation() }): Taps {
         compose.setContent {
             CompositionLocalProvider(LocalDayClock provides DayClock(LocalDate.of(2026, 10, 23), is24Hour)) {
-                EditorContent(state?.copy(form = taps.shown), newCategory, app.ledgerline.android.R.string.editor_title_new, taps.actions(), Modifier.requiredHeight(3000.dp))
+                EditorContent(state?.copy(form = taps.shown), newCategory, app.ledgerline.android.R.string.editor_title_new, taps.actions(), Modifier.requiredHeight(3000.dp), tagCreation())
             }
         }
         return taps
@@ -297,15 +299,15 @@ class EditorContentTest {
     }
 
     @Test
-    fun thereIsNoPlusTagWhenEveryTagIsChosenOrOnlyArchivedOnesAreLeft() {
+    fun plusTagStaysWhenEveryTagIsChosenBecauseANewOneCanBeMade() {
         show(state(form().copy(tagIds = listOf("t1")), tags = listOf(Choice("t1", "work"))))
-        compose.onNodeWithText("+ Tag").assertDoesNotExist()
+        compose.onNodeWithText("+ Tag").assertExists()
     }
 
     @Test
-    fun anArchivedTagAloneDoesNotOfferPlusTag() {
+    fun plusTagStaysWhenOnlyArchivedTagsAreLeft() {
         show(state(form().copy(tagIds = listOf("t1")), tags = listOf(Choice("t1", "work"), Choice("t3", "old", archived = true))))
-        compose.onNodeWithText("+ Tag").assertDoesNotExist()
+        compose.onNodeWithText("+ Tag").assertExists()
     }
 
     @Test
@@ -317,9 +319,119 @@ class EditorContentTest {
     }
 
     @Test
-    fun withNoTagsAtAllThereIsNoTagsRow() {
+    fun withNoTagsAtAllTheTagsRowStillShowsSoTheFirstTagCanBeMade() {
         show(state(tags = emptyList()))
-        compose.onNodeWithText("Tags").assertDoesNotExist()
+        compose.onNodeWithText("Tags").assertExists()
+        compose.onNodeWithText("+ Tag").assertExists()
+    }
+
+    private val known = tags
+
+    /** The name box of the Tag picker: the editor has other text fields too. */
+    private fun tagBox() = compose.onNode(hasSetTextAction() and hasContentDescription("Search or add a tag"))
+
+    @Test
+    fun typingANewNameInTheTagPickerOffersCreateAndReportsIt() {
+        val taps = show(state(tags = tags).copy(knownTags = known))
+        compose.onNodeWithText("+ Tag").performClick()
+        tagBox().performTextReplacement("Holiday")
+        compose.onNodeWithText("Create tag “Holiday”").performClick()
+        assertEquals(listOf("createTag:Holiday"), taps.log)
+    }
+
+    @Test
+    fun theFirstTagOfALedgerCanBeMadeFromAnEmptyPicker() {
+        val taps = show(state(tags = emptyList()))
+        compose.onNodeWithText("+ Tag").performClick()
+        tagBox().performTextReplacement("Holiday")
+        compose.onNodeWithText("Create tag “Holiday”").performClick()
+        assertEquals(listOf("createTag:Holiday"), taps.log)
+    }
+
+    @Test
+    fun aNameAnotherLiveTagHasOffersNoCreate() {
+        show(state(tags = tags).copy(knownTags = known))
+        compose.onNodeWithText("+ Tag").performClick()
+        tagBox().performTextReplacement("WORK")
+        compose.onNodeWithText("Create tag", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun anArchivedTagsNameStillOffersCreateSoTheSentenceCanSayWhy() {
+        show(state(tags = tags).copy(knownTags = known))
+        compose.onNodeWithText("+ Tag").performClick()
+        tagBox().performTextReplacement("old")
+        compose.onNodeWithText("Create tag “old”").assertExists()
+    }
+
+    @Test
+    fun aNameThatBreaksTheRulesShowsTheHintAndNoCreate() {
+        show(state(tags = tags).copy(knownTags = known))
+        compose.onNodeWithText("+ Tag").performClick()
+        tagBox().performTextReplacement("a,b")
+        compose.onNodeWithText("Tag names have 1–40 characters, no , or ;").assertExists()
+        compose.onNodeWithText("Create tag", substring = true).assertDoesNotExist()
+        tagBox().performTextReplacement("x".repeat(41))
+        compose.onNodeWithText("Tag names have 1–40 characters, no , or ;").assertExists()
+    }
+
+    @Test
+    fun theTagPickerClosesWhenTheTagWasMadeAndStaysWithItsErrorWhenNot() {
+        var creation by mutableStateOf(TagCreation())
+        show(state(tags = tags).copy(knownTags = known), tagCreation = { creation })
+        compose.onNodeWithText("+ Tag").performClick()
+        tagBox().performTextReplacement("Holiday")
+        compose.onNodeWithText("Create tag “Holiday”").performClick()
+        creation = TagCreation(creating = true)
+        compose.waitForIdle()
+        compose.onNodeWithText("Adding…").assertExists()
+        creation = TagCreation(error = app.ledgerline.android.online.WriteError.Offline)
+        compose.waitForIdle()
+        compose.onNodeWithText("Needs a connection.").assertExists()
+        tagBox().assertExists()
+        // Tried again, and this time it went through: the sheet closes.
+        compose.onNodeWithText("Create tag “Holiday”").performClick()
+        creation = TagCreation(creating = true)
+        compose.waitForIdle()
+        creation = TagCreation()
+        compose.waitForIdle()
+        tagBox().assertDoesNotExist()
+    }
+
+    @Test
+    fun aViewersRefusalIsSaidInTheSheet() {
+        show(state(tags = tags).copy(knownTags = known), tagCreation = { TagCreation(error = app.ledgerline.android.online.WriteError.Forbidden) })
+        compose.onNodeWithText("+ Tag").performClick()
+        tagBox().performTextReplacement("Holiday")
+        compose.onNodeWithText("Create tag “Holiday”").performClick()
+        compose.onNodeWithText("Your account can't change tags in this ledger.").assertExists()
+    }
+
+    @Test
+    fun aTransferThatIsOnlyTaggedShowsTheTagStepToo() {
+        var creation by mutableStateOf(TagCreation())
+        show(tagsOnly(facts(tagIds = emptyList()), tagIds = emptyList()).copy(tags = emptyList()), taps = Taps(form(EntryMode.Transfer).copy(accountId = "a1", toAccountId = "a2", amount = "7.00")), tagCreation = { creation })
+        compose.onNodeWithText("+ Tag").performClick()
+        tagBox().performTextReplacement("Holiday")
+        compose.onNodeWithText("Create tag “Holiday”").performClick()
+        creation = TagCreation(error = app.ledgerline.android.online.WriteError.Offline)
+        compose.waitForIdle()
+        compose.onNodeWithText("Needs a connection.").assertExists()
+        creation = TagCreation(creating = true)
+        compose.waitForIdle()
+        compose.onNodeWithText("Adding…").assertExists()
+        creation = TagCreation()
+        compose.waitForIdle()
+        tagBox().assertDoesNotExist()
+    }
+
+    @Test
+    fun aTransferThatIsOnlyTaggedCanMakeATagToo() {
+        val taps = show(tagsOnly(facts(tagIds = emptyList()), tagIds = emptyList()).copy(tags = emptyList()), taps = Taps(form(EntryMode.Transfer).copy(accountId = "a1", toAccountId = "a2", amount = "7.00")))
+        compose.onNodeWithText("+ Tag").performClick()
+        tagBox().performTextReplacement("Holiday")
+        compose.onNodeWithText("Create tag “Holiday”").performClick()
+        assertEquals(listOf("createTag:Holiday"), taps.log)
     }
 
     @Test

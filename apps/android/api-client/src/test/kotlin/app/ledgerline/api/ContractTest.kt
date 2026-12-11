@@ -63,6 +63,28 @@ class ContractTest {
     )
 
     @Test
+    fun aCreatedTagMatchesTheServersReply() = assertMatches(
+        SchemaContract.differences(
+            Tag.serializer().descriptor,
+            SchemaContract.response("/api/v1/ledgers/{ledgerId}/tags", "post", "201"),
+        ),
+    )
+
+    @Test
+    fun theCreateTagRequestMatches() = assertMatches(
+        SchemaContract.differences(
+            CreateTag.serializer().descriptor,
+            SchemaContract.request("/api/v1/ledgers/{ledgerId}/tags", "post"),
+            request = true,
+        ),
+    )
+
+    @Test
+    fun aCreateTagSendsOnlyTheName() {
+        assertEquals("""{"name":"Trip"}""", ApiJson.encodeToString(CreateTag.serializer(), CreateTag("Trip")))
+    }
+
+    @Test
     fun everyCategoryWriteReturnsTheSameShape() {
         for ((path, status) in listOf(
             "/api/v1/ledgers/{ledgerId}/categories/{categoryId}" to "200",

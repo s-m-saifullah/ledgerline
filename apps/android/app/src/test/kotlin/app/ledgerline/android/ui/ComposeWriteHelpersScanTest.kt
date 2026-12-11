@@ -39,6 +39,13 @@ class ComposeWriteHelpersScanTest {
     }
 
     @Test
+    fun theEditorKeepsItsTagKeysWithWriteKeysToo() {
+        val source = text("ui/editor/EditorViewModel.kt")
+        assertTrue("the editor uses WriteKeys for a new tag", Regex("""WriteKeys\("tag"\)""").containsMatchIn(source))
+        assertEquals("the editor makes keys in one way only", 2, Regex("""WriteKeys\(""").findAll(source).count())
+    }
+
+    @Test
     fun aStaleAnswerIsRecognisedInOnePlace() {
         assertEquals("the 409/404 test is written once", 1, count("""== 409"""))
         assertTrue(Regex("""\.isStale\(\)""").containsMatchIn(text("ui/categories/CategoriesViewModel.kt")))

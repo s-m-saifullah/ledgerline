@@ -24,6 +24,8 @@ fun SyncCategory.toRow(ledgerId: String) = CategoryRow(
 /** A category the API returned from a write, as the mirror stores it (live: a write never returns a tombstone). */
 fun Category.toRow() = CategoryRow(ledgerId, id, version, createdAt, updatedAt, null, parentId, name, kind, icon, color, sortOrder, archivedAt)
 
+fun app.ledgerline.api.Tag.toRow() = TagRow(ledgerId, id, version, createdAt, updatedAt, null, name, archivedAt)
+
 fun SyncTag.toRow(ledgerId: String) = TagRow(ledgerId, id, version, createdAt, updatedAt, deletedAt, name, archivedAt)
 
 fun SyncCurrency.toRow(ledgerId: String) = CurrencyRow(ledgerId, id, version, createdAt, updatedAt, deletedAt, code)

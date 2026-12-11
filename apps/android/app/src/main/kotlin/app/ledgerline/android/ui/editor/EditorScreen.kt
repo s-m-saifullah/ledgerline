@@ -23,6 +23,7 @@ fun EditorScreen(target: EditorTarget, session: String, onClose: () -> Unit, vie
     // Only this opening's state counts: the view model may still hold the last opening's (for example a finished save).
     val state = latest?.takeIf { it.session == session }
     val newCategory by viewModel.newCategory.collectAsStateWithLifecycle()
+    val tagCreation by viewModel.tagCreation.collectAsStateWithLifecycle()
     BackHandler(onBack = onClose)
     LaunchedEffect(state?.done) { if (state?.done == true) onClose() }
     val title = when {
@@ -39,6 +40,7 @@ fun EditorScreen(target: EditorTarget, session: String, onClose: () -> Unit, vie
         toggleNewCategory = viewModel::toggleNewCategory,
         setNewCategoryName = viewModel::setNewCategoryName,
         createCategory = viewModel::createCategory,
+        createTag = viewModel::createTag,
     )
-    Scaffold { padding -> EditorContent(state, newCategory, title, actions, Modifier.padding(padding).imePadding()) }
+    Scaffold { padding -> EditorContent(state, newCategory, title, actions, Modifier.padding(padding).imePadding(), tagCreation) }
 }

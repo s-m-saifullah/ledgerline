@@ -12,6 +12,7 @@ import app.ledgerline.android.mirror.page
 import app.ledgerline.android.mirror.syncCategory
 import app.ledgerline.android.mirror.toRows
 import app.ledgerline.android.online.CategoryWrites
+import app.ledgerline.android.online.TagWrites
 import app.ledgerline.android.outbox.FakeServer
 import app.ledgerline.android.outbox.FakeWallClock
 import app.ledgerline.android.outbox.PushEngine
@@ -92,7 +93,7 @@ class NewCategoryInEditorTest {
         val sync = SyncCoordinator(harness.session, SyncRunner(engine, PushEngine(FakeServer(), outbox, lock), FakeLookup(), choice, harness.session), engine, FakeScheduler(), choice, FakeClock())
         return EditorViewModel(
             database.reads(), database.dao(), LedgerView(database.reads(), database.dao(), database.outbox()), outbox, sync, memory,
-            FakeWallClock(Instant.parse("2026-10-22T15:00:00Z")), writes,
+            FakeWallClock(Instant.parse("2026-10-22T15:00:00Z")), writes, TagWrites(harness.writer(), MirrorStore(database)),
         )
     }
 
