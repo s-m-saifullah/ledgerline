@@ -47,7 +47,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -311,7 +311,7 @@ private fun EditorBody(state: EditorState, newCategory: NewCategory?, actions: E
  */
 @Composable
 private fun TagPickerContent(state: EditorState, form: EditorForm, actions: EditorActions, tagCreation: TagCreation, close: () -> Unit) {
-    val context = LocalContext.current
+    val resources = LocalResources.current
     // Done without an error: the tag is made and chosen, so the sheet has nothing more to do.
     var wasCreating by remember { mutableStateOf(false) }
     LaunchedEffect(tagCreation) {
@@ -322,13 +322,13 @@ private fun TagPickerContent(state: EditorState, form: EditorForm, actions: Edit
         searchLabel = stringResource(R.string.editor_tag_search),
         label = { typed ->
             when (val check = checkTagName(typed, state.knownTags)) {
-                is TagNameCheck.Free -> context.getString(R.string.editor_tag_create, check.name)
+                is TagNameCheck.Free -> resources.getString(R.string.editor_tag_create, check.name)
                 // An archived tag's name still gets the row: the answer to it says why (the server counts archived names).
-                is TagNameCheck.Taken -> if (check.archived) context.getString(R.string.editor_tag_create, typed) else null
+                is TagNameCheck.Taken -> if (check.archived) resources.getString(R.string.editor_tag_create, typed) else null
                 TagNameCheck.Blank, TagNameCheck.Invalid -> null
             }
         },
-        invalid = { typed -> if (checkTagName(typed, state.knownTags) == TagNameCheck.Invalid) context.getString(R.string.editor_tag_invalid) else null },
+        invalid = { typed -> if (checkTagName(typed, state.knownTags) == TagNameCheck.Invalid) resources.getString(R.string.editor_tag_invalid) else null },
         onCreate = actions.createTag,
         creating = tagCreation.creating,
         creatingLabel = stringResource(R.string.editor_tag_creating),
