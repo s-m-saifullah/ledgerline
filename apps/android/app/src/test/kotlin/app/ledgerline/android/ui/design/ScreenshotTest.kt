@@ -821,7 +821,7 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
         tagRowFixture(5, "A tag with a rather long name that must wrap"), tagRowFixture(6, "old project", archived = true), tagRowFixture(7, "2024 taxes", archived = true),
     )
     private val tagUsage = mapOf("tag-1" to 128, "tag-2" to 14, "tag-3" to 1, "tag-4" to 0, "tag-5" to 3, "tag-6" to 9, "tag-7" to 41)
-    private val tagActions = app.ledgerline.android.ui.tags.TagsActions({}, {}, {}, {}, {}, {}, {}, {})
+    private val tagActions = app.ledgerline.android.ui.tags.TagsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
 
     private fun tagsShot(
         name: String,

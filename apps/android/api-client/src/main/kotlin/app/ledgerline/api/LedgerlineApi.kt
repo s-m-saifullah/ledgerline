@@ -119,6 +119,39 @@ interface LedgerlineApi {
         @Body body: CreateTag,
     ): Tag
 
+    @PATCH("api/v1/ledgers/{ledgerId}/tags/{tagId}")
+    suspend fun updateTag(
+        @Path("ledgerId") ledgerId: String,
+        @Path("tagId") tagId: String,
+        @Header("Idempotency-Key") key: String,
+        @Body body: UpdateTag,
+    ): Tag
+
+    @POST("api/v1/ledgers/{ledgerId}/tags/{tagId}/archive")
+    suspend fun archiveTag(
+        @Path("ledgerId") ledgerId: String,
+        @Path("tagId") tagId: String,
+        @Header("Idempotency-Key") key: String,
+        @Body body: ExpectedVersion,
+    ): Tag
+
+    @POST("api/v1/ledgers/{ledgerId}/tags/{tagId}/unarchive")
+    suspend fun unarchiveTag(
+        @Path("ledgerId") ledgerId: String,
+        @Path("tagId") tagId: String,
+        @Header("Idempotency-Key") key: String,
+        @Body body: ExpectedVersion,
+    ): Tag
+
+    /** Deletes a tag (a soft delete); the server answers 204, and refuses while a live entry still carries it. */
+    @HTTP(method = "DELETE", path = "api/v1/ledgers/{ledgerId}/tags/{tagId}", hasBody = true)
+    suspend fun deleteTag(
+        @Path("ledgerId") ledgerId: String,
+        @Path("tagId") tagId: String,
+        @Header("Idempotency-Key") key: String,
+        @Body body: ExpectedVersion,
+    )
+
     @PATCH("api/v1/ledgers/{ledgerId}/categories/{categoryId}")
     suspend fun updateCategory(
         @Path("ledgerId") ledgerId: String,

@@ -13,6 +13,7 @@ import app.ledgerline.android.overlay.LedgerView
 import app.ledgerline.android.sync.SyncCoordinator
 import app.ledgerline.android.ui.editor.TagNameCheck
 import app.ledgerline.api.CreateTag
+import app.ledgerline.api.UpdateTag
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -28,8 +29,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * Tags (ADR 0043, tags PRs): the list reads the phone's own copy, so it works offline; adding goes online as one
- * idempotent call (the same `TagWrites` the editor's "Create tag" uses). A write keeps its Idempotency-Key for the same
+ * Tags (ADR 0043, tags PRs): the list reads the phone's own copy, so it works offline; adding, renaming, archiving and
+ * deleting go online as one idempotent call each (the same `TagWrites` the editor's "Create tag" uses). A write keeps its Idempotency-Key for the same
  * change, so a reply lost on the way and a second tap cannot make two tags; a changed name gets a new key.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -77,29 +78,102 @@ class TagsViewModel @Inject constructor(
 
     fun dismissNotice() = _view.update { it.copy(notice = null) }
 
+    /** A row was tapped: its actions. */
+    fun openMenu(tag: TagRow) {
+        if (_view.value.saving) return
+        _view.update { it.copy(menu = tag, error = null, notice = null) }
+    }
+
+    fun closeMenu() = _view.update { it.copy(menu = null) }
+
+    /** Rename swaps the actions for the name sheet, holding the tag at the version the phone has now. */
+    fun startRename(tag: TagRow) {
+        if (_view.value.saving) return
+        _view.update { it.copy(form = TagForm(tag.name, tag), menu = null, error = null, notice = null) }
+    }
+
     /**
-     * Makes the tag the sheet names, the web's way and the editor's: the same rules before anything is sent (so a name that
-     * breaks them, or that any tag has, archived ones too, sends nothing), then one idempotent call.
+     * Makes the tag the sheet names, or renames the one it was opened for, the web's way and the editor's: the same rules
+     * before anything is sent (so a name that breaks them, or that another tag has, archived ones too, sends nothing), then
+     * one idempotent call.
      */
     fun save() {
         val v = _view.value
         val form = v.form ?: return
         if (v.saving) return
         val name = (tagFormCheck(form, items.value.orEmpty()) as? TagNameCheck.Free)?.name ?: return
+        if (!form.changed) return
         val ledgerId = ledger.value ?: return
-        val key = keys.keyFor("create|$name")
+        val editing = form.editing
+        if (editing == null) {
+            val key = keys.keyFor("create|$name")
+            run(TagNotice.Added(name)) { writes.create(ledgerId, key, CreateTag(name)) }
+        } else {
+            val key = keys.keyFor("update|${editing.id}|${editing.version}|$name")
+            run(TagNotice.Renamed(name)) { writes.update(ledgerId, editing.id, key, UpdateTag(name, editing.version)) }
+        }
+    }
+
+    /** Archiving is reversible and keeps the tag on its transactions, so, as on the web, it asks nothing. */
+    fun archive(tag: TagRow) {
+        if (_view.value.saving) return
+        val ledgerId = ledger.value ?: return
+        val key = keys.keyFor("archive|${tag.id}|${tag.version}")
+        _view.update { it.copy(menu = null) }
+        run(TagNotice.Archived(tag.name)) { writes.archive(ledgerId, tag.id, key, tag.version) }
+    }
+
+    fun unarchive(tag: TagRow) {
+        if (_view.value.saving) return
+        val ledgerId = ledger.value ?: return
+        val key = keys.keyFor("unarchive|${tag.id}|${tag.version}")
+        _view.update { it.copy(menu = null) }
+        run(TagNotice.Unarchived(tag.name)) { writes.unarchive(ledgerId, tag.id, key, tag.version) }
+    }
+
+    /**
+     * Opens the delete question. The phone looks first at how many transactions carry the tag, the unsent changes counted
+     * (the same number as the row's); with any, the question says so and nothing is sent. The server refuses too (409).
+     */
+    fun askDelete(tag: TagRow) {
+        if (_view.value.saving) return
+        _view.update { it.copy(menu = null, error = null, notice = null, deleteAsk = DeleteAsk(tag, usage.value[tag.id] ?: 0)) }
+    }
+
+    fun dismissDeleteAsk() = _view.update { it.copy(deleteAsk = null) }
+
+    /** Deletes the tag the question is about, when nothing stopped it. */
+    fun confirmDelete() {
+        if (_view.value.saving) return
+        val ask = _view.value.deleteAsk ?: return
+        if (ask.uses > 0) return
+        val ledgerId = ledger.value ?: return
+        val key = keys.keyFor("delete|${ask.tag.id}|${ask.tag.version}")
+        _view.update { it.copy(deleteAsk = null) }
+        run(TagNotice.Deleted(ask.tag.name)) { writes.delete(ledgerId, ask.tag, key) }
+    }
+
+    /** From a question that says the tag is in use: go on to archiving it, which keeps its history. */
+    fun archiveInstead() {
+        val ask = _view.value.deleteAsk?.takeIf { it.canArchiveInstead } ?: return
+        _view.update { it.copy(deleteAsk = null) }
+        archive(ask.tag)
+    }
+
+    private fun run(done: TagNotice, call: suspend () -> Written<*>) {
         _view.update { it.copy(saving = true, error = null, notice = null) }
         viewModelScope.launch {
-            val result = writes.create(ledgerId, key, CreateTag(name))
+            val result = call()
             _view.update { now ->
                 if (result is Written.Done) {
                     keys.clear()
-                    now.copy(saving = false, form = null, notice = TagNotice.Added(result.value.name))
+                    now.copy(saving = false, form = null, notice = done)
                 } else {
                     now.copy(saving = false, error = result.toWriteError())
                 }
             }
-            // A name taken meanwhile (409) or a ledger changed elsewhere: bring this phone up to date.
+            // A version that moved on (an edit elsewhere), a name taken meanwhile or a tag already gone answers 409 or 404:
+            // bring this phone up to date.
             if (result.isStale()) sync.pullNow()
         }
     }

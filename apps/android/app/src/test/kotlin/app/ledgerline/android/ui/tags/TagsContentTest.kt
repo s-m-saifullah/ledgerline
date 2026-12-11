@@ -55,6 +55,15 @@ class TagsContentTest {
         closeForm = { log += "close" },
         toggleArchived = { log += "fold" },
         open = { log += "open:${it.name}" },
+        closeMenu = { log += "closeMenu" },
+        viewEntries = { log += "view:${it.name}" },
+        rename = { log += "rename:${it.name}" },
+        archive = { log += "archive:${it.name}" },
+        unarchive = { log += "unarchive:${it.name}" },
+        askDelete = { log += "askDelete:${it.name}" },
+        confirmDelete = { log += "confirmDelete" },
+        dismissDeleteAsk = { log += "dismissDelete" },
+        archiveInstead = { log += "archiveInstead" },
     )
 
     private fun show(
@@ -148,6 +157,174 @@ class TagsContentTest {
         compose.onNodeWithContentDescription("Add tag").performClick()
         compose.onNodeWithText("Tags").assertExists()
         assertEquals(listOf("search:tr", "add"), log)
+    }
+
+    // The sheet of a tag's actions and the questions.
+
+    private val work = items[0]
+    private val old = items[2]
+
+    private fun showMenu(tag: TagRow) = show(view = TagsView(menu = tag))
+
+    @Test
+    fun anActiveTagsSheetHasViewRenameArchiveAndDeleteInThatOrder() {
+        showMenu(work)
+        for (label in listOf("View transactions", "Rename", "Archive", "Delete")) compose.onNodeWithText(label).assertExists()
+        compose.onNodeWithText("Unarchive").assertDoesNotExist()
+        // The title of the sheet is the tag's name (the row behind it has the name as well).
+        compose.onAllNodesWithText("work").assertCountEquals(2)
+    }
+
+    @Test
+    fun anArchivedTagsSheetHasUnarchiveInPlaceOfArchive() {
+        showMenu(old)
+        compose.onNodeWithText("Unarchive").assertExists()
+        compose.onNodeWithText("Archive").assertDoesNotExist()
+        for (label in listOf("View transactions", "Rename", "Delete")) compose.onNodeWithText(label).assertExists()
+    }
+
+    @Test
+    fun eachActionInTheSheetReportsItsTagAndDeleteIsTheOnlyRedOne() {
+        showMenu(work)
+        compose.onNodeWithText("View transactions").performClick()
+        compose.onNodeWithText("Rename").performClick()
+        compose.onNodeWithText("Archive").performClick()
+        compose.onNodeWithText("Delete").performClick()
+        assertEquals(listOf("view:work", "rename:work", "archive:work", "askDelete:work"), log)
+    }
+
+    @Test
+    fun unarchiveReportsItsTag() {
+        showMenu(old)
+        compose.onNodeWithText("Unarchive").performClick()
+        assertEquals(listOf("unarchive:old"), log)
+    }
+
+    @Test
+    fun noSheetWhileNoMenuIsOpen() {
+        show()
+        compose.onNodeWithText("View transactions").assertDoesNotExist()
+    }
+
+    @Test
+    fun deletingAnUnusedTagAsksAndOnlyTheConfirmButtonGoesAhead() {
+        show(view = TagsView(deleteAsk = DeleteAsk(old, 0)))
+        compose.onNodeWithText("Delete this tag?").assertExists()
+        compose.onNodeWithText("Delete old? This tag has no Undo; archive it to keep it instead.").assertExists()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNode(hasText("Delete") and hasClickAction()).performClick()
+        assertEquals(listOf("dismissDelete", "confirmDelete"), log)
+    }
+
+    @Test
+    fun aTagInUseSaysHowManyTransactionsAndOffersToArchiveInstead() {
+        show(view = TagsView(deleteAsk = DeleteAsk(work, 12)))
+        compose.onNodeWithText("Can't delete this tag").assertExists()
+        compose.onNodeWithText("work is on 12 transactions, so it can't be deleted.").assertExists()
+        compose.onNodeWithText("Archive it to hide it instead.").assertExists()
+        compose.onNodeWithText("Delete this tag?").assertDoesNotExist()
+        compose.onNodeWithText("Archive instead").performClick()
+        compose.onNodeWithText("Close").performClick()
+        assertEquals(listOf("archiveInstead", "dismissDelete"), log)
+    }
+
+    @Test
+    fun oneTransactionReadsInTheSingular() {
+        show(view = TagsView(deleteAsk = DeleteAsk(work, 1)))
+        compose.onNodeWithText("work is on 1 transaction, so it can't be deleted.").assertExists()
+    }
+
+    @Test
+    fun anArchivedTagInUseOnlyHasCloseAndNoAdviceToArchive() {
+        show(view = TagsView(deleteAsk = DeleteAsk(old, 3)))
+        compose.onNodeWithText("old is on 3 transactions, so it can't be deleted.").assertExists()
+        compose.onNodeWithText("Archive it to hide it instead.").assertDoesNotExist()
+        compose.onNodeWithText("Archive instead").assertDoesNotExist()
+        compose.onNodeWithText("Close").performClick()
+        assertEquals(listOf("dismissDelete"), log)
+    }
+
+    @Test
+    fun everyKindOfNoticeIsSaid() {
+        val notices = listOf(
+            TagNotice.Added("a") to "Added a.",
+            TagNotice.Renamed("b") to "Renamed to b.",
+            TagNotice.Archived("c") to "Archived c. It stays on its transactions.",
+            TagNotice.Unarchived("d") to "Unarchived d.",
+            TagNotice.Deleted("e") to "Deleted e.",
+        )
+        var view by mutableStateOf(TagsView(notice = notices[0].first))
+        compose.setContent { TagsContent(view, tagGroups(items, ""), usage, items, actions(), 0.dp, Modifier.requiredHeight(3000.dp)) }
+        for ((notice, text) in notices) {
+            view = TagsView(notice = notice)
+            compose.waitForIdle()
+            compose.onNodeWithText(text).assertExists()
+        }
+    }
+
+    @Test
+    fun aRefusalWithNoSheetOpenIsSaidUnderTheBarInRed() {
+        show(view = TagsView(error = WriteError.Rejected("This tag is already archived.")))
+        compose.onNodeWithText("This tag is already archived.").assertExists()
+    }
+
+    @Test
+    fun aRefusalWithTheSheetOpenIsSaidOnlyInTheSheet() {
+        show(view = TagsView(form = TagForm("Holiday"), error = WriteError.Offline))
+        compose.onAllNodesWithText("Needs a connection.").assertCountEquals(1)
+    }
+
+    @Test
+    fun aViewersRefusalIsSaidUnderTheBarToo() {
+        show(view = TagsView(error = WriteError.Forbidden))
+        compose.onNodeWithText("Your account can't change tags in this ledger.").assertExists()
+    }
+
+    // The Rename sheet.
+
+    @Test
+    fun theRenameSheetHasItsOwnTitleTheCurrentNameAndASaveButtonThatIsOffUntilTheNameChanges() {
+        showForm(TagForm("work", work))
+        compose.onNodeWithText("Rename tag").assertExists()
+        compose.onNodeWithText("Add tag").assertDoesNotExist()
+        compose.onNode(hasText("Save") and hasClickAction()).assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Name").assertExists()
+    }
+
+    @Test
+    fun aChangedNameTurnsSaveOnAndSaveReports() {
+        showForm(TagForm("office", work))
+        compose.onNode(hasText("Save") and hasClickAction()).assertIsEnabled()
+        compose.onNode(hasText("Save") and hasClickAction()).performClick()
+        assertEquals(listOf("save"), log)
+    }
+
+    @Test
+    fun aChangeOfCaseAloneIsAChangeAndItsOwnNameIsNotTaken() {
+        showForm(TagForm("Work", work))
+        compose.onNode(hasText("Save") and hasClickAction()).assertIsEnabled()
+        compose.onNodeWithText("A tag with this name already exists, including archived tags.").assertDoesNotExist()
+    }
+
+    @Test
+    fun anotherTagsNameIsTakenWhileRenaming() {
+        showForm(TagForm("TRIP", work))
+        compose.onNodeWithText("A tag with this name already exists, including archived tags.").assertExists()
+        compose.onNode(hasText("Save") and hasClickAction()).assertIsNotEnabled()
+    }
+
+    @Test
+    fun aRenameThatBreaksTheRulesSaysSo() {
+        showForm(TagForm("a,b", work))
+        compose.onNodeWithText("Tag names have 1–40 characters, no , or ;").assertExists()
+        compose.onNode(hasText("Save") and hasClickAction()).assertIsNotEnabled()
+    }
+
+    @Test
+    fun whileRenamingTheButtonSaysSaving() {
+        showForm(TagForm("office", work), saving = true)
+        compose.onNode(hasText("Saving…") and hasClickAction()).assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Name").assertIsNotEnabled()
     }
 
     @Test

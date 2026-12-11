@@ -13,8 +13,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /**
  * Tags, opened from More. The system Back gesture closes an open form first, then returns to More. Pulling down syncs
- * again (the list reads the phone's own copy, so a sync is what brings changes made elsewhere). A tag's row opens
- * Transactions narrowed to it ([onViewEntries]).
+ * again (the list reads the phone's own copy, so a sync is what brings changes made elsewhere). A tag's row opens its
+ * actions; the first of them opens Transactions narrowed to the tag ([onViewEntries]).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -31,7 +31,14 @@ fun TagsScreen(
     val groups by viewModel.groups.collectAsStateWithLifecycle()
     val items by viewModel.items.collectAsStateWithLifecycle()
     val usage by viewModel.usage.collectAsStateWithLifecycle()
-    BackHandler { if (view.form != null) viewModel.closeForm() else onBack() }
+    BackHandler {
+        when {
+            view.form != null -> viewModel.closeForm()
+            view.deleteAsk != null -> viewModel.dismissDeleteAsk()
+            view.menu != null -> viewModel.closeMenu()
+            else -> onBack()
+        }
+    }
     PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = modifier) {
         TagsContent(
             view = view,
@@ -46,7 +53,19 @@ fun TagsScreen(
                 save = viewModel::save,
                 closeForm = viewModel::closeForm,
                 toggleArchived = viewModel::toggleArchived,
-                open = { tag -> onViewEntries(tag.id) },
+                open = viewModel::openMenu,
+                closeMenu = viewModel::closeMenu,
+                viewEntries = { tag ->
+                    viewModel.closeMenu()
+                    onViewEntries(tag.id)
+                },
+                rename = viewModel::startRename,
+                archive = viewModel::archive,
+                unarchive = viewModel::unarchive,
+                askDelete = viewModel::askDelete,
+                confirmDelete = viewModel::confirmDelete,
+                dismissDeleteAsk = viewModel::dismissDeleteAsk,
+                archiveInstead = viewModel::archiveInstead,
             ),
             bottomSpace = bottomSpace,
             modifier = Modifier.fillMaxSize(),

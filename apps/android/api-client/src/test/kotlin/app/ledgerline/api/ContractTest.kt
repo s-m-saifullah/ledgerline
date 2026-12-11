@@ -85,6 +85,40 @@ class ContractTest {
     }
 
     @Test
+    fun everyTagWriteReturnsTheSameShape() {
+        for ((path, method) in listOf(
+            "/api/v1/ledgers/{ledgerId}/tags/{tagId}" to "patch",
+            "/api/v1/ledgers/{ledgerId}/tags/{tagId}/archive" to "post",
+            "/api/v1/ledgers/{ledgerId}/tags/{tagId}/unarchive" to "post",
+        )) {
+            assertMatches(SchemaContract.differences(Tag.serializer().descriptor, SchemaContract.response(path, method, "200")))
+        }
+    }
+
+    @Test
+    fun theTagRequestsMatch() {
+        assertMatches(
+            SchemaContract.differences(
+                UpdateTag.serializer().descriptor,
+                SchemaContract.request("/api/v1/ledgers/{ledgerId}/tags/{tagId}", "patch"),
+                request = true,
+            ),
+        )
+        for ((path, method) in listOf(
+            "/api/v1/ledgers/{ledgerId}/tags/{tagId}" to "delete",
+            "/api/v1/ledgers/{ledgerId}/tags/{tagId}/archive" to "post",
+            "/api/v1/ledgers/{ledgerId}/tags/{tagId}/unarchive" to "post",
+        )) {
+            assertMatches(SchemaContract.differences(ExpectedVersion.serializer().descriptor, SchemaContract.request(path, method), request = true))
+        }
+    }
+
+    @Test
+    fun aRenameSendsTheNameAndTheVersion() {
+        assertEquals("""{"name":"Trip","expectedVersion":3}""", ApiJson.encodeToString(UpdateTag.serializer(), UpdateTag("Trip", 3)))
+    }
+
+    @Test
     fun everyCategoryWriteReturnsTheSameShape() {
         for ((path, status) in listOf(
             "/api/v1/ledgers/{ledgerId}/categories/{categoryId}" to "200",
