@@ -14,6 +14,7 @@ import app.ledgerline.android.overlay.LedgerView
 import app.ledgerline.android.overlay.ShownLine
 import app.ledgerline.android.overlay.attentionItem
 import app.ledgerline.android.mirror.PullResult
+import app.ledgerline.android.mirror.TagRow
 import app.ledgerline.android.server.ServerAddressStore
 import app.ledgerline.android.session.ClientsProvider
 import app.ledgerline.android.session.SessionEnd
@@ -92,6 +93,11 @@ class SignedInViewModel @Inject constructor(
     /** The mirrored categories, for More's counts (null until the mirror has a ledger). */
     val categories: StateFlow<List<CategoryRow>?> = ledger
         .flatMapLatest { id -> if (id == null) flowOf(null) else reads.liveCategories(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** The mirrored tags, for More's count (null until the mirror has a ledger). */
+    val tags: StateFlow<List<TagRow>?> = ledger
+        .flatMapLatest { id -> if (id == null) flowOf(null) else reads.liveTags(id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** When the filters last changed: what a chosen time counts from. */

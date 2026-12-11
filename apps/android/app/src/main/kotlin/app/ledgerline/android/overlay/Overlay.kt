@@ -186,6 +186,23 @@ fun balanceChanges(mirror: List<ShownEntry>, shown: Map<String, ShownEntry?>): M
     return change.filterValues { it != 0L }
 }
 
+/** How much each tag's count of entries changes once the unsent changes are applied (a transfer is one entry). */
+fun tagUsageChanges(mirror: List<ShownEntry>, shown: Map<String, ShownEntry?>): Map<String, Int> {
+    // An entry is its transfer when it has one: both legs carry the same tags and count as one.
+    fun tagsByEntry(entries: List<ShownEntry>) =
+        entries.groupBy { it.transferId ?: it.id }.mapValues { (_, legs) -> legs.flatMap { it.tagIds }.toSet() }
+    val before = tagsByEntry(mirror)
+    val after = tagsByEntry(shown.values.filterNotNull())
+    val change = mutableMapOf<String, Int>()
+    for (entry in before.keys + after.keys) {
+        val was = before[entry].orEmpty()
+        val now = after[entry].orEmpty()
+        for (tag in now - was) change.merge(tag, 1, Int::plus)
+        for (tag in was - now) change.merge(tag, -1, Int::plus)
+    }
+    return change
+}
+
 /** The order of the entries list (the same as the SQL list): newest date, then time (none last), then creation. */
 val NewestFirst: Comparator<ShownEntry> =
     compareByDescending<ShownEntry> { it.date }

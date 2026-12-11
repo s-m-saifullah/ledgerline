@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.ledgerline.android.R
 import app.ledgerline.android.mirror.CategoryRow
+import app.ledgerline.android.mirror.TagRow
 import app.ledgerline.android.online.Online
 import app.ledgerline.android.ui.design.CardGap
 import app.ledgerline.android.ui.design.GroupedListCard
@@ -35,6 +36,7 @@ class MoreActions(
     val openClients: () -> Unit,
     val openLoans: () -> Unit,
     val openCategories: () -> Unit,
+    val openTags: () -> Unit,
     val openSettings: () -> Unit,
 )
 
@@ -49,11 +51,13 @@ data class MoreSummary(
     val lent: Money? = null,
     val categoryGroups: Int? = null,
     val categorySubs: Int = 0,
+    /** The active tags, from the phone's own copy (null until the mirror has a ledger). */
+    val tags: Int? = null,
     val version: String = "",
 )
 
 /** The summary for More from Home's answer and the mirrored categories (archived and deleted ones are not counted). */
-fun moreSummary(home: Online<HomeSummary>, categories: List<CategoryRow>?, version: String): MoreSummary {
+fun moreSummary(home: Online<HomeSummary>, categories: List<CategoryRow>?, version: String, tags: List<TagRow>? = null): MoreSummary {
     val ready = (home as? Online.Ready)?.value
     val live = categories?.filter { it.deletedAt == null && it.archivedAt == null }
     return MoreSummary(
@@ -62,6 +66,7 @@ fun moreSummary(home: Online<HomeSummary>, categories: List<CategoryRow>?, versi
         lent = ready?.loans?.lent,
         categoryGroups = live?.count { it.parentId == null },
         categorySubs = live?.count { it.parentId != null } ?: 0,
+        tags = tags?.count { it.deletedAt == null && it.archivedAt == null },
         version = version,
     )
 }
@@ -124,6 +129,16 @@ fun MoreContent(
                             },
                             null,
                             actions.openCategories,
+                        )
+                    }
+                    row {
+                        MoreRow(
+                            R.drawable.ic_hash,
+                            stringResource(R.string.more_tags_title),
+                            summary.tags?.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.more_tag_count, it, it) }
+                                ?: stringResource(R.string.more_tags_detail),
+                            null,
+                            actions.openTags,
                         )
                     }
                     row {

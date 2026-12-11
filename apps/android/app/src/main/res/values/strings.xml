@@ -563,6 +563,33 @@
     <string name="updates_notice_detail">See what\'s new</string>
     <string name="updates_notice_dismiss">Dismiss the update notice</string>
 
+    <string name="more_tags_title">Tags</string>
+    <string name="more_tags_detail">Label your transactions</string>
+    <plurals name="more_tag_count">
+        <item quantity="one">%d tag</item>
+        <item quantity="other">%d tags</item>
+    </plurals>
+    <string name="tags_title">Tags</string>
+    <string name="tags_add">Add tag</string>
+    <string name="tags_search">Search tags</string>
+    <string name="tags_opening">Opening your tags…</string>
+    <string name="tags_empty">No tags yet.</string>
+    <string name="tags_none_match">No matching tags.</string>
+    <plurals name="tag_uses">
+        <item quantity="one">%d transaction</item>
+        <item quantity="other">%d transactions</item>
+    </plurals>
+    <plurals name="tags_archived_fold">
+        <item quantity="one">%d archived</item>
+        <item quantity="other">%d archived</item>
+    </plurals>
+    <string name="tag_form_add_title">Add tag</string>
+    <string name="tag_name">Name</string>
+    <string name="tag_save_add">Add tag</string>
+    <string name="tag_saving">Adding…</string>
+    <string name="tag_notice_added">Added %1$s.</string>
+    <string name="tag_name_taken">A tag with this name already exists, including archived tags.</string>
+    <string name="tag_open_for">Show transactions tagged %1$s</string>
     <string name="more_categories_title">Categories</string>
     <string name="more_categories_detail">Income and expense groups</string>
     <string name="categories_title">Categories</string>

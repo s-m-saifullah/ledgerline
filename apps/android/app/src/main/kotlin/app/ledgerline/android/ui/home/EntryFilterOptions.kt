@@ -25,6 +25,9 @@ internal fun filterOptions(accounts: List<AccountBalance>, categories: List<Cate
 /** Home's "Show the pending entries": Transactions narrowed to what the balance leaves out. */
 internal val PendingEntries = EntryFilters(status = "pending")
 
+/** The Tags screen's "show transactions": Transactions narrowed to one tag (every date, as the web's link). */
+internal fun tagEntries(tagId: String) = EntryFilters(tagId = tagId)
+
 /**
  * An Insights spending row's entries: that category alone (its subcategories have rows of their own, and a main
  * category's "directly in" row means its own entries) for the whole month shown, as the web's links.

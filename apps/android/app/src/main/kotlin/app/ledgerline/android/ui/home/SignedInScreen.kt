@@ -52,6 +52,7 @@ import app.ledgerline.android.ui.budgets.BudgetsContent
 import app.ledgerline.android.ui.budgets.BudgetsViewModel
 import app.ledgerline.android.ui.budgets.limitActions
 import app.ledgerline.android.ui.categories.CategoriesScreen
+import app.ledgerline.android.ui.tags.TagsScreen
 import app.ledgerline.android.ui.clients.ClientsScreen
 import app.ledgerline.android.ui.design.LinkButton
 import app.ledgerline.android.ui.design.ScreenMargin
@@ -252,6 +253,11 @@ fun SignedInScreen(
             Tab.More -> when (moreOpen) {
                 "clients" -> ClientsScreen(line.running, viewModel::refresh, onBack = { moreOpen = null }, modifier = inside)
                 "categories" -> CategoriesScreen(line.running, viewModel::refresh, onBack = { moreOpen = null }, bottomSpace = ListBottomSpace, modifier = inside)
+                "tags" -> TagsScreen(
+                    line.running, viewModel::refresh, onBack = { moreOpen = null },
+                    onViewEntries = { tagId -> openEntries(tagEntries(tagId)) },
+                    bottomSpace = ListBottomSpace, modifier = inside,
+                )
                 "loans" -> LoansScreen(line.running, viewModel::refresh, onBack = { moreOpen = null }, modifier = inside)
                 "settings" -> SettingsScreen(
                     viewModel,
@@ -266,11 +272,12 @@ fun SignedInScreen(
                 )
                 "update" -> UpdateScreen(onBack = { moreOpen = "settings" }, bottomSpace = ListBottomSpace, modifier = inside)
                 else -> MoreContent(
-                    MoreActions({ moreOpen = "clients" }, { moreOpen = "loans" }, { moreOpen = "categories" }, { moreOpen = "settings" }),
+                    MoreActions({ moreOpen = "clients" }, { moreOpen = "loans" }, { moreOpen = "categories" }, { moreOpen = "tags" }, { moreOpen = "settings" }),
                     moreSummary(
                         home.month.collectAsStateWithLifecycle().value,
                         viewModel.categories.collectAsStateWithLifecycle().value,
                         BuildConfig.VERSION_NAME.removeSuffix("-debug"),
+                        viewModel.tags.collectAsStateWithLifecycle().value,
                     ),
                     ListBottomSpace,
                     inside,

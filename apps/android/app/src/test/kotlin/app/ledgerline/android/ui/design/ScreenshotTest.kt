@@ -729,11 +729,11 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
 
     @Test
     fun moreOffline() = shot("more-offline", Tab.More) {
-        MoreContent(MoreActions({}, {}, {}, {}), app.ledgerline.android.ui.more.MoreSummary(version = "0.1.4"), ListBottomSpace)
+        MoreContent(MoreActions({}, {}, {}, {}, {}), app.ledgerline.android.ui.more.MoreSummary(version = "0.1.4"), ListBottomSpace)
     }
 
     @Test
-    fun more() = shot("more", Tab.More) { MoreContent(MoreActions({}, {}, {}, {}), moreSummaryFixture, ListBottomSpace) }
+    fun more() = shot("more", Tab.More) { MoreContent(MoreActions({}, {}, {}, {}, {}), moreSummaryFixture, ListBottomSpace) }
 
     private val longNotes = "Check for updates from Settings, or let the app look when it opens.\n" +
         "- See what is new before you download.\n" +
@@ -787,7 +787,7 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
 
     @Test
     fun moreWithUpdateNotice() = shot("more-update", Tab.More) {
-        MoreContent(MoreActions({}, {}, {}, {}), moreSummaryFixture, ListBottomSpace, notice = { app.ledgerline.android.ui.update.UpdateNotice("0.1.3", {}, {}) })
+        MoreContent(MoreActions({}, {}, {}, {}, {}), moreSummaryFixture, ListBottomSpace, notice = { app.ledgerline.android.ui.update.UpdateNotice("0.1.3", {}, {}) })
     }
 
     private val categoryItems = listOf(
