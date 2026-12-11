@@ -559,6 +559,113 @@ class TagsViewModelTest {
     }
 
     @Test
+    fun nothingElseStartsWhileAWriteIsRunning() {
+        harness.delayMillis = 400
+        harness.route("$TagsRoute/${id(31)}/archive") { server(31, "trip", 2, archived = true) }
+        // A delete question is open when a write starts: confirming it must wait.
+        viewModel.askDelete(tagRow(32))
+        viewModel.archive(tagRow(31))
+        assertTrue(viewModel.view.value.saving)
+        viewModel.openMenu(tagRow(30))
+        viewModel.startRename(tagRow(30))
+        viewModel.askDelete(tagRow(30))
+        viewModel.confirmDelete()
+        assertNull(viewModel.view.value.menu)
+        assertNull(viewModel.view.value.form)
+        assertEquals(tagRow(32).id, viewModel.view.value.deleteAsk?.tag?.id)
+        finished()
+        assertEquals(1, harness.recorded.size)
+    }
+
+    @Test
+    fun openingASheetOrAQuestionClearsTheOldNoticeAndTheOldError() {
+        harness.route("$TagsRoute/${id(31)}/archive") { server(31, "trip", 2, archived = true) }
+        viewModel.archive(tagRow(31))
+        finished()
+        assertEquals(TagNotice.Archived("trip"), viewModel.view.value.notice)
+        viewModel.openMenu(tagRow(30))
+        assertNull(viewModel.view.value.notice)
+        harness.route("$TagsRoute/${id(30)}/archive") { problem(409, "This tag is already archived.") }
+        viewModel.archive(tagRow(30))
+        finished()
+        assertTrue(viewModel.view.value.error != null)
+        viewModel.askDelete(tagRow(32))
+        assertNull(viewModel.view.value.error)
+    }
+
+    @Test
+    fun startingARenameClearsTheOldNotice() {
+        harness.route("$TagsRoute/${id(31)}/archive") { server(31, "trip", 2, archived = true) }
+        viewModel.archive(tagRow(31))
+        finished()
+        assertEquals(TagNotice.Archived("trip"), viewModel.view.value.notice)
+        viewModel.startRename(tagRow(30))
+        assertNull(viewModel.view.value.notice)
+    }
+
+    private fun bumpVersion(n: Int) = runBlocking {
+        harness.database.dao().putTags(listOf(tagRow(n).copy(version = 2)))
+    }
+
+    @Test
+    fun everyWritesKeyFollowsTheVersionOfTheTagItIsFor() {
+        harness.route("$TagsRoute/${id(30)}") { harness.json(500, "{}") }
+        harness.route("$TagsRoute/${id(31)}/archive") { harness.json(500, "{}") }
+        harness.route("$TagsRoute/${id(32)}/unarchive") { harness.json(500, "{}") }
+        // The delete of an unused tag (the archived one) and the rename, the archive and the unarchive each fail once at version 1...
+        rename(30, "office")
+        finished()
+        viewModel.archive(tagRow(31))
+        finished()
+        viewModel.unarchive(tagRow(32))
+        finished()
+        viewModel.askDelete(tagRow(32))
+        harness.route("$TagsRoute/${id(32)}") { harness.json(500, "{}") }
+        viewModel.confirmDelete()
+        finished()
+        val before = harness.recorded.map { it.idempotencyKey }
+        assertEquals(4, before.distinct().size)
+        // ...then the tags change on the server (a pull brings version 2) and the same writes are tried again.
+        listOf(30, 31, 32).forEach { bumpVersion(it) }
+        harness.until { tagRow(30).version == 2 && tagRow(31).version == 2 && tagRow(32).version == 2 }
+        viewModel.closeForm()
+        rename(30, "office")
+        finished()
+        viewModel.archive(tagRow(31))
+        finished()
+        viewModel.unarchive(tagRow(32))
+        finished()
+        viewModel.askDelete(tagRow(32))
+        viewModel.confirmDelete()
+        finished()
+        val after = harness.recorded.map { it.idempotencyKey }.drop(4)
+        assertEquals(4, after.size)
+        assertEquals(emptySet<String?>(), before.toSet().intersect(after.toSet()))
+    }
+
+    @Test
+    fun archivingAndUnarchivingTheSameTagNeverShareAKey() {
+        harness.route("$TagsRoute/${id(31)}/archive") { harness.json(500, "{}") }
+        harness.route("$TagsRoute/${id(31)}/unarchive") { harness.json(500, "{}") }
+        viewModel.archive(tagRow(31))
+        finished()
+        viewModel.unarchive(tagRow(31))
+        finished()
+        val keys = harness.recorded.map { it.idempotencyKey }
+        assertEquals(2, keys.size)
+        assertNotEquals(keys[0], keys[1])
+    }
+
+    @Test
+    fun unarchivingClosesTheSheetItWasChosenIn() {
+        harness.route("$TagsRoute/${id(32)}/unarchive") { server(32, "old", 2) }
+        viewModel.openMenu(tagRow(32))
+        viewModel.unarchive(tagRow(32))
+        assertNull(viewModel.view.value.menu)
+        finished()
+    }
+
+    @Test
     fun anotherWriteClearsTheOldNoticeAndTheOldError() {
         harness.route("$TagsRoute/${id(31)}/archive") { server(31, "trip", 2, archived = true) }
         viewModel.archive(tagRow(31))

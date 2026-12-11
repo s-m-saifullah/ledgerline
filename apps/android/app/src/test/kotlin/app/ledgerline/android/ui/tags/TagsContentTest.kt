@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -171,6 +172,8 @@ class TagsContentTest {
         showMenu(work)
         for (label in listOf("View transactions", "Rename", "Archive", "Delete")) compose.onNodeWithText(label).assertExists()
         compose.onNodeWithText("Unarchive").assertDoesNotExist()
+        val tops = listOf("View transactions", "Rename", "Archive", "Delete").map { compose.onNodeWithText(it).getUnclippedBoundsInRoot().top }
+        assertEquals(tops.sorted(), tops)
         // The title of the sheet is the tag's name (the row behind it has the name as well).
         compose.onAllNodesWithText("work").assertCountEquals(2)
     }
