@@ -17,6 +17,7 @@ import app.ledgerline.android.ui.home.SignedInFrame
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import app.ledgerline.android.mirror.CategoryRow
+import app.ledgerline.android.mirror.TagRow
 import app.ledgerline.android.online.Online
 import app.ledgerline.android.ui.home.Tab
 import app.ledgerline.android.ui.privacy.LocalPrivacy
@@ -46,12 +47,13 @@ class MoreContentTest {
         lent = Money(89_189, "USD"),
         categoryGroups = 9,
         categorySubs = 18,
+        tags = 3,
         version = "0.1.4",
     )
 
     private class Taps {
         val opened = mutableListOf<String>()
-        fun actions() = MoreActions({ opened += "clients" }, { opened += "loans" }, { opened += "categories" }, { opened += "settings" })
+        fun actions() = MoreActions({ opened += "clients" }, { opened += "loans" }, { opened += "categories" }, { opened += "tags" }, { opened += "settings" })
     }
 
     private fun show(summary: MoreSummary, taps: Taps = Taps(), private: Boolean = false) = compose.setContent {
@@ -71,11 +73,11 @@ class MoreContentTest {
     }
 
     @Test
-    fun theTwoGroupsAreLabelledAndHoldAllFourDestinations() {
+    fun theTwoGroupsAreLabelledAndHoldAllFiveDestinations() {
         show(known)
         compose.onNodeWithText("RECEIVABLES AND LENDING").assertExists()
         compose.onNodeWithText("STRUCTURE AND PREFERENCES").assertExists()
-        listOf("Clients", "Loans", "Categories", "Settings").forEach { compose.onNodeWithText(it).assertExists() }
+        listOf("Clients", "Loans", "Categories", "Tags", "Settings").forEach { compose.onNodeWithText(it).assertExists() }
     }
 
     @Test
@@ -92,7 +94,31 @@ class MoreContentTest {
         compose.onNodeWithText("$891.89").assertExists()
         compose.onNodeWithText("4 clients owe you").assertExists()
         compose.onNodeWithText("9 groups · 18 subcategories").assertExists()
+        compose.onNodeWithText("3 tags").assertExists()
         compose.onNodeWithText("v0.1.4").assertExists()
+    }
+
+    @Test
+    fun oneTagReadsInTheSingularAndNoneKeepsThePlainSentence() {
+        show(known.copy(tags = 1))
+        compose.onNodeWithText("1 tag").assertExists()
+    }
+
+    @Test
+    fun withNoTagsOrBeforeTheMirrorIsReadyTagsShowsItsPlainSentence() {
+        show(known.copy(tags = 0))
+        compose.onNodeWithText("Label your transactions").assertExists()
+        compose.onNodeWithText("0 tags").assertDoesNotExist()
+    }
+
+    @Test
+    fun tagsAreCountedFromTheMirrorAndArchivedAndDeletedOnesAreNot() {
+        fun tag(id: String, archived: Boolean = false, deleted: Boolean = false) = TagRow(
+            "l", id, 1, "2026-10-01T00:00:00Z", "2026-10-01T00:00:00Z", if (deleted) "2026-10-02T00:00:00Z" else null, id,
+            if (archived) "2026-10-02T00:00:00Z" else null,
+        )
+        assertEquals(2, moreSummary(Online.Loading, null, "x", listOf(tag("a"), tag("b"), tag("c", archived = true), tag("d", deleted = true))).tags)
+        assertEquals(null, moreSummary(Online.Loading, null, "x", null).tags)
     }
 
     @Test
@@ -104,6 +130,7 @@ class MoreContentTest {
     @Test
     fun offlineThereAreNoFiguresAndTheRowsKeepTheirPlainSentence() {
         show(MoreSummary(version = "0.1.4"))
+        compose.onNodeWithText("Label your transactions").assertExists()
         compose.onNodeWithText("$354.00").assertDoesNotExist()
         compose.onNodeWithText("Who owes you").assertExists()
         compose.onNodeWithText("Money you lend and borrow").assertExists()
@@ -129,8 +156,8 @@ class MoreContentTest {
     fun eachRowOpensItsScreen() {
         val taps = Taps()
         show(known, taps)
-        listOf("Clients", "Loans", "Categories", "Settings").forEach { compose.onNodeWithText(it).performClick() }
-        assertEquals(listOf("clients", "loans", "categories", "settings"), taps.opened)
+        listOf("Clients", "Loans", "Categories", "Tags", "Settings").forEach { compose.onNodeWithText(it).performClick() }
+        assertEquals(listOf("clients", "loans", "categories", "tags", "settings"), taps.opened)
     }
 
     @Test

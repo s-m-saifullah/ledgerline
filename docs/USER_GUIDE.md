@@ -107,7 +107,7 @@ A tag is a free-form label for an entry, such as `holiday` or `reimbursable`. An
 - **Names:** up to 40 characters, no commas or semicolons.
 - **Finding entries by category:** on **Transactions**, open **Filter entries** and choose a **Category**. A main category also finds the entries filed under its subcategories. (From Insights, **Directly in** a main category shows only its own entries.) **Clear filters** appears only while a filter is applied.
 - **Finding entries:** on **Transactions**, open **Filter entries** and choose a **Tag**. Tags show as small labels under each entry.
-- **Managing tags:** **More, Tags** lists every tag with how many entries use it. You can rename a tag (entries show the new name at once), archive it (it leaves the lists you pick from but stays on its entries) or delete it. Only a tag no entry uses can be deleted; archive the others.
+- **Managing tags:** **More, Tags** lists every tag with how many entries use it. On the phone, **More, Tags** lists the tags with their counts (a search, and the archived ones folded away); tap a tag to see its transactions and tap **+** to add one. Renaming, archiving and deleting a tag are done on the web for now. You can rename a tag (entries show the new name at once), archive it (it leaves the lists you pick from but stays on its entries) or delete it. Only a tag no entry uses can be deleted; archive the others.
 
 ## Exporting your data
 

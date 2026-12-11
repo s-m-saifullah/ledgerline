@@ -46,6 +46,13 @@ class ComposeWriteHelpersScanTest {
     }
 
     @Test
+    fun theTagsScreenKeepsItsKeysWithWriteKeys() {
+        val source = text("ui/tags/TagsViewModel.kt")
+        assertFalse("the Tags screen makes its own keys", Regex("""Uuid7\.next""").containsMatchIn(source))
+        assertTrue("the Tags screen uses WriteKeys", Regex("""WriteKeys\("tag"\)""").containsMatchIn(source))
+    }
+
+    @Test
     fun aStaleAnswerIsRecognisedInOnePlace() {
         assertEquals("the 409/404 test is written once", 1, count("""== 409"""))
         assertTrue(Regex("""\.isStale\(\)""").containsMatchIn(text("ui/categories/CategoriesViewModel.kt")))

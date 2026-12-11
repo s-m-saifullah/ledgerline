@@ -332,7 +332,7 @@ private fun TagPickerContent(state: EditorState, form: EditorForm, actions: Edit
         onCreate = actions.createTag,
         creating = tagCreation.creating,
         creatingLabel = stringResource(R.string.editor_tag_creating),
-        error = tagCreation.error?.text(TagCopy),
+        error = tagCreation.error?.text(TagWriteCopy),
     )
     PickerContent(
         stringResource(R.string.editor_tags), state.tags.filter { !it.archived && it.id !in form.tagIds }, null,
@@ -341,7 +341,8 @@ private fun TagPickerContent(state: EditorState, form: EditorForm, actions: Edit
     )
 }
 
-private val TagCopy = WriteCopy(forbidden = R.string.tag_error_forbidden, offline = R.string.write_error_offline)
+/** The words for a refused tag write, shared by the editor's Create tag and the Tags screen. */
+internal val TagWriteCopy = WriteCopy(forbidden = R.string.tag_error_forbidden, offline = R.string.write_error_offline)
 
 /**
  * A transfer with a fee, a bonus or two currencies: its facts as plain text and its tags, which are all the phone changes

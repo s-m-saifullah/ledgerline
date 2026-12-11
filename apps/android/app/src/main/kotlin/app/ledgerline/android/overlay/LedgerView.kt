@@ -42,6 +42,16 @@ class LedgerView @Inject constructor(
             balances.map { it.copy(balance = it.balance + (change[it.id] ?: 0)) }
         }
 
+    /** How many entries carry each tag, with the unsent changes laid over the mirror (a tag with none is not in the map). */
+    fun tagUsage(ledgerId: String): Flow<Map<String, Int>> =
+        combine(reads.tagCounts(ledgerId), outbox.observePending(ledgerId)) { counts, changes ->
+            val base = counts.associate { it.tagId to it.total }
+            if (changes.isEmpty()) return@combine base
+            val (mirror, shown) = overlay(ledgerId, changes)
+            val change = tagUsageChanges(mirror, shown)
+            (base.keys + change.keys).associateWith { (base[it] ?: 0) + (change[it] ?: 0) }.filterValues { it > 0 }
+        }
+
     /**
      * The newest [limit] entries that pass [filters], with unsent ones marked. The mirror's SQL applies the filters; the
      * entries a pending change touches are rebuilt and judged by the same rules in code ([EntryFilters.matches]), so an

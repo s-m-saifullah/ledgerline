@@ -41,6 +41,9 @@ data class EntryLine(
 
 data class TagLink(val transactionId: String, val tagId: String)
 
+/** How many entries carry a tag, as the server counts them (a transfer once). */
+data class TagCount(val tagId: String, val total: Int)
+
 private const val AccountBalancesSql = """
     SELECT a.id, a.name, a.type, a.currency, a.archivedAt, a.contactId,
         a.openingAmount + COALESCE((
@@ -146,6 +149,22 @@ interface MirrorReads {
 
     @Query("SELECT * FROM tags WHERE ledgerId = :ledgerId AND deletedAt IS NULL")
     fun liveTags(ledgerId: String): Flow<List<TagRow>>
+
+    /**
+     * How many live entries carry each tag, as the server counts them for a tag's usage: a transfer is one entry (its two
+     * legs share a transfer id), and a deleted entry or a deleted link counts for nothing. Changes not yet sent are laid
+     * over this by [app.ledgerline.android.overlay.LedgerView.tagUsage].
+     */
+    @Query(
+        """
+        SELECT l.tagId AS tagId, COUNT(DISTINCT COALESCE(t.transferId, t.id)) AS total
+        FROM transaction_tags l
+        JOIN transactions t ON t.ledgerId = l.ledgerId AND t.id = l.transactionId
+        WHERE l.ledgerId = :ledgerId AND l.deletedAt IS NULL AND t.deletedAt IS NULL
+        GROUP BY l.tagId
+        """,
+    )
+    fun tagCounts(ledgerId: String): Flow<List<TagCount>>
 
     @Query(EntryLinesSql)
     fun entryLines(ledgerId: String, limit: Int): Flow<List<EntryLine>>
