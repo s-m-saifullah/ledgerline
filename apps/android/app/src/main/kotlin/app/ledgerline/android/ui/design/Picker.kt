@@ -96,10 +96,12 @@ fun PickerContent(
     modifier: Modifier = Modifier,
     onNew: (() -> Unit)? = null,
     create: PickerCreate? = null,
+    /** Text already typed when the sheet opens (empty in the app; the screenshots use it to show a typed name). */
+    startingText: String = "",
 ) {
-    var query by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf(startingText) }
     // The name last sent to create, so a failure is said only while that same name is still typed.
-    var tried by remember { mutableStateOf<String?>(null) }
+    var tried by remember { mutableStateOf<String?>(startingText.trim().takeIf { it.isNotEmpty() && create?.error != null }) }
     val shown = pickerChoices(choices, query)
     // Currencies are said only when the choices mix them, so a one-currency ledger stays quiet.
     val mixed = choices.map { it.currency }.filter { it.isNotEmpty() }.toSet().size > 1
@@ -181,14 +183,14 @@ private fun CreateSlot(create: PickerCreate, name: String, tried: String?, onTry
                 style = MaterialTheme.typography.bodyMedium,
                 // A name that cannot be used is an input error, like a failed try (the category box says its invalid name in the same color).
                 color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = ScreenMargin + 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                modifier = Modifier.padding(start = ScreenMargin + 4.dp, end = ScreenMargin + 4.dp, bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
     }
 }
 
 /** Room for two lines of a hint or an error under the row, so one appearing while typing never moves the box. */
-private val MessageHeight = 40.dp
+private val MessageHeight = 48.dp
 
 @Composable
 private fun PickerRow(label: String, trailing: String?, chosen: Boolean, onClick: () -> Unit) {

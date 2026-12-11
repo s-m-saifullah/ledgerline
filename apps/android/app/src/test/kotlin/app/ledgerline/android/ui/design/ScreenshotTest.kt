@@ -985,6 +985,59 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
         PickerContent("Category", many, "c2", {}, {}, onNew = {})
     }
 
+    private fun tagCreate(creating: Boolean = false, error: String? = null) = PickerCreate(
+        searchLabel = "Search or add a tag",
+        label = { q -> q.takeIf { it.isNotBlank() && !it.contains(",") }?.let { "Create tag “$it”" } },
+        invalid = { q -> "Tag names have 1–40 characters, no , or ;".takeIf { q.contains(",") } },
+        onCreate = {},
+        creating = creating,
+        creatingLabel = "Adding…",
+        error = error,
+    )
+
+    @Test
+    fun editorTagPicker() = sheetShot("editor-tag-picker") {
+        PickerContent("Tags", editorTags, null, {}, {}, create = tagCreate())
+    }
+
+    @Test
+    fun editorTagPickerWithAName() = sheetShot("editor-tag-create") {
+        PickerContent("Tags", editorTags, null, {}, {}, create = tagCreate(), startingText = "Holiday in the mountains")
+    }
+
+    @Test
+    fun editorTagPickerWithAnError() = sheetShot("editor-tag-create-error") {
+        PickerContent("Tags", editorTags, null, {}, {}, create = tagCreate(error = "Needs a connection."), startingText = "Holiday")
+    }
+
+    @Test
+    fun editorTagPickerWithTheServersSentence() = sheetShot("editor-tag-create-sentence") {
+        PickerContent(
+            "Tags", editorTags, null, {}, {},
+            create = tagCreate(error = "A tag with this name already exists, including archived tags."), startingText = "Holiday",
+        )
+    }
+
+    @Test
+    fun editorTagPickerWithANameThatCannotBeUsed() = sheetShot("editor-tag-invalid") {
+        PickerContent("Tags", editorTags, null, {}, {}, create = tagCreate(), startingText = "a,b")
+    }
+
+    @Test
+    fun editorTagPickerWhileCreating() = sheetShot("editor-tag-creating") {
+        PickerContent("Tags", editorTags, null, {}, {}, create = tagCreate(creating = true), startingText = "Holiday")
+    }
+
+    @Test
+    fun editorTagPickerOfALedgerWithNoTags() = sheetShot("editor-tag-none") {
+        PickerContent("Tags", emptyList(), null, {}, {}, create = tagCreate(), startingText = "Holiday")
+    }
+
+    @Test
+    fun editorNewWithNoTags() = fullShot("editor-new-no-tags") {
+        app.ledgerline.android.ui.editor.EditorContent(editorState(editorForm()).copy(tags = emptyList()), null, R.string.editor_title_new, editorActions)
+    }
+
     @Test
     fun editorNewCategorySheet() = sheetShot("editor-new-category") {
         app.ledgerline.android.ui.editor.NewCategorySheetContent(app.ledgerline.android.ui.editor.NewCategory("Pets"), {}, {}, {})
