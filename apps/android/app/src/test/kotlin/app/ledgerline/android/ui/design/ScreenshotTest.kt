@@ -905,7 +905,7 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
     private val editorAccounts = listOf(Choice("a1", "Everyday checking", "USD"), Choice("a2", "Wallet", "USD"), Choice("a3", "Savings account with a long name", "USD"))
     private val editorCategories = listOf(Choice("c1", "Food"), Choice("c2", "Food › Groceries"), Choice("c3", "Transport › Gas"), Choice("c4", "Home and garden", archived = true))
     private val editorTags = listOf(Choice("t1", "work"), Choice("t2", "weekend trip"), Choice("t3", "home"))
-    private val editorActions = app.ledgerline.android.ui.editor.EditorActions({}, {}, {}, {}, {}, {}, {})
+    private val editorActions = app.ledgerline.android.ui.editor.EditorActions({}, {}, {}, {}, {}, {}, {}, {})
 
     private fun editorForm(mode: app.ledgerline.android.ui.editor.EntryMode = app.ledgerline.android.ui.editor.EntryMode.Expense) = app.ledgerline.android.ui.editor.EditorForm(
         mode, "", "a1", null, null, "2026-10-23", "", "", emptyList(),

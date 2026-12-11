@@ -136,6 +136,8 @@ data class EditorState(
     val done: Boolean = false,
     /** The opening of the editor this state belongs to; a later opening never sees an earlier one's state. */
     val session: String = "",
+    /** Every tag of the ledger, archived ones too, to tell whether a typed name is taken. */
+    val knownTags: List<Choice> = emptyList(),
 )
 
 /** The inline "New category" box under the Category field (the web's quick add). Null in the view model while it is closed. */

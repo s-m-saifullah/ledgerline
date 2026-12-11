@@ -457,6 +457,11 @@
     <string name="editor_pick_none">Nothing matches.</string>
     <string name="editor_pick_search">Search</string>
     <string name="editor_pick_selected">Chosen</string>
+    <string name="editor_tag_search">Search or add a tag</string>
+    <string name="editor_tag_create">Create tag “%1$s”</string>
+    <string name="editor_tag_creating">Adding…</string>
+    <string name="editor_tag_invalid">Tag names have 1–40 characters, no , or ;</string>
+    <string name="tag_error_forbidden">Your account can\'t change tags in this ledger.</string>
     <string name="editor_delete">Delete</string>
     <string name="editor_delete_entry_title">Delete this transaction?</string>
     <string name="editor_delete_transfer_title">Delete this transfer?</string>

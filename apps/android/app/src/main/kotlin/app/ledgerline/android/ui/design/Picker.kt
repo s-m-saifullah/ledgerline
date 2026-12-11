@@ -33,8 +33,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -51,6 +53,21 @@ import kotlinx.serialization.Serializable
 /** One entry of a list the owner picks from; [archived] ones are offered only while they are the current choice. */
 @Serializable
 data class Choice(val id: String, val label: String, val currency: String = "", val archived: Boolean = false)
+
+/**
+ * Making a choice from the typed text, for a picker whose list may not hold what the person means (a new tag): the search
+ * box is always there, and a row under the list creates what was typed. [label] is the row's words for the text typed, or
+ * null for no row; [invalid] says why a typed name cannot be used. [error] is the last try's problem, shown while the same text is typed.
+ */
+class PickerCreate(
+    val searchLabel: String,
+    val label: (String) -> String?,
+    val invalid: (String) -> String?,
+    val onCreate: (String) -> Unit,
+    val creating: Boolean,
+    val creatingLabel: String,
+    val error: String?,
+)
 
 /** A picker sheet offers a search box from this many choices on (the same rule as Loans' search). */
 const val PickerSearchFrom = 8
@@ -78,8 +95,11 @@ fun PickerContent(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
     onNew: (() -> Unit)? = null,
+    create: PickerCreate? = null,
 ) {
     var query by remember { mutableStateOf("") }
+    // The name last sent to create, so a failure is said only while that same name is still typed.
+    var tried by remember { mutableStateOf<String?>(null) }
     val shown = pickerChoices(choices, query)
     // Currencies are said only when the choices mix them, so a one-currency ledger stays quiet.
     val mixed = choices.map { it.currency }.filter { it.isNotEmpty() }.toSet().size > 1
@@ -87,11 +107,13 @@ fun PickerContent(
     val sized = if (choices.size >= PickerSearchFrom) Modifier.fillMaxHeight(PickerSheetHeight) else Modifier.heightIn(max = 520.dp)
     Column(modifier = modifier.fillMaxWidth().then(sized), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Column(Modifier.padding(horizontal = ScreenMargin)) { SheetTitle(title, onCancel) }
-        if (choices.size >= PickerSearchFrom) {
-            SearchBox(stringResource(R.string.editor_pick_search), query, { query = it }, Modifier.padding(horizontal = ScreenMargin))
+        if (choices.size >= PickerSearchFrom || create != null) {
+            SearchBox(create?.searchLabel ?: stringResource(R.string.editor_pick_search), query, { query = it }, Modifier.padding(horizontal = ScreenMargin))
         }
-        LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
-            if (shown.isEmpty()) {
+        // A few rows wrap, so the list keeps the height of what it held when opened (up to five rows) and a narrower result never moves the box.
+        val listFloor = if (create != null && choices.size < PickerSearchFrom) RowHeight * choices.size.coerceIn(MinFloorRows, MaxFloorRows) else 0.dp
+        LazyColumn(modifier = Modifier.weight(1f, fill = false).heightIn(min = listFloor)) {
+            if (shown.isEmpty() && (create == null || query.isNotBlank())) {
                 item { Text(stringResource(R.string.editor_pick_none), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = ScreenMargin + 4.dp, vertical = 12.dp)) }
             }
             items(shown, key = { it.id }) { choice ->
@@ -102,6 +124,7 @@ fun PickerContent(
                 ) { onSelect(choice.id) }
             }
         }
+        if (create != null) CreateSlot(create, query.trim(), tried) { tried = it }
         // Pinned under the list, so it is in reach however many categories there are.
         if (onNew != null) {
             Row(
@@ -115,6 +138,56 @@ fun PickerContent(
         }
     }
 }
+
+/** Rows of the opening list the sheet keeps its height for while typing narrows it: at least two (room for "Nothing matches."), at most five. */
+private const val MinFloorRows = 2
+private const val MaxFloorRows = 5
+
+/**
+ * The row that makes what was typed, with a line under it for why it cannot be, or why it failed. The slot keeps its
+ * height with nothing in it, so a row or a message appearing never moves the name box above.
+ */
+@Composable
+private fun CreateSlot(create: PickerCreate, name: String, tried: String?, onTry: (String) -> Unit) {
+    val palette = LocalPalette.current
+    val label = create.label(name)
+    val hint = create.invalid(name)
+    val error = create.error.takeIf { name.isNotEmpty() && name == tried }
+    Column(Modifier.fillMaxWidth().heightIn(min = RowHeight + MessageHeight)) {
+        if (create.creating || label != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = !create.creating, onClick = { onTry(name); create.onCreate(name) }, role = Role.Button)
+                    .heightIn(min = RowHeight)
+                    .padding(horizontal = ScreenMargin + 4.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(painterResource(R.drawable.ic_add), contentDescription = null, tint = if (create.creating) palette.muted else palette.accent, modifier = Modifier.size(18.dp))
+                Text(
+                    if (create.creating) create.creatingLabel else label.orEmpty(),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (create.creating) palette.muted else palette.accent,
+                )
+            }
+        } else {
+            Box(Modifier.heightIn(min = RowHeight))
+        }
+        val message = error ?: hint
+        if (message != null) {
+            Text(
+                message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = ScreenMargin + 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+    }
+}
+
+/** Room for two lines of a hint or an error under the row, so one appearing while typing never moves the box. */
+private val MessageHeight = 40.dp
 
 @Composable
 private fun PickerRow(label: String, trailing: String?, chosen: Boolean, onClick: () -> Unit) {

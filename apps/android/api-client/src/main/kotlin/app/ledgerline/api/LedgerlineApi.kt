@@ -111,6 +111,14 @@ interface LedgerlineApi {
         @Body body: CreateCategory,
     ): Category
 
+    /** Tags: making one is one idempotent REST call; [key] is the `Idempotency-Key` (8 to 128 safe characters). */
+    @POST("api/v1/ledgers/{ledgerId}/tags")
+    suspend fun createTag(
+        @Path("ledgerId") ledgerId: String,
+        @Header("Idempotency-Key") key: String,
+        @Body body: CreateTag,
+    ): Tag
+
     @PATCH("api/v1/ledgers/{ledgerId}/categories/{categoryId}")
     suspend fun updateCategory(
         @Path("ledgerId") ledgerId: String,
