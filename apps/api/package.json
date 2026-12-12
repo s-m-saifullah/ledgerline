@@ -13,16 +13,16 @@
     "openapi": "tsx src/openapi.ts"
   },
   "dependencies": {
-    "@fastify/helmet": "^13.2.0",
-    "@fastify/swagger": "^9.9.5",
+    "@fastify/helmet": "^13.2.1",
+    "@fastify/swagger": "^9.9.6",
     "@ledgerline/shared": "workspace:*",
     "@node-rs/argon2": "^2.0.2",
-    "better-auth": "1.7.28",
+    "better-auth": "1.7.30",
     "drizzle-orm": "0.45.4",
     "fastify": "^5.12.8",
     "fastify-type-provider-zod": "7.0.0",
     "pg": "^8.16.0",
-    "pg-boss": "12.40.0",
+    "pg-boss": "12.41.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
