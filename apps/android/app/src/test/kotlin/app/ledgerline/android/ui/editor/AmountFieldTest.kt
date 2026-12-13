@@ -29,9 +29,9 @@ class AmountFieldTest {
 
     private var amount by mutableStateOf("")
 
-    private fun show(centsFirst: Boolean, digits: Int = 2, hero: Boolean = false, problem: String? = null) {
+    private fun show(centsFirst: Boolean, digits: Int = 2, hero: Boolean = false, problem: String? = null, compact: Boolean = false) {
         compose.setContent {
-            AmountField(amount, { amount = it }, digits, centsFirst, label = "Amount", isError = problem != null, supportingText = problem, hero = hero)
+            AmountField(amount, { amount = it }, digits, centsFirst, label = "Amount", isError = problem != null, supportingText = problem, hero = hero, compact = compact)
         }
     }
 
@@ -129,5 +129,37 @@ class AmountFieldTest {
     fun theHeroAmountSaysItsProblemInWordsUnderIt() {
         show(centsFirst = false, hero = true, problem = "Enter an amount.")
         compose.onNodeWithText("Enter an amount.").assertExists()
+    }
+
+    @Test
+    fun aCompactBoxTypesFromTheCentsLikeTheOthers() {
+        show(centsFirst = true, compact = true)
+        field.performTextInput("1")
+        field.performTextInput("2")
+        field.performTextInput("5")
+        assertEquals("1.25", amount)
+    }
+
+    @Test
+    fun aCompactBoxKeepsWhatIsTypedWhenCentsFirstIsOff() {
+        show(centsFirst = false, compact = true)
+        field.performTextInput(".8")
+        assertEquals(".8", amount)
+    }
+
+    @Test
+    fun anEmptyCompactBoxShowsAZeroAndAFilledOneShowsItsValue() {
+        show(centsFirst = false, compact = true)
+        compose.onNodeWithText("0").assertExists()
+        amount = "12.50"
+        compose.waitForIdle()
+        compose.onNodeWithText("12.50").assertExists()
+    }
+
+    @Test
+    fun aCompactBoxHasNoLabelOrErrorOfItsOwnBeyondItsDescription() {
+        show(centsFirst = false, compact = true)
+        compose.onNode(androidx.compose.ui.test.hasContentDescription("Amount") and hasSetTextAction()).assertExists()
+        compose.onNodeWithText("Amount").assertDoesNotExist()
     }
 }

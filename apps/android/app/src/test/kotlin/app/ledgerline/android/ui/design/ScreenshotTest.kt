@@ -1048,6 +1048,47 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
         app.ledgerline.android.ui.editor.EditorContent(editorState(editorForm()), null, R.string.editor_title_new, editorActions)
     }
 
+    private fun splitForm(vararg lines: app.ledgerline.android.ui.editor.SplitLine, amount: String = "30.00") =
+        editorForm().copy(amount = amount, payee = "Corner market", splitLines = lines.toList())
+
+    @Test
+    fun editorSplit() = fullShot("editor-split") {
+        val form = splitForm(
+            app.ledgerline.android.ui.editor.SplitLine(null, "c1", "20.00", "Lunch for the team"),
+            app.ledgerline.android.ui.editor.SplitLine(null, "c2", "", ""),
+        )
+        app.ledgerline.android.ui.editor.EditorContent(editorState(form), null, R.string.editor_title_new, editorActions)
+    }
+
+    @Test
+    fun editorSplitAfterAFailedSave() = fullShot("editor-split-errors") {
+        val form = splitForm(
+            app.ledgerline.android.ui.editor.SplitLine(null, null, "", ""),
+            app.ledgerline.android.ui.editor.SplitLine(null, "c1", "20.00", ""),
+        )
+        val state = editorState(form, errors = setOf(app.ledgerline.android.ui.editor.FormError.SplitsInvalid))
+        app.ledgerline.android.ui.editor.EditorContent(state, null, R.string.editor_title_new, editorActions)
+    }
+
+    @Test
+    fun editorSplitOverAssigned() = fullShot("editor-split-over") {
+        val form = splitForm(
+            app.ledgerline.android.ui.editor.SplitLine(null, "c1", "20.00", ""),
+            app.ledgerline.android.ui.editor.SplitLine(null, "c3", "15.00", ""),
+        )
+        app.ledgerline.android.ui.editor.EditorContent(editorState(form), null, R.string.editor_title_new, editorActions)
+    }
+
+    @Test
+    fun editorSplitOfAnEntryThatExists() = fullShot("editor-split-edit", centsFirst = true) {
+        val form = splitForm(
+            app.ledgerline.android.ui.editor.SplitLine("s1", "c1", "20.00", "Lunch"),
+            app.ledgerline.android.ui.editor.SplitLine("s2", "c2", "7.50", ""),
+            app.ledgerline.android.ui.editor.SplitLine("s3", "c4", "2.50", "Old pot"),
+        )
+        app.ledgerline.android.ui.editor.EditorContent(editorState(form, isNew = false), null, R.string.editor_title_entry, editorActions)
+    }
+
     @Test
     fun editorEdit() = fullShot("editor-edit", centsFirst = true) {
         val form = editorForm().copy(
@@ -1090,7 +1131,7 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
 
     @Test
     fun editorReadOnly() = fullShot("editor-readonly") {
-        val state = editorState(editorForm(), isNew = false, readOnly = app.ledgerline.android.ui.editor.ReadOnly.Split)
+        val state = editorState(editorForm(), isNew = false, readOnly = app.ledgerline.android.ui.editor.ReadOnly.Linked)
         app.ledgerline.android.ui.editor.EditorContent(state, null, R.string.editor_title_entry, editorActions)
     }
 

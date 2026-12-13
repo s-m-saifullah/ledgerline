@@ -45,8 +45,9 @@ internal data class EditorDraft(val session: String, val ledgerId: String, val f
 
 /**
  * Adding, editing and deleting an entry or a transfer on the phone (ADR 0043, slice 4). Saving only writes the outbox
- * and asks the sync to send; it works the same with or without a connection. Split entries, client payments and fee
- * and bonus entries are shown read-only (edited on the web). A transfer with a fee, a bonus or two currencies is shown
+ * and asks the sync to send; it works the same with or without a connection. An entry can be split across categories
+ * (2 to 50 lines that add up to the amount) and a web-made split is edited the same way; client payments and fee and
+ * bonus entries are shown read-only (edited on the web). A transfer with a fee, a bonus or two currencies is shown
  * as its facts and only its tags can change, as the web allows: the whole transfer is sent again as it is, with the new tags.
  */
 @HiltViewModel
@@ -222,6 +223,8 @@ class EditorViewModel @Inject constructor(
                 categoryId = if (form.mode == EntryMode.Transfer) null else memory.category(form.mode.kind())
                     ?.takeIf { id -> categories.any { it.id == id && it.kind == form.mode.kind() && it.archivedAt == null } },
                 toAccountId = null,
+                // A transfer has no split; a kind has its own categories, so the lines keep their amounts and lose their categories.
+                splitLines = if (form.mode == EntryMode.Transfer) null else form.splitLines?.map { it.copy(categoryId = null) },
             )
         }
         if (form.accountId != before.accountId && form.toAccountId == form.accountId) form = form.copy(toAccountId = null)
@@ -331,7 +334,10 @@ class EditorViewModel @Inject constructor(
         parsed.amountProblem<FormError>()?.let { errors += it }
         val minor = (parsed as? AmountInput.Valid)?.minor
         // As on the web, an expense or income needs a category.
-        if (form.mode != EntryMode.Transfer && form.categoryId == null) errors += FormError.CategoryMissing
+        if (form.mode != EntryMode.Transfer && form.splitLines == null && form.categoryId == null) errors += FormError.CategoryMissing
+        // A split is judged by the web's rules: each line has a category and an exact amount, and the lines add up to the total.
+        val split = form.splitLines?.let { checkSplits(it, minor, currency, form.mode.kind()) }
+        if (split != null && !split.ok) errors += FormError.SplitsInvalid
         if (form.mode == EntryMode.Transfer) {
             if (form.toAccountId == null) errors += FormError.ToAccountMissing
             if (form.toAccountId != null && form.toAccountId == form.accountId) errors += FormError.SameAccount
@@ -342,9 +348,10 @@ class EditorViewModel @Inject constructor(
         }
         _state.value = now.copy(saving = true, errors = emptySet())
         viewModelScope.launch {
-            val saved = succeeded { write(form, account, currency, minor) }
+            val saved = succeeded { write(form, account, currency, minor, split?.values) }
             finish(if (saved) {
-                memory.remember(account.id, form.mode.kind(), form.categoryId)
+                // A split has no category of its own: the one used last stays the default.
+                memory.remember(account.id, form.mode.kind(), if (form.splitLines == null) form.categoryId else memory.category(form.mode.kind()))
                 sync.changed()
                 now.copy(saving = false, done = true)
             } else {
@@ -398,12 +405,12 @@ class EditorViewModel @Inject constructor(
     }
 
     /** A corrected rejected change replaces it in one step: if the new one cannot be queued, the rejected one stays. */
-    private suspend fun write(form: EditorForm, account: AccountRow, currency: String, minor: Long) {
+    private suspend fun write(form: EditorForm, account: AccountRow, currency: String, minor: Long, splits: List<SplitValues>?) {
         val fix = fixRow
-        if (fix == null) queue(form, account, currency, minor, null) else outbox.replaceRejected(fix.id) { queue(form, account, currency, minor, fix) }
+        if (fix == null) queue(form, account, currency, minor, splits, null) else outbox.replaceRejected(fix.id) { queue(form, account, currency, minor, splits, fix) }
     }
 
-    private suspend fun queue(form: EditorForm, account: AccountRow, currency: String, minor: Long, fix: OutboxRow?) {
+    private suspend fun queue(form: EditorForm, account: AccountRow, currency: String, minor: Long, splits: List<SplitValues>?, fix: OutboxRow?) {
         val isTransfer = form.mode == EntryMode.Transfer
         val creating = target is EditorTarget.New || fix?.action == "create"
         val payee = form.payee.trim().ifEmpty { null }
@@ -422,7 +429,10 @@ class EditorViewModel @Inject constructor(
             return
         }
         val kind = form.mode.kind()
-        val values = EntryValues(kind, account.id, form.categoryId, form.date, if (kind == "expense") -minor else minor, currency, payee, note, form.tagIds, form.time, if (form.pending) "pending" else "cleared")
+        val values = EntryValues(
+            kind, account.id, form.categoryId.takeIf { splits == null }, form.date, if (kind == "expense") -minor else minor, currency, payee, note,
+            form.tagIds, form.time, if (form.pending) "pending" else "cleared", splits,
+        )
         if (creating) {
             outbox.createEntry(ledgerId, entryCreateBody(values))
         } else {
@@ -451,7 +461,7 @@ class EditorViewModel @Inject constructor(
             .filter { (it.usable() || it.id == form.toAccountId) && it.id != form.accountId && it.currency == fromCurrency }
             .sortedBy { it.name.lowercase() }
             .map { Choice(it.id, it.name, it.currency) }
-        val categoryChoices = categoryChoices(categories, form.mode.kind(), form.categoryId)
+        val categoryChoices = categoryChoices(categories, form.mode.kind(), form.categoryId, alsoSelected = form.splitLines.orEmpty().mapNotNull { it.categoryId })
         val modes = when {
             isNew && target !is EditorTarget.Fix -> EntryMode.entries
             editingEntry -> listOf(EntryMode.Expense, EntryMode.Income)
@@ -479,6 +489,7 @@ class EditorViewModel @Inject constructor(
         note = entry.note.orEmpty(),
         tagIds = entry.tagIds,
         pending = entry.status == "pending",
+        splitLines = entry.splits.takeIf { entry.isSplit }?.let { splitLinesOf(it, entry.currency) },
     )
 
     private fun transferForm(from: ShownEntry, to: ShownEntry) = EditorForm(
@@ -511,7 +522,8 @@ class EditorViewModel @Inject constructor(
     )
 
     private fun entryReadOnly(entry: ShownEntry): ReadOnly? = when {
-        entry.isSplit -> ReadOnly.Split
+        // A split whose lines the phone does not have yet would be replaced blind by a save.
+        entry.isSplit && entry.splits.isEmpty() -> ReadOnly.Gone
         entry.linked || accounts.find { it.id == entry.accountId }?.contactId != null -> ReadOnly.Linked
         else -> null
     }

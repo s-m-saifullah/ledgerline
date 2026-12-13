@@ -65,4 +65,17 @@ class CategoryChoicesTest {
         assertEquals(choices, choices.matching("  "))
         assertEquals(emptyList<Choice>(), choices.matching("zzz"))
     }
+
+    @Test
+    fun moreChosenCategoriesAreOfferedEvenWhenArchivedAndMarkedSo() {
+        val withArchived = rows + row("x", "Old", archived = true) + row("a3", "Cafes", parent = "a", order = 3, archived = true) + row("y", "Older", archived = true)
+        val choices = categoryChoices(withArchived, "expense", null, alsoSelected = listOf("x", "a3"))
+        assertEquals(listOf("Old", "Food", "Food › Groceries", "Food › Restaurants", "Food › Cafes", "Bills", "Bills › Power"), choices.map { it.label })
+        assertEquals(listOf("Old", "Food › Cafes"), choices.filter { it.archived }.map { it.label })
+    }
+
+    @Test
+    fun moreChosenCategoriesChangeNothingWhenNoneIsArchived() {
+        assertEquals(categoryChoices(rows, "expense", null), categoryChoices(rows, "expense", null, alsoSelected = listOf("a1", "b1")))
+    }
 }

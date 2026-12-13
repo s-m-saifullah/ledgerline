@@ -10,6 +10,7 @@ import app.ledgerline.android.mirror.changes
 import app.ledgerline.android.mirror.entry
 import app.ledgerline.android.mirror.id
 import app.ledgerline.android.mirror.page
+import app.ledgerline.android.mirror.syncSplit
 import app.ledgerline.android.mirror.tag
 import app.ledgerline.android.mirror.tagLink
 import app.ledgerline.android.mirror.toRows
@@ -127,7 +128,10 @@ class EditorViewModelTest {
                         .copy(transferId = "t5", amount = app.ledgerline.api.Money(150_000, "JPY")),
                 ),
                 links = listOf(tagLink(1, 46, 30), tagLink(2, 47, 30), tagLink(3, 42, 30), tagLink(4, 43, 30)),
-            ).copy(categories = listOf(category(20, "Food"), category(21, "Fun", parent = 20), category(22, "Salary", "income"))).toRows(ledger),
+            ).copy(
+                categories = listOf(category(20, "Food"), category(21, "Fun", parent = 20), category(22, "Salary", "income")),
+                transactionSplits = listOf(syncSplit(50, 11, 20, -2_000, "food"), syncSplit(51, 11, 21, -1_000, position = 1)),
+            ).toRows(ledger),
             "c",
             Stamp,
         )
@@ -455,14 +459,14 @@ class EditorViewModelTest {
     }
 
     @Test
-    fun splitLinkedAndFeeTransfersAreReadOnly() = runBlocking {
-        assertEquals(ReadOnly.Split, editor().opened(EditorTarget.Entry(id(11))).readOnly)
+    fun linkedAndFeeTransfersAreReadOnlyAndASplitIsNot() = runBlocking {
+        assertNull(editor().opened(EditorTarget.Entry(id(11))).readOnly)
         assertEquals(ReadOnly.Linked, editor().opened(EditorTarget.Entry(id(12))).readOnly)
         assertEquals(ReadOnly.TransferExtras, editor().opened(EditorTarget.Transfer("t2")).readOnly)
         assertEquals(ReadOnly.Gone, editor().opened(EditorTarget.Entry("missing")).readOnly)
         // Neither save nor delete starts on a read-only entry (both would mark the state as saving at once).
         val vm = editor()
-        vm.opened(EditorTarget.Entry(id(11)))
+        vm.opened(EditorTarget.Entry(id(12)))
         vm.save()
         assertEquals(false, vm.state.value!!.saving || vm.state.value!!.done)
         vm.delete()
@@ -620,12 +624,12 @@ class EditorViewModelTest {
     fun aDraftIsNotLaidOverAnEntryThatCannotBeEditedOnThePhone() = runBlocking {
         val vm = editor(handle)
         vm.opened(EditorTarget.Entry(id(10)), "s-same")
-        vm.update { it.copy(payee = "Typed over a split") }
-        draftHolds("Typed over a split")
-        // The entry opened under the same session is a split one: shown as it is, read-only, never with another entry's draft.
-        val back = editor(restarted()).opened(EditorTarget.Entry(id(11)), "s-same")
-        assertEquals(ReadOnly.Split, back.readOnly)
-        assertEquals("Split", back.form.payee)
+        vm.update { it.copy(payee = "Typed over a fee") }
+        draftHolds("Typed over a fee")
+        // The entry opened under the same session is a fee one: shown as it is, read-only, never with another entry's draft.
+        val back = editor(restarted()).opened(EditorTarget.Entry(id(12)), "s-same")
+        assertEquals(ReadOnly.Linked, back.readOnly)
+        assertEquals("Fee", back.form.payee)
     }
 
     private fun transferJson(from: Int, to: Int, minor: Long, date: String = "2026-10-20", time: String? = null, note: String? = null, tags: List<Int>? = null, received: String? = null): String =

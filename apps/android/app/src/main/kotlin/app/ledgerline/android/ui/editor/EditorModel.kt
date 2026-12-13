@@ -46,11 +46,11 @@ sealed interface EditorTarget {
 }
 
 /** Why an entry cannot be edited on the phone (it is shown, and edited on the web). */
-enum class ReadOnly { Split, Linked, TransferExtras, Gone }
+enum class ReadOnly { Linked, TransferExtras, Gone }
 
 enum class FormError {
     AmountMissing, AmountInvalid, AmountTooPrecise, AmountZero, AmountTooLarge,
-    AccountMissing, ToAccountMissing, SameAccount, CategoryMissing, CouldNotSave,
+    AccountMissing, ToAccountMissing, SameAccount, CategoryMissing, SplitsInvalid, CouldNotSave,
 }
 
 /**
@@ -63,6 +63,8 @@ internal fun categoryChoices(
     kind: String,
     selectedId: String?,
     includeArchived: Boolean = false,
+    /** More categories that are chosen (a split entry's lines), shown even when archived. */
+    alsoSelected: Collection<String> = emptyList(),
 ): List<Choice> {
     val ofKind = categories.filter { it.kind == kind }
     val ids = ofKind.map { it.id }.toSet()
@@ -73,7 +75,7 @@ internal fun categoryChoices(
     return roots.flatMap { root ->
         (listOf(root) + children[root.id].orEmpty().sortedWith(order)).mapNotNull { category ->
             val archived = category.archivedAt != null || root.archivedAt != null
-            if (archived && !includeArchived && category.id != selectedId) return@mapNotNull null
+            if (archived && !includeArchived && category.id != selectedId && category.id !in alsoSelected) return@mapNotNull null
             val label = if (category.id != root.id) "${root.name} › ${category.name}" else category.name
             Choice(category.id, label, archived = archived)
         }
@@ -98,7 +100,31 @@ data class EditorForm(
     val time: String? = null,
     /** The web's Status: off is cleared (the default), on is pending. A transfer has none. */
     val pending: Boolean = false,
+    /** The lines of a split entry, or null when it has one category. [categoryId] is kept while split is on, for when it is switched off. */
+    val splitLines: List<SplitLine>? = null,
 )
+
+/** Split on: two lines, the first in the entry's category. Nothing changes when it is on already. */
+fun EditorForm.splitOn(): EditorForm =
+    if (splitLines != null) this else copy(splitLines = listOf(SplitLine(categoryId = categoryId), SplitLine()))
+
+/** Split off: the entry's own category again (the first line's when it had none). */
+fun EditorForm.splitOff(): EditorForm {
+    val lines = splitLines ?: return this
+    return copy(splitLines = null, categoryId = categoryId ?: lines.firstOrNull()?.categoryId)
+}
+
+/** One more empty line, up to the most an entry can have. */
+fun EditorForm.addLine(): EditorForm =
+    splitLines?.takeIf { it.size < MaxSplitLines }?.let { copy(splitLines = it + SplitLine()) } ?: this
+
+/** The line at [index] gone, down to the fewest an entry can have. */
+fun EditorForm.removeLine(index: Int): EditorForm =
+    splitLines?.takeIf { it.size > MinSplitLines }?.let { lines -> copy(splitLines = lines.filterIndexed { i, _ -> i != index }) } ?: this
+
+/** The line at [index] changed. */
+fun EditorForm.setLine(index: Int, change: (SplitLine) -> SplitLine): EditorForm =
+    splitLines?.let { lines -> copy(splitLines = lines.mapIndexed { i, line -> if (i == index) change(line) else line }) } ?: this
 
 /** The form with From and To exchanged: a transfer's swap button. */
 fun EditorForm.swapped() = copy(accountId = toAccountId, toAccountId = accountId)
