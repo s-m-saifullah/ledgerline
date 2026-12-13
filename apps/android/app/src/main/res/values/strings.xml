@@ -361,7 +361,7 @@
     <string name="kind_expense">Expense</string>
     <string name="kind_income">Income</string>
     <string name="kind_transfer">Transfer</string>
-    <string name="accounts_empty">No accounts yet. Add them on the web.</string>
+    <string name="accounts_empty">No accounts yet.</string>
     <string name="accounts_archived">Archived</string>
     <plurals name="accounts_pending_plural">
         <item quantity="one">%d pending transaction not counted</item>
@@ -572,12 +572,68 @@
     <string name="updates_notice_detail">See what\'s new</string>
     <string name="updates_notice_dismiss">Dismiss the update notice</string>
 
+    <string name="more_accounts_title">Accounts</string>
+    <string name="more_accounts_detail">Where your money is kept</string>
+    <plurals name="more_account_count">
+        <item quantity="one">%d account</item>
+        <item quantity="other">%d accounts</item>
+    </plurals>
     <string name="more_tags_title">Tags</string>
     <string name="more_tags_detail">Label your transactions</string>
     <plurals name="more_tag_count">
         <item quantity="one">%d tag</item>
         <item quantity="other">%d tags</item>
     </plurals>
+    <string name="accounts_title">Accounts</string>
+    <string name="accounts_add">Add account</string>
+    <string name="accounts_opening">Opening your accounts…</string>
+    <string name="accounts_none">No accounts yet.</string>
+    <plurals name="accounts_archived_fold">
+        <item quantity="one">%d archived</item>
+        <item quantity="other">%d archived</item>
+    </plurals>
+    <string name="account_open_for">Show actions for %1$s</string>
+    <string name="account_note_overdrawn">Overdrawn</string>
+    <string name="account_note_owed">Owed</string>
+    <string name="account_note_credit">Credit</string>
+    <string name="account_edit">Edit</string>
+    <string name="account_archive">Archive</string>
+    <string name="account_unarchive">Unarchive</string>
+    <string name="account_delete">Delete</string>
+    <string name="account_notice_added">Added %1$s.</string>
+    <string name="account_notice_saved">Saved %1$s.</string>
+    <string name="account_notice_archived">Archived %1$s.</string>
+    <string name="account_notice_unarchived">Unarchived %1$s.</string>
+    <string name="account_notice_deleted">Deleted %1$s.</string>
+    <string name="account_archive_title">Archive this account?</string>
+    <string name="account_archive_body">%1$s leaves the lists you pick from. Its transactions stay, and you can unarchive it.</string>
+    <string name="account_unarchive_title">Unarchive this account?</string>
+    <string name="account_unarchive_body">%1$s comes back to the lists you pick from.</string>
+    <string name="account_delete_title">Delete this account?</string>
+    <string name="account_delete_body">Delete %1$s? This account has no Undo; archive it to keep it instead.</string>
+    <string name="account_delete_blocked_title">Can\'t delete this account</string>
+    <plurals name="account_delete_blocked">
+        <item quantity="one">%1$s is used by %2$d transaction, so it can\'t be deleted.</item>
+        <item quantity="other">%1$s is used by %2$d transactions, so it can\'t be deleted.</item>
+    </plurals>
+    <string name="account_delete_blocked_archive">Archive it to hide it instead.</string>
+    <string name="account_delete_archive_instead">Archive instead</string>
+    <string name="account_error_forbidden">Your account can\'t change accounts in this ledger.</string>
+    <string name="account_form_add_title">Add account</string>
+    <string name="account_form_edit_title">Edit account</string>
+    <string name="account_name">Name</string>
+    <string name="account_type">Type</string>
+    <string name="account_currency">Currency</string>
+    <string name="account_opening">Opening balance</string>
+    <string name="account_direction_available">Money available</string>
+    <string name="account_direction_overdrawn">Overdrawn</string>
+    <string name="account_direction_credit">Credit</string>
+    <string name="account_direction_owed">Money owed</string>
+    <string name="account_save_add">Add account</string>
+    <string name="account_save">Save</string>
+    <string name="account_saving">Saving…</string>
+    <string name="account_error_name_missing">Give this account a name.</string>
+    <string name="account_error_name_long">Use 100 characters or fewer.</string>
     <string name="tags_title">Tags</string>
     <string name="tags_add">Add tag</string>
     <string name="tags_search">Search tags</string>

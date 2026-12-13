@@ -19,6 +19,8 @@ This guide walks through a first session and the everyday money flows. USD is th
 
 **A negative balance means you owe money.** The opening balance is the balance before the entries you record in Ledgerline, so do not mix today's balance with older history.
 
+On the phone, **More, Accounts** lists your accounts in two groups, money to hand and cards and loans, with the archived ones folded away; each row shows its type, its currency and its balance (**Overdrawn**, **Owed** or **Credit** where that applies). Tap **+** to add an account, or **Add account** on Home when you have none: give it a name, a type, an opening balance and which way it goes (**Money available** or **Overdrawn**, **Credit** or **Money owed** for a card or loan), and a currency if your ledger has more than one. Tap a row for **Edit**, **Archive** (or **Unarchive**) and **Delete**; each asks first. An account that transactions use cannot be deleted, and the phone says how many do and offers to archive it instead; a recurring rule that uses it also stops a delete. An account's currency cannot be changed after it is made. These changes need a connection. A client's own balance accounts are managed from Clients and are not listed here.
+
 Home shows **In hand**: the positive balances of your active bank, cash, wallet and savings accounts. Cards and loans stay on the Accounts screen, where **Net worth** and the amount owed on cards and loans are shown at the top. Money you hold for someone else inside your bank balance is counted as in hand until you pay it on.
 
 ## Budgets

@@ -119,6 +119,83 @@ class ContractTest {
     }
 
     @Test
+    fun aCreatedAccountMatchesTheServersReply() = assertMatches(
+        SchemaContract.differences(
+            Account.serializer().descriptor,
+            SchemaContract.response("/api/v1/ledgers/{ledgerId}/accounts", "post", "201"),
+        ),
+    )
+
+    @Test
+    fun theCreateAccountRequestMatches() = assertMatches(
+        SchemaContract.differences(
+            CreateAccount.serializer().descriptor,
+            SchemaContract.request("/api/v1/ledgers/{ledgerId}/accounts", "post"),
+            request = true,
+        ),
+    )
+
+    @Test
+    fun everyAccountWriteReturnsTheSameShape() {
+        for ((path, method) in listOf(
+            "/api/v1/ledgers/{ledgerId}/accounts/{accountId}" to "patch",
+            "/api/v1/ledgers/{ledgerId}/accounts/{accountId}/archive" to "post",
+            "/api/v1/ledgers/{ledgerId}/accounts/{accountId}/unarchive" to "post",
+        )) {
+            assertMatches(SchemaContract.differences(Account.serializer().descriptor, SchemaContract.response(path, method, "200")))
+        }
+    }
+
+    @Test
+    fun theAccountRequestsMatch() {
+        assertMatches(
+            SchemaContract.differences(
+                UpdateAccount.serializer().descriptor,
+                SchemaContract.request("/api/v1/ledgers/{ledgerId}/accounts/{accountId}", "patch"),
+                request = true,
+            ),
+        )
+        for ((path, method) in listOf(
+            "/api/v1/ledgers/{ledgerId}/accounts/{accountId}" to "delete",
+            "/api/v1/ledgers/{ledgerId}/accounts/{accountId}/archive" to "post",
+            "/api/v1/ledgers/{ledgerId}/accounts/{accountId}/unarchive" to "post",
+        )) {
+            assertMatches(SchemaContract.differences(ExpectedVersion.serializer().descriptor, SchemaContract.request(path, method), request = true))
+        }
+    }
+
+    @Test
+    fun aNewAccountSendsOnlyWhatItHas() {
+        assertEquals(
+            """{"name":"Everyday","type":"bank","openingBalance":{"amount":-2500,"currency":"USD"}}""",
+            ApiJson.encodeToString(CreateAccount.serializer(), CreateAccount("Everyday", "bank", Money(-2_500, "USD"))),
+        )
+    }
+
+    @Test
+    fun anAccountEditSendsTheVersionAndOnlyWhatChanged() {
+        assertEquals("""{"expectedVersion":3,"name":"Cash"}""", ApiJson.encodeToString(UpdateAccount.serializer(), UpdateAccount(3, name = "Cash")))
+        assertEquals(
+            """{"expectedVersion":3,"type":"card","openingBalance":{"amount":0,"currency":"USD"}}""",
+            ApiJson.encodeToString(UpdateAccount.serializer(), UpdateAccount(3, type = "card", openingBalance = Money(0, "USD"))),
+        )
+    }
+
+    @Test
+    fun theDefaultFeeIsAnAmountOrBasisPointsAndNeverBoth() {
+        assertEquals("""{"amount":{"amount":200,"currency":"USD"}}""", ApiJson.encodeToString(DefaultFee.serializer(), DefaultFee(amount = Money(200, "USD"))))
+        assertEquals("""{"basisPoints":250}""", ApiJson.encodeToString(DefaultFee.serializer(), DefaultFee(basisPoints = 250)))
+    }
+
+    @Test
+    fun aReplyWithAFeeAndNoFeeBothDecode() {
+        fun reply(fee: String) = """{"id":"a","ledgerId":"l","name":"N","type":"bank","currency":"USD","openingBalance":{"amount":0,"currency":"USD"},"inboundBonusBps":null,"bonusCategoryId":null,"feeCategoryId":null,"defaultFee":$fee,"contactId":null,"balance":{"amount":5,"currency":"USD"},"archivedAt":null,"version":1,"createdAt":"t","updatedAt":"t"}"""
+        assertEquals(null, ApiJson.decodeFromString(Account.serializer(), reply("null")).defaultFee)
+        assertEquals(DefaultFee(basisPoints = 250), ApiJson.decodeFromString(Account.serializer(), reply("""{"basisPoints":250}""")).defaultFee)
+        assertEquals(DefaultFee(amount = Money(200, "USD")), ApiJson.decodeFromString(Account.serializer(), reply("""{"amount":{"amount":200,"currency":"USD"}}""")).defaultFee)
+    }
+
+    @Test
     fun everyCategoryWriteReturnsTheSameShape() {
         for ((path, status) in listOf(
             "/api/v1/ledgers/{ledgerId}/categories/{categoryId}" to "200",

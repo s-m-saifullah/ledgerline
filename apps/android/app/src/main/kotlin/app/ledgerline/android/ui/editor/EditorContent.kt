@@ -61,6 +61,7 @@ import app.ledgerline.android.ui.design.ChipShape
 import app.ledgerline.android.ui.design.Choice
 import app.ledgerline.android.ui.design.DatePickerStep
 import app.ledgerline.android.ui.design.EmptyState
+import app.ledgerline.android.ui.design.FormTopBar
 import app.ledgerline.android.ui.design.GroupedListCard
 import app.ledgerline.android.ui.design.InputRow
 import app.ledgerline.android.ui.design.LedgerSheet
@@ -131,28 +132,20 @@ private fun ReadOnly.text() = when (this) {
 @Composable
 private fun EditorTopBar(title: String, canDelete: Boolean, transfer: Boolean, actions: EditorActions) {
     var confirming by rememberSaveable { mutableStateOf(false) }
-    Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        LinkButton(stringResource(R.string.cancel), actions.close)
-        Text(
-            title,
-            style = MaterialTheme.typography.titleLarge,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            modifier = Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() },
-        )
-        if (canDelete) {
-            val delete = stringResource(R.string.editor_delete)
-            IconButton(onClick = { confirming = true }, modifier = Modifier.size(TouchTarget).semantics { contentDescription = delete }) {
-                Icon(painterResource(R.drawable.ic_trash), contentDescription = null, tint = LocalPalette.current.danger)
+    FormTopBar(
+        title,
+        actions.close,
+        action = if (canDelete) {
+            {
+                val delete = stringResource(R.string.editor_delete)
+                IconButton(onClick = { confirming = true }, modifier = Modifier.size(TouchTarget).semantics { contentDescription = delete }) {
+                    Icon(painterResource(R.drawable.ic_trash), contentDescription = null, tint = LocalPalette.current.danger)
+                }
             }
         } else {
-            // Keeps the title centred.
-            Box(Modifier.size(TouchTarget))
-        }
-    }
+            null
+        },
+    )
     if (confirming) DeleteQuestion(transfer, onDismiss = { confirming = false }, onConfirm = { confirming = false; actions.delete() })
 }
 

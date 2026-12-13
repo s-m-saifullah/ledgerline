@@ -126,6 +126,23 @@ interface MirrorReads {
     @Query(AccountBalancesSql)
     suspend fun accountBalancesNow(ledgerId: String, includeHidden: Boolean): List<AccountBalance>
 
+    /** The ledger's live accounts as stored (versions and settings), by name; the balances come from [accountBalances]. */
+    @Query("SELECT * FROM accounts WHERE ledgerId = :ledgerId AND deletedAt IS NULL ORDER BY name COLLATE NOCASE, id")
+    fun liveAccounts(ledgerId: String): Flow<List<AccountRow>>
+
+    /**
+     * How many entries use an account, counted as the server counts when it refuses a delete (live transactions, a transfer's
+     * two legs each) plus the changes made on the phone and not sent yet that name it. Zero means the phone knows of nothing
+     * that stops a delete (the server also refuses while a recurring rule uses it).
+     */
+    @Query(
+        """
+        SELECT (SELECT COUNT(*) FROM transactions WHERE ledgerId = :ledgerId AND accountId = :accountId AND deletedAt IS NULL)
+             + (SELECT COUNT(*) FROM outbox WHERE ledgerId = :ledgerId AND action != 'delete' AND body LIKE '%' || :accountId || '%')
+        """,
+    )
+    suspend fun entriesUsingAccount(ledgerId: String, accountId: String): Int
+
     @Query("SELECT * FROM categories WHERE ledgerId = :ledgerId AND deletedAt IS NULL")
     fun liveCategories(ledgerId: String): Flow<List<CategoryRow>>
 

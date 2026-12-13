@@ -50,6 +50,7 @@ internal data class HomeActions(
     val onToggleHide: () -> Unit,
     val onRetrySync: () -> Unit,
     val onOpenAttention: () -> Unit,
+    val onAddAccount: () -> Unit = {},
 )
 
 /**
@@ -93,16 +94,16 @@ internal fun HomeContent(
             item { MonthCard(month, actions.onRetry, actions.onOpenInsights) }
             when (accounts) {
                 Mirrored.Waiting -> item { LoadingNote(stringResource(R.string.mirror_waiting)) }
-                is Mirrored.Ready -> accountItems(accounts.items, currency, actions.onSelectCurrency)
+                is Mirrored.Ready -> accountItems(accounts.items, currency, actions.onSelectCurrency, actions.onAddAccount)
             }
         }
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.accountItems(all: List<AccountBalance>, currency: String?, onSelect: (String?) -> Unit) {
+private fun androidx.compose.foundation.lazy.LazyListScope.accountItems(all: List<AccountBalance>, currency: String?, onSelect: (String?) -> Unit, onAddAccount: () -> Unit) {
     val (active, archived) = all.partition { it.archivedAt == null }
     if (active.isEmpty() && archived.isEmpty()) {
-        item { EmptyState(stringResource(R.string.accounts_empty)) }
+        item { EmptyState(stringResource(R.string.accounts_empty), stringResource(R.string.accounts_add) to onAddAccount) }
         return
     }
     val currencies = currenciesOf(active)
