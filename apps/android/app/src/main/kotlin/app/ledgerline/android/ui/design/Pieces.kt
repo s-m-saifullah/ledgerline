@@ -170,6 +170,28 @@ fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Un
     }
 }
 
+/**
+ * The top row of a full-screen form (ADR 0046): Cancel, a centred title and an optional [action] at the end (the editor's
+ * trash icon); without one the title still sits in the middle.
+ */
+@Composable
+fun FormTopBar(title: String, onCancel: () -> Unit, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
+    Row(
+        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LinkButton(stringResource(R.string.cancel), onCancel)
+        Text(
+            title,
+            style = MaterialTheme.typography.titleLarge,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            modifier = Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() },
+        )
+        if (action != null) action() else Box(Modifier.size(TouchTarget))
+    }
+}
+
 /** What a [GroupedListCard] collects: one entry per row, with a hairline between neighbours. */
 class GroupedRows {
     internal val rows = mutableListOf<@Composable () -> Unit>()

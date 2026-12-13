@@ -78,6 +78,21 @@ object SchemaContract {
         return schema to false
     }
 
+    /**
+     * A union of objects (a fee that is an amount or basis points) as the one object a Kotlin class with an optional
+     * property for each variant can be: every property of every variant, none of them required. Null when a variant is not an object.
+     */
+    private fun mergedVariants(schema: JsonObject): JsonObject? {
+        val variants = schema["anyOf"]?.jsonArray?.map { it.jsonObject } ?: return null
+        val flat = variants.flatMap { variant ->
+            if (variant["type"] == null && variant["anyOf"] != null) listOf(mergedVariants(variant) ?: return null) else listOf(variant)
+        }
+        if (flat.any { it["type"]?.jsonPrimitive?.contentOrNull != "object" }) return null
+        val properties = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>()
+        flat.forEach { variant -> variant["properties"]?.jsonObject?.forEach { (name, property) -> properties.putIfAbsent(name, property) } }
+        return JsonObject(mapOf("type" to JsonPrimitive("object"), "properties" to JsonObject(properties)))
+    }
+
     @OptIn(ExperimentalSerializationApi::class)
     private fun compare(
         descriptor: SerialDescriptor,
@@ -87,7 +102,8 @@ object SchemaContract {
         request: Boolean = false,
         optionalInContract: Boolean = false,
     ) {
-        val (schema, nullable) = unwrapNullable(rawSchema)
+        val (unwrapped, nullable) = unwrapNullable(rawSchema)
+        val schema = if (unwrapped["type"] == null) mergedVariants(unwrapped) ?: unwrapped else unwrapped
         // An optional property the contract never makes null is a nullable Kotlin property with a null default: absent
         // in a reply decodes to null, and null is left out when the app sends it.
         val omittedWhenNull = optionalInContract && descriptor.isNullable && !nullable

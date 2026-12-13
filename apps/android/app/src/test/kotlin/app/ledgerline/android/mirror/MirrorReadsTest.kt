@@ -234,4 +234,57 @@ class MirrorReadsTest {
         assertEquals(1, reads.entriesUsingCategory(ledger, id(20)))
         assertEquals(0, reads.entriesUsingCategory("ledger-b", id(99)))
     }
+
+    // ---- accounts
+
+    private suspend fun seedAccounts(transactions: List<app.ledgerline.api.SyncTransaction> = emptyList()) = store.replaceAll(
+        ledger,
+        changes(
+            accounts = listOf(account(1, name = "zeta"), account(2, name = "Alpha"), account(3, name = "Gone", deletedAt = Stamp), account(4, name = "alpha two", archived = true)),
+            transactions = transactions,
+        ).toRows(ledger),
+        "c", Stamp,
+    )
+
+    @Test
+    fun theLiveAccountsComeByNameIgnoringCaseWithTheArchivedOnesAndNotTheDeletedOnes() = runBlocking {
+        seedAccounts()
+        assertEquals(listOf("Alpha", "alpha two", "zeta"), reads.liveAccounts(ledger).first().map { it.name })
+        assertEquals(emptyList<String>(), reads.liveAccounts("ledger-b").first().map { it.name })
+    }
+
+    @Test
+    fun aLiveEntryInTheAccountCountsAndATransfersTwoLegsEachDo() = runBlocking {
+        seedAccounts(
+            listOf(
+                entry(10, accountN = 1), entry(11, accountN = 1), entry(12, accountN = 2), entry(13, accountN = 1, deletedAt = Stamp),
+                entry(14, accountN = 1, kind = "transfer", amount = -500).copy(transferId = "t"), entry(15, accountN = 2, kind = "transfer", amount = 500).copy(transferId = "t"),
+            ),
+        )
+        assertEquals(3, reads.entriesUsingAccount(ledger, id(1)))
+        assertEquals(2, reads.entriesUsingAccount(ledger, id(2)))
+        assertEquals(0, reads.entriesUsingAccount(ledger, id(4)))
+        assertEquals(0, reads.entriesUsingAccount(ledger, id(99)))
+    }
+
+    @Test
+    fun aChangeNotSentYetThatNamesTheAccountCountsButADeleteDoesNot() = runBlocking {
+        seedAccounts()
+        fun pending(n: Int, action: String, body: String, ledgerId: String = ledger) = outboxRow(n, action, null, ledgerId).copy(body = body)
+        database.outbox().insert(pending(1, "create", """{"accountId":"${id(1)}","payee":"x"}"""))
+        database.outbox().insert(pending(2, "update", """{"accountId":"${id(1)}"}"""))
+        database.outbox().insert(pending(3, "delete", """{"accountId":"${id(1)}"}"""))
+        database.outbox().insert(pending(4, "create", """{"fromAccountId":"${id(2)}","toAccountId":"${id(1)}"}"""))
+        database.outbox().insert(pending(5, "update", """{"payee":"x"}"""))
+        assertEquals(3, reads.entriesUsingAccount(ledger, id(1)))
+        assertEquals(1, reads.entriesUsingAccount(ledger, id(2)))
+    }
+
+    @Test
+    fun anotherLedgersRowsAreNeverCountedForAnAccount() = runBlocking {
+        seedAccounts(listOf(entry(10, accountN = 1)))
+        database.outbox().insert(outboxRow(1, "create", null, ledgerId = "ledger-b").copy(body = """{"accountId":"${id(1)}"}"""))
+        assertEquals(1, reads.entriesUsingAccount(ledger, id(1)))
+        assertEquals(0, reads.entriesUsingAccount("ledger-b", id(99)))
+    }
 }

@@ -111,6 +111,47 @@ interface LedgerlineApi {
         @Body body: CreateCategory,
     ): Category
 
+    /** Accounts: each write is one idempotent REST call; [key] is the `Idempotency-Key` (8 to 128 safe characters). */
+    @POST("api/v1/ledgers/{ledgerId}/accounts")
+    suspend fun createAccount(
+        @Path("ledgerId") ledgerId: String,
+        @Header("Idempotency-Key") key: String,
+        @Body body: CreateAccount,
+    ): Account
+
+    @PATCH("api/v1/ledgers/{ledgerId}/accounts/{accountId}")
+    suspend fun updateAccount(
+        @Path("ledgerId") ledgerId: String,
+        @Path("accountId") accountId: String,
+        @Header("Idempotency-Key") key: String,
+        @Body body: UpdateAccount,
+    ): Account
+
+    @POST("api/v1/ledgers/{ledgerId}/accounts/{accountId}/archive")
+    suspend fun archiveAccount(
+        @Path("ledgerId") ledgerId: String,
+        @Path("accountId") accountId: String,
+        @Header("Idempotency-Key") key: String,
+        @Body body: ExpectedVersion,
+    ): Account
+
+    @POST("api/v1/ledgers/{ledgerId}/accounts/{accountId}/unarchive")
+    suspend fun unarchiveAccount(
+        @Path("ledgerId") ledgerId: String,
+        @Path("accountId") accountId: String,
+        @Header("Idempotency-Key") key: String,
+        @Body body: ExpectedVersion,
+    ): Account
+
+    /** Deletes an account (a soft delete); the server answers 204, and refuses while a live entry or recurring rule uses it. */
+    @HTTP(method = "DELETE", path = "api/v1/ledgers/{ledgerId}/accounts/{accountId}", hasBody = true)
+    suspend fun deleteAccount(
+        @Path("ledgerId") ledgerId: String,
+        @Path("accountId") accountId: String,
+        @Header("Idempotency-Key") key: String,
+        @Body body: ExpectedVersion,
+    )
+
     /** Tags: making one is one idempotent REST call; [key] is the `Idempotency-Key` (8 to 128 safe characters). */
     @POST("api/v1/ledgers/{ledgerId}/tags")
     suspend fun createTag(

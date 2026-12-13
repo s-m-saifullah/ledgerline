@@ -38,6 +38,7 @@ class MoreActions(
     val openCategories: () -> Unit,
     val openTags: () -> Unit,
     val openSettings: () -> Unit,
+    val openAccounts: () -> Unit = {},
 )
 
 /**
@@ -53,11 +54,19 @@ data class MoreSummary(
     val categorySubs: Int = 0,
     /** The active tags, from the phone's own copy (null until the mirror has a ledger). */
     val tags: Int? = null,
+    /** The active accounts (a client's balance account and the archived ones are not counted), from the phone's own copy. */
+    val accounts: Int? = null,
     val version: String = "",
 )
 
 /** The summary for More from Home's answer and the mirrored categories (archived and deleted ones are not counted). */
-fun moreSummary(home: Online<HomeSummary>, categories: List<CategoryRow>?, version: String, tags: List<TagRow>? = null): MoreSummary {
+fun moreSummary(
+    home: Online<HomeSummary>,
+    categories: List<CategoryRow>?,
+    version: String,
+    tags: List<TagRow>? = null,
+    accounts: List<app.ledgerline.android.mirror.AccountBalance>? = null,
+): MoreSummary {
     val ready = (home as? Online.Ready)?.value
     val live = categories?.filter { it.deletedAt == null && it.archivedAt == null }
     return MoreSummary(
@@ -67,6 +76,7 @@ fun moreSummary(home: Online<HomeSummary>, categories: List<CategoryRow>?, versi
         categoryGroups = live?.count { it.parentId == null },
         categorySubs = live?.count { it.parentId != null } ?: 0,
         tags = tags?.count { it.deletedAt == null && it.archivedAt == null },
+        accounts = accounts?.count { it.archivedAt == null },
         version = version,
     )
 }
@@ -116,6 +126,16 @@ fun MoreContent(
             }
             item {
                 Group(R.string.more_group_structure) {
+                    row {
+                        MoreRow(
+                            R.drawable.ic_landmark,
+                            stringResource(R.string.more_accounts_title),
+                            summary.accounts?.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.more_account_count, it, it) }
+                                ?: stringResource(R.string.more_accounts_detail),
+                            null,
+                            actions.openAccounts,
+                        )
+                    }
                     row {
                         val groups = summary.categoryGroups
                         MoreRow(

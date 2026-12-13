@@ -26,6 +26,13 @@ fun Category.toRow() = CategoryRow(ledgerId, id, version, createdAt, updatedAt, 
 
 fun app.ledgerline.api.Tag.toRow() = TagRow(ledgerId, id, version, createdAt, updatedAt, null, name, archivedAt)
 
+/** An account as the API replies to a write, as the mirror holds it (the fee's two forms flattened as the pull carries them). */
+fun app.ledgerline.api.Account.toRow() = AccountRow(
+    ledgerId, id, version, createdAt, updatedAt, null, name, type, currency, openingBalance.amount, openingBalance.currency,
+    inboundBonusBps, bonusCategoryId, feeCategoryId, defaultFee?.amount?.amount, defaultFee?.amount?.currency, defaultFee?.basisPoints,
+    contactId, archivedAt,
+)
+
 fun SyncTag.toRow(ledgerId: String) = TagRow(ledgerId, id, version, createdAt, updatedAt, deletedAt, name, archivedAt)
 
 fun SyncCurrency.toRow(ledgerId: String) = CurrencyRow(ledgerId, id, version, createdAt, updatedAt, deletedAt, code)

@@ -17,6 +17,7 @@ import app.ledgerline.android.ui.home.SignedInFrame
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import app.ledgerline.android.mirror.CategoryRow
+import app.ledgerline.android.mirror.AccountBalance
 import app.ledgerline.android.mirror.TagRow
 import app.ledgerline.android.online.Online
 import app.ledgerline.android.ui.home.Tab
@@ -48,12 +49,13 @@ class MoreContentTest {
         categoryGroups = 9,
         categorySubs = 18,
         tags = 3,
+        accounts = 3,
         version = "0.1.4",
     )
 
     private class Taps {
         val opened = mutableListOf<String>()
-        fun actions() = MoreActions({ opened += "clients" }, { opened += "loans" }, { opened += "categories" }, { opened += "tags" }, { opened += "settings" })
+        fun actions() = MoreActions({ opened += "clients" }, { opened += "loans" }, { opened += "categories" }, { opened += "tags" }, { opened += "settings" }, { opened += "accounts" })
     }
 
     private fun show(summary: MoreSummary, taps: Taps = Taps(), private: Boolean = false) = compose.setContent {
@@ -73,11 +75,46 @@ class MoreContentTest {
     }
 
     @Test
-    fun theTwoGroupsAreLabelledAndHoldAllFiveDestinations() {
+    fun theTwoGroupsAreLabelledAndHoldAllSixDestinations() {
         show(known)
         compose.onNodeWithText("RECEIVABLES AND LENDING").assertExists()
         compose.onNodeWithText("STRUCTURE AND PREFERENCES").assertExists()
-        listOf("Clients", "Loans", "Categories", "Tags", "Settings").forEach { compose.onNodeWithText(it).assertExists() }
+        listOf("Clients", "Loans", "Accounts", "Categories", "Tags", "Settings").forEach { compose.onNodeWithText(it).assertExists() }
+    }
+
+    @Test
+    fun accountsIsTheFirstRowOfTheStructureGroup() {
+        show(known)
+        val accounts = compose.onNodeWithText("Accounts").fetchSemanticsNode().positionInRoot.y
+        val categories = compose.onNodeWithText("Categories").fetchSemanticsNode().positionInRoot.y
+        val loans = compose.onNodeWithText("Loans").fetchSemanticsNode().positionInRoot.y
+        assertTrue(loans < accounts && accounts < categories)
+    }
+
+    @Test
+    fun accountsShowsHowManyAndReadsInTheSingular() {
+        show(known)
+        compose.onNodeWithText("3 accounts").assertExists()
+    }
+
+    @Test
+    fun oneAccountReadsInTheSingular() {
+        show(known.copy(accounts = 1))
+        compose.onNodeWithText("1 account").assertExists()
+    }
+
+    @Test
+    fun withNoAccountsOrBeforeTheMirrorIsReadyAccountsShowsItsPlainSentence() {
+        show(known.copy(accounts = 0))
+        compose.onNodeWithText("Where your money is kept").assertExists()
+        compose.onNodeWithText("0 accounts").assertDoesNotExist()
+    }
+
+    @Test
+    fun accountsAreCountedFromTheMirrorAndArchivedOnesAreNot() {
+        fun balance(id: String, archived: Boolean = false) = AccountBalance(id, id, "bank", "USD", if (archived) "2026-10-02T00:00:00Z" else null, null, 0, 0)
+        assertEquals(2, moreSummary(Online.Loading, null, "x", accounts = listOf(balance("a"), balance("b"), balance("c", archived = true))).accounts)
+        assertEquals(null, moreSummary(Online.Loading, null, "x", accounts = null).accounts)
     }
 
     @Test
@@ -156,8 +193,8 @@ class MoreContentTest {
     fun eachRowOpensItsScreen() {
         val taps = Taps()
         show(known, taps)
-        listOf("Clients", "Loans", "Categories", "Tags", "Settings").forEach { compose.onNodeWithText(it).performClick() }
-        assertEquals(listOf("clients", "loans", "categories", "tags", "settings"), taps.opened)
+        listOf("Clients", "Loans", "Accounts", "Categories", "Tags", "Settings").forEach { compose.onNodeWithText(it).performClick() }
+        assertEquals(listOf("clients", "loans", "accounts", "categories", "tags", "settings"), taps.opened)
     }
 
     @Test

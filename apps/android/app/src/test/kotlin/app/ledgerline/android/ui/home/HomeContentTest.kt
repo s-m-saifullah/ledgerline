@@ -228,9 +228,19 @@ class HomeContentTest {
     }
 
     @Test
-    fun withoutAnyAccountsHomeSaysSo() {
-        show(accounts = emptyList())
-        compose.onNodeWithText("No accounts yet. Add them on the web.").assertExists()
+    fun withoutAnyAccountsHomeSaysSoAndOffersToAddOne() {
+        var added = 0
+        show(accounts = emptyList(), actions = noHomeActions.copy(onAddAccount = { added++ }))
+        compose.onNodeWithText("No accounts yet.").assertExists()
+        compose.onNodeWithText("Add them on the web.", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Add account").performClick()
+        assertEquals(1, added)
+    }
+
+    @Test
+    fun withAccountsHomeHasNoAddAccountButton() {
+        show(accounts = listOf(AccountBalance("a1", "Checking", "bank", "USD", null, null, 100, 0)))
+        compose.onNodeWithText("Add account").assertDoesNotExist()
     }
 
     @Test

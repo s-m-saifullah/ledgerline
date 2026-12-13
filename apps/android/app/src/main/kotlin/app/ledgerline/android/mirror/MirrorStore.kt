@@ -57,6 +57,16 @@ class MirrorStore @Inject constructor(private val database: MirrorDatabase) {
      */
     suspend fun deleteCategory(row: CategoryRow, at: String) = putCategory(row.copy(version = row.version + 1, updatedAt = at, deletedAt = at))
 
+    /** Puts an account the server just returned; an older copy never replaces a newer one. */
+    suspend fun putAccount(row: AccountRow) {
+        database.withTransaction {
+            dao.putAccounts(newer(listOf(row), { it.id }, { it.version }) { dao.accountVersions(row.ledgerId, it) })
+        }
+    }
+
+    /** Marks an account deleted after the server accepted the delete: a tombstone one version newer, as for tags. */
+    suspend fun deleteAccount(row: AccountRow, at: String) = putAccount(row.copy(version = row.version + 1, updatedAt = at, deletedAt = at))
+
     /** Puts a tag the server just returned; an older copy never replaces a newer one. */
     suspend fun putTag(row: TagRow) {
         database.withTransaction {
