@@ -716,6 +716,8 @@ class EditorContentTest {
     fun whenTheLinesAreOverItSaysByHowMuch() {
         show(state(split(lineOne, lineTwo.copy(amount = "15.00"))))
         compose.onNode(hasText("Over by", substring = true) and hasText("5.00", substring = true)).assertExists()
+        // How much, not a negative amount.
+        compose.onNode(hasText("Over by", substring = true) and hasText("-", substring = true)).assertDoesNotExist()
         compose.onNodeWithText("All assigned").assertDoesNotExist()
     }
 

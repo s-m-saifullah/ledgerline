@@ -120,7 +120,7 @@ fun EditorForm.addLine(): EditorForm =
 
 /** The line at [index] gone, down to the fewest an entry can have. */
 fun EditorForm.removeLine(index: Int): EditorForm =
-    splitLines?.takeIf { it.size > MinSplitLines && index in it.indices }?.let { lines -> copy(splitLines = lines.filterIndexed { i, _ -> i != index }) } ?: this
+    splitLines?.takeIf { it.size > MinSplitLines }?.let { lines -> copy(splitLines = lines.filterIndexed { i, _ -> i != index }) } ?: this
 
 /** The line at [index] changed. */
 fun EditorForm.setLine(index: Int, change: (SplitLine) -> SplitLine): EditorForm =
