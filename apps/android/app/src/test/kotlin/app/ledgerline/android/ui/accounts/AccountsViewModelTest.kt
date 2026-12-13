@@ -646,7 +646,8 @@ class AccountsViewModelTest {
     @Test
     fun theNoticeIsDismissedAndAnActionInFlightBlocksAnother() {
         harness.delayMillis = 400
-        harness.route("$AccountsRoute/${id(1)}/archive") { answer(200, reply(1, "Checking", version = 2, opening = 10_000, archived = true)) }
+        // A failed answer leaves a form standing, which a tap let through would have opened.
+        harness.route("$AccountsRoute/${id(1)}/archive") { harness.json(500, "{}") }
         viewModel.askArchive(rowOf(1))
         viewModel.confirmArchive()
         assertTrue(viewModel.view.value.saving)
@@ -660,6 +661,7 @@ class AccountsViewModelTest {
         Thread.sleep(300)
         assertNull(viewModel.view.value.form)
         assertEquals(1, harness.recorded.size)
+        assertEquals(WriteError.Failed, viewModel.view.value.error)
         viewModel.dismissNotice()
         assertNull(viewModel.view.value.notice)
     }
