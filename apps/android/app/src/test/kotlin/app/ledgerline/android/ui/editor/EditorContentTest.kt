@@ -770,6 +770,14 @@ class EditorContentTest {
     }
 
     @Test
+    fun aFailedSaveForAnotherReasonSaysNothingAboutTheTotalWhenTheLinesAddUp() {
+        show(state(split(SplitLine(null, null, "20.00", ""), SplitLine(null, "c1", "10.00", "")), errors = setOf(FormError.SplitsInvalid)))
+        compose.onNodeWithText("Choose a category.").assertExists()
+        compose.onNodeWithText("The lines must add up to the amount.").assertDoesNotExist()
+        compose.onNodeWithText("All assigned").assertExists()
+    }
+
+    @Test
     fun beforeASaveNoLineSaysAnythingIsWrong() {
         show(state(split(SplitLine(null, null, "", ""), SplitLine(null, "c1", "20.00", ""))))
         compose.onNodeWithText("Choose a category.").assertDoesNotExist()

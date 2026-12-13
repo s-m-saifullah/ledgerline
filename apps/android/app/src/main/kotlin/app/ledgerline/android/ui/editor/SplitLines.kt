@@ -85,22 +85,29 @@ internal fun SplitLineCard(card: SplitLineCard, modifier: Modifier = Modifier) {
             )
         }
         row {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                AmountField(
-                    value = line.amount,
-                    onValueChange = { text -> card.onChange { it.copy(amount = text) } },
-                    digits = currencyDigits(card.currency),
-                    centsFirst = LocalCentsFirst.current,
-                    label = stringResource(R.string.editor_amount),
-                    isError = amountIssue != null,
-                    supportingText = amountIssue?.let { stringResource(it.messageRes()) },
-                    modifier = Modifier.weight(1f).testTag("line-${card.number}-amount"),
-                )
-                if (card.canFill) LinkButton(stringResource(R.string.editor_split_fill), card.onFill, Modifier.padding(top = 8.dp))
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = RowHeight - 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(stringResource(R.string.editor_amount), style = MaterialTheme.typography.bodyMedium, color = LocalPalette.current.muted)
+                    AmountField(
+                        value = line.amount,
+                        onValueChange = { text -> card.onChange { it.copy(amount = text) } },
+                        digits = currencyDigits(card.currency),
+                        centsFirst = LocalCentsFirst.current,
+                        label = stringResource(R.string.editor_split_line_amount, card.number),
+                        isError = amountIssue != null,
+                        compact = true,
+                        modifier = Modifier.weight(1f),
+                        fieldModifier = Modifier.testTag("line-${card.number}-amount"),
+                    )
+                    if (card.canFill) LinkButton(stringResource(R.string.editor_split_fill), card.onFill)
+                }
+                if (amountIssue != null) {
+                    Text(stringResource(amountIssue.messageRes()), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 4.dp))
+                }
             }
         }
         row {

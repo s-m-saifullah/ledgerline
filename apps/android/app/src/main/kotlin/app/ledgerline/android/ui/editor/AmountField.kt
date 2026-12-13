@@ -54,6 +54,10 @@ fun AmountField(
     supportingSpoken: String? = null,
     /** The editor's big, borderless amount: centred, the amount size, the error under it in words. */
     hero: Boolean = false,
+    /** A row-sized, borderless amount aligned to the end, for a row that has its own label (a split line); the screen says any problem. */
+    compact: Boolean = false,
+    /** For the box itself (a test tag), where [modifier] is for the whole piece. */
+    fieldModifier: Modifier = Modifier,
 ) {
     // The field keeps its own selection; a text the form changed from outside (an entry opened) replaces it.
     var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
@@ -71,22 +75,24 @@ fun AmountField(
     }
     val keyboard = KeyboardOptions(keyboardType = if (centsFirst) KeyboardType.Number else KeyboardType.Decimal)
     val style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum")
-    if (hero) {
+    if (hero || compact) {
         val palette = LocalPalette.current
-        Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        val look = if (hero) style else MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum")
+        val align = if (hero) TextAlign.Center else TextAlign.End
+        Column(modifier = modifier, horizontalAlignment = if (hero) Alignment.CenterHorizontally else Alignment.End) {
             BasicTextField(
                 value = field,
                 onValueChange = onType,
-                textStyle = style.copy(color = if (isError) palette.danger else palette.text, textAlign = TextAlign.Center),
+                textStyle = look.copy(color = if (isError) palette.danger else palette.text, textAlign = align),
                 // No caret over the hint while the box is empty: it would sit in the middle of the muted zero.
                 cursorBrush = SolidColor(if (field.text.isEmpty()) Color.Transparent else palette.accent),
                 keyboardOptions = keyboard,
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget).semantics { contentDescription = label },
+                modifier = fieldModifier.fillMaxWidth().heightIn(min = TouchTarget).semantics { contentDescription = label },
                 decorationBox = { inner ->
-                    Box(contentAlignment = Alignment.Center) {
+                    Box(contentAlignment = if (hero) Alignment.Center else Alignment.CenterEnd, modifier = Modifier.heightIn(min = TouchTarget)) {
                         if (field.text.isEmpty()) {
-                            Text(if (centsFirst) CentsFirst.placeholder(digits) else "0", style = style, color = palette.muted, textAlign = TextAlign.Center)
+                            Text(if (centsFirst) CentsFirst.placeholder(digits) else "0", style = look, color = palette.muted, textAlign = align)
                         }
                         inner()
                     }

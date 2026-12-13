@@ -124,7 +124,7 @@ fun EditorForm.removeLine(index: Int): EditorForm =
 
 /** The line at [index] changed. */
 fun EditorForm.setLine(index: Int, change: (SplitLine) -> SplitLine): EditorForm =
-    splitLines?.takeIf { index in it.indices }?.let { lines -> copy(splitLines = lines.mapIndexed { i, line -> if (i == index) change(line) else line }) } ?: this
+    splitLines?.let { lines -> copy(splitLines = lines.mapIndexed { i, line -> if (i == index) change(line) else line }) } ?: this
 
 /** The form with From and To exchanged: a transfer's swap button. */
 fun EditorForm.swapped() = copy(accountId = toAccountId, toAccountId = accountId)

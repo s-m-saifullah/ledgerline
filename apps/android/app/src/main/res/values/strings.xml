@@ -439,6 +439,7 @@
     <string name="editor_split">Split across categories</string>
     <string name="editor_split_line">Line %1$d</string>
     <string name="editor_split_remove">Remove line %1$d</string>
+    <string name="editor_split_line_amount">Line %1$d amount</string>
     <string name="editor_split_fill">Fill the rest</string>
     <string name="editor_split_add">Add line</string>
     <string name="editor_split_left">Left to assign %1$s</string>
