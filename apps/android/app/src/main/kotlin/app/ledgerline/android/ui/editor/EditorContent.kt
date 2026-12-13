@@ -123,7 +123,6 @@ internal fun EditorContent(state: EditorState?, newCategory: NewCategory?, title
 }
 
 private fun ReadOnly.text() = when (this) {
-    ReadOnly.Split -> R.string.editor_readonly_split
     ReadOnly.Linked -> R.string.editor_readonly_linked
     ReadOnly.TransferExtras -> R.string.editor_readonly_transfer
     ReadOnly.Gone -> R.string.editor_readonly_gone
@@ -173,6 +172,11 @@ private fun SaveBar(state: EditorState, actions: EditorActions) {
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
         HorizontalDivider(color = LocalPalette.current.border)
         Column(Modifier.padding(ScreenMargin), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            state.form.splitLines?.let { lines ->
+                val currency = editorCurrency(state)
+                val total = (parseAmount(state.form.amount, currency) as? AmountInput.Valid)?.minor
+                SplitFooter(amountLeft(lines, total, currency), currency, failed = FormError.SplitsInvalid in state.errors)
+            }
             if (FormError.CouldNotSave in state.errors) {
                 Text(stringResource(R.string.write_error_failed), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
             }
@@ -183,6 +187,9 @@ private fun SaveBar(state: EditorState, actions: EditorActions) {
     }
 }
 
+/** The currency the form is in: its account's, or the base currency while there is none. */
+private fun editorCurrency(state: EditorState) = state.accounts.find { it.id == state.form.accountId }?.currency?.ifEmpty { null } ?: BaseCurrency
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun EditorBody(state: EditorState, newCategory: NewCategory?, actions: EditorActions, tagCreation: TagCreation) {
@@ -192,6 +199,7 @@ private fun EditorBody(state: EditorState, newCategory: NewCategory?, actions: E
     var pickingDate by rememberSaveable { mutableStateOf(false) }
     var pickingTime by rememberSaveable { mutableStateOf(false) }
     var picker by rememberSaveable { mutableStateOf<Picker?>(null) }
+    var splitIndex by rememberSaveable { mutableStateOf(0) }
     var categoryAtOpen by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { if (state.isNew) amountFocus.requestFocus() }
     // Making a category chooses it, which also closes its picker.
@@ -208,7 +216,7 @@ private fun EditorBody(state: EditorState, newCategory: NewCategory?, actions: E
                 Modifier.padding(horizontal = ScreenMargin),
             )
         }
-        val currency = state.accounts.find { it.id == form.accountId }?.currency?.ifEmpty { null } ?: BaseCurrency
+        val currency = editorCurrency(state)
         val amountError = amountError(state.errors)
         Column(Modifier.padding(horizontal = ScreenMargin), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(currency, style = MaterialTheme.typography.labelLarge, color = LocalPalette.current.muted)
@@ -252,12 +260,16 @@ private fun EditorBody(state: EditorState, newCategory: NewCategory?, actions: E
                         if (FormError.AccountMissing in state.errors) stringResource(R.string.editor_error_account) else null,
                     ) { picker = Picker.Account }
                 }
-                row {
-                    PickRow(
-                        stringResource(R.string.editor_category), state.categories.labelOf(form.categoryId), stringResource(R.string.editor_choose_category),
-                        if (FormError.CategoryMissing in state.errors) stringResource(R.string.editor_error_category) else null,
-                    ) { categoryAtOpen = form.categoryId; picker = Picker.Category }
+                // With split on, each line has its own category.
+                if (form.splitLines == null) {
+                    row {
+                        PickRow(
+                            stringResource(R.string.editor_category), state.categories.labelOf(form.categoryId), stringResource(R.string.editor_choose_category),
+                            if (FormError.CategoryMissing in state.errors) stringResource(R.string.editor_error_category) else null,
+                        ) { categoryAtOpen = form.categoryId; picker = Picker.Category }
+                    }
                 }
+                row { SwitchRow(stringResource(R.string.editor_split), null, form.splitLines != null) { on -> actions.update { if (on) it.splitOn() else it.splitOff() } } }
             }
             row {
                 WhenRow(
@@ -267,6 +279,31 @@ private fun EditorBody(state: EditorState, newCategory: NewCategory?, actions: E
                     onTime = { pickingTime = true },
                     onClearTime = { actions.update { it.copy(time = null) } },
                 )
+            }
+        }
+        form.splitLines?.let { lines ->
+            val total = (parseAmount(form.amount, currency) as? AmountInput.Valid)?.minor
+            // What is wrong with a line is said only after a save has failed, never while the owner is still typing.
+            val issues = checkSplits(lines, total, currency, form.mode.name.lowercase()).issues.takeIf { FormError.SplitsInvalid in state.errors }
+            lines.forEachIndexed { index, line ->
+                SplitLineCard(
+                    SplitLineCard(
+                        number = index + 1,
+                        line = line,
+                        categoryLabel = state.categories.labelOf(line.categoryId),
+                        issues = issues?.get(index),
+                        currency = currency,
+                        canFill = total != null && fillTheRest(lines, index, total, currency) != lines,
+                        canRemove = lines.size > MinSplitLines,
+                        onChange = { change -> actions.update { it.setLine(index, change) } },
+                        onRemove = { actions.update { it.removeLine(index) } },
+                        onFill = { actions.update { f -> f.copy(splitLines = f.splitLines?.let { fillTheRest(it, index, total, currency) }) } },
+                        onPickCategory = { splitIndex = index; picker = Picker.SplitCategory },
+                    ),
+                )
+            }
+            if (lines.size < MaxSplitLines) {
+                LinkButton(stringResource(R.string.editor_split_add), { actions.update { it.addLine() } }, Modifier.padding(horizontal = ScreenMargin))
             }
         }
         GroupedListCard {
@@ -297,6 +334,10 @@ private fun EditorBody(state: EditorState, newCategory: NewCategory?, actions: E
                     )
                 }
                 Picker.Tag -> TagPickerContent(state, form, actions, tagCreation, close)
+                Picker.SplitCategory -> PickerContent(
+                    stringResource(R.string.editor_category), state.categories, form.splitLines?.getOrNull(splitIndex)?.categoryId,
+                    { id -> actions.update { it.setLine(splitIndex) { line -> line.copy(categoryId = id) } }; close() }, close,
+                )
             }
         }
     }

@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -200,14 +202,14 @@ class EditorContentTest {
     fun pendingIsOffByDefaultAndTheSwitchReportsTheChoice() {
         val taps = show(state())
         compose.onNodeWithText("Not in your balance yet").assertExists()
-        compose.onNode(androidx.compose.ui.test.isToggleable()).assertIsOff().performClick()
+        compose.onNode(androidx.compose.ui.test.isToggleable() and hasText("Pending")).assertIsOff().performClick()
         assertEquals(true, taps.forms.single().pending)
     }
 
     @Test
     fun aPendingEntryShowsTheSwitchOnAndTurningItOffReportsCleared() {
         val taps = show(state(form().copy(pending = true), isNew = false))
-        compose.onNode(androidx.compose.ui.test.isToggleable()).assertIsOn().performClick()
+        compose.onNode(androidx.compose.ui.test.isToggleable() and hasText("Pending")).assertIsOn().performClick()
         assertEquals(false, taps.forms.single().pending)
     }
 
@@ -479,8 +481,8 @@ class EditorContentTest {
 
     @Test
     fun aReadOnlyEntryShowsTheReasonAndBackAndNoFormOrSave() {
-        val taps = show(state(isNew = false, readOnly = ReadOnly.Split))
-        compose.onNodeWithText("Split transactions are edited on the web.").assertExists()
+        val taps = show(state(isNew = false, readOnly = ReadOnly.Linked))
+        compose.onNodeWithText("This transaction belongs to a client payment, a loan, a tip, a transfer fee or a bonus, so it is edited on the web.").assertExists()
         compose.onNodeWithText("Payee").assertDoesNotExist()
         compose.onNode(hasText("Save") and hasClickAction()).assertDoesNotExist()
         compose.onNodeWithContentDescription("Delete").assertDoesNotExist()
@@ -589,5 +591,216 @@ class EditorContentTest {
         show(tagsOnly(facts(time = "08:30")))
         compose.onNode(hasText("Oct 20, 2026, 8:30", substring = true)).assertExists()
         compose.onNode(hasText("PM", substring = true) or hasText("AM", substring = true)).assertExists()
+    }
+
+    // ---- split across categories
+
+    private fun split(vararg lines: SplitLine, amount: String = "30.00") = form().copy(amount = amount, categoryId = null, splitLines = lines.toList())
+
+    private val lineOne get() = SplitLine(null, "c1", "20.00", "lunch")
+    private val lineTwo get() = SplitLine(null, "c2", "", "")
+
+    private fun tag(name: String) = hasTestTag(name)
+
+    @Test
+    fun anExpenseOffersToSplitWithTheSwitchOff() {
+        show(state())
+        compose.onNodeWithText("Split across categories").assertExists()
+        compose.onNode(hasText("Split across categories")).assertIsOff()
+    }
+
+    @Test
+    fun anIncomeOffersToSplitToo() {
+        show(state(form(EntryMode.Income)))
+        compose.onNodeWithText("Split across categories").assertExists()
+    }
+
+    @Test
+    fun aTransferHasNoSplitSwitch() {
+        show(state(form(EntryMode.Transfer).copy(toAccountId = "a2")))
+        compose.onNodeWithText("Split across categories").assertDoesNotExist()
+    }
+
+    @Test
+    fun turningSplitOnAsksForTwoLinesAndTurningItOffAsksForOne() {
+        val taps = show(state())
+        compose.onNodeWithText("Split across categories").performClick()
+        assertEquals(listOf(SplitLine(null, "c1", "", ""), SplitLine()), taps.forms.single().splitLines)
+        compose.onNodeWithText("Split across categories").performClick()
+        assertEquals(null, taps.forms.last().splitLines)
+        assertEquals("c1", taps.forms.last().categoryId)
+    }
+
+    @Test
+    fun withSplitOnTheCategoryRowGivesWayToTheLinesAndTheSwitchIsOn() {
+        show(state(split(lineOne, lineTwo)))
+        compose.onNode(hasText("Split across categories")).assertIsOn()
+        compose.onNodeWithText("Line 1").assertExists()
+        compose.onNodeWithText("Line 2").assertExists()
+        // One Category row for each line and none for the entry.
+        compose.onAllNodesWithText("Category").assertCountEquals(2)
+        compose.onNodeWithText("Food").assertExists()
+        compose.onNodeWithText("Food › Groceries").assertExists()
+        compose.onNode(tag("line-1-amount")).assert(hasText("20.00"))
+        compose.onNode(tag("line-1-note")).assert(hasText("lunch"))
+    }
+
+    @Test
+    fun aLineWithNoCategoryAsksForOne() {
+        show(state(split(SplitLine(), lineTwo)))
+        compose.onNodeWithText("Choose a category").assertExists()
+    }
+
+    @Test
+    fun typingInALineChangesThatLineAndNoOther() {
+        val taps = show(state(split(lineOne, lineTwo)))
+        compose.onNode(tag("line-2-amount")).performTextReplacement("5.5")
+        assertEquals(listOf(lineOne, lineTwo.copy(amount = "5.5")), taps.forms.last().splitLines)
+        compose.onNode(tag("line-2-note")).performTextReplacement("tip")
+        assertEquals(listOf(lineOne, lineTwo.copy(amount = "5.5", note = "tip")), taps.forms.last().splitLines)
+    }
+
+    @Test
+    fun theTotalStaysTheAmountAboveTheLines() {
+        val taps = show(state(split(lineOne, lineTwo)))
+        compose.onNode(hasSetTextAction() and hasContentDescription("Amount")).performTextReplacement("40")
+        assertEquals("40", taps.forms.last().amount)
+        assertEquals(listOf(lineOne, lineTwo), taps.forms.last().splitLines)
+    }
+
+    @Test
+    fun aLineCanBeRemovedWhileThereAreMoreThanTwo() {
+        val third = SplitLine(null, "c1", "1.00", "")
+        val taps = show(state(split(lineOne, lineTwo, third)))
+        compose.onNodeWithContentDescription("Remove line 3").assertExists()
+        compose.onNodeWithContentDescription("Remove line 2").performClick()
+        assertEquals(listOf(lineOne, third), taps.forms.last().splitLines)
+    }
+
+    @Test
+    fun withTwoLinesNoneCanBeRemoved() {
+        show(state(split(lineOne, lineTwo)))
+        compose.onAllNodes(hasContentDescription("Remove line 1", substring = true) or hasContentDescription("Remove line 2", substring = true)).assertCountEquals(0)
+    }
+
+    @Test
+    fun addLineAddsOneAtTheEndAndIsGoneAtFifty() {
+        val taps = show(state(split(lineOne, lineTwo)))
+        compose.onNodeWithText("Add line").performClick()
+        assertEquals(3, taps.forms.last().splitLines!!.size)
+        assertEquals(SplitLine(), taps.forms.last().splitLines!!.last())
+    }
+
+    @Test
+    fun fiftyLinesCannotGrow() {
+        show(state(split(*Array(MaxSplitLines) { SplitLine(null, "c1", "0.60", "") }, amount = "30.00")))
+        compose.onNodeWithText("Add line").assertDoesNotExist()
+    }
+
+    @Test
+    fun whatIsLeftToAssignIsSaidBesideSave() {
+        show(state(split(lineOne, lineTwo)))
+        compose.onNode(hasText("Left to assign", substring = true) and hasText("10.00", substring = true)).assertExists()
+        compose.onNodeWithText("All assigned").assertDoesNotExist()
+    }
+
+    @Test
+    fun whenTheLinesAddUpItSaysAllAssigned() {
+        show(state(split(lineOne, lineTwo.copy(amount = "10.00"))))
+        compose.onNodeWithText("All assigned").assertExists()
+        compose.onNode(hasText("Left to assign", substring = true)).assertDoesNotExist()
+        compose.onNode(hasText("Over by", substring = true)).assertDoesNotExist()
+    }
+
+    @Test
+    fun whenTheLinesAreOverItSaysByHowMuch() {
+        show(state(split(lineOne, lineTwo.copy(amount = "15.00"))))
+        compose.onNode(hasText("Over by", substring = true) and hasText("5.00", substring = true)).assertExists()
+        compose.onNodeWithText("All assigned").assertDoesNotExist()
+    }
+
+    @Test
+    fun withNoTotalThereIsNothingToSayAboutWhatIsLeft() {
+        show(state(split(lineOne, lineTwo, amount = "")))
+        compose.onNode(hasText("Left to assign", substring = true)).assertDoesNotExist()
+        compose.onNodeWithText("All assigned").assertDoesNotExist()
+        compose.onNode(hasText("Over by", substring = true)).assertDoesNotExist()
+    }
+
+    @Test
+    fun theAmountsLeftAreMaskedInPrivacyMode() {
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalDayClock provides DayClock(LocalDate.of(2026, 10, 23), false),
+                app.ledgerline.android.ui.privacy.LocalPrivacy provides true,
+            ) {
+                EditorContent(state(split(lineOne, lineTwo)), null, app.ledgerline.android.R.string.editor_title_new, Taps().actions(), Modifier.requiredHeight(3000.dp))
+            }
+        }
+        compose.onNode(hasText("10.00", substring = true) and hasText("Left to assign", substring = true)).assertDoesNotExist()
+        compose.onNode(hasText(app.ledgerline.android.ui.privacy.AmountMask, substring = true) and hasText("Left to assign", substring = true)).assertExists()
+    }
+
+    @Test
+    fun fillTheRestOffersToPutWhatIsLeftInTheLine() {
+        val taps = show(state(split(lineOne, lineTwo)))
+        compose.onAllNodesWithText("Fill the rest").assertCountEquals(2)
+        compose.onAllNodesWithText("Fill the rest")[1].performClick()
+        assertEquals(listOf(lineOne, lineTwo.copy(amount = "10.00")), taps.forms.last().splitLines)
+    }
+
+    @Test
+    fun fillTheRestIsNotOfferedWhenTheLinesAlreadyAddUp() {
+        show(state(split(lineOne, lineTwo.copy(amount = "10.00"))))
+        compose.onNodeWithText("Fill the rest").assertDoesNotExist()
+    }
+
+    @Test
+    fun fillTheRestIsNotOfferedWithoutATotal() {
+        show(state(split(lineOne, lineTwo, amount = "")))
+        compose.onNodeWithText("Fill the rest").assertDoesNotExist()
+    }
+
+    @Test
+    fun afterASaveThatFailedEachLineSaysWhatIsWrongWithIt() {
+        show(state(split(SplitLine(null, null, "", ""), SplitLine(null, "c1", "20.00", "")), errors = setOf(FormError.SplitsInvalid)))
+        compose.onNodeWithText("Choose a category.").assertExists()
+        compose.onNodeWithText("Enter an amount.").assertExists()
+        compose.onNodeWithText("The lines must add up to the amount.").assertExists()
+    }
+
+    @Test
+    fun beforeASaveNoLineSaysAnythingIsWrong() {
+        show(state(split(SplitLine(null, null, "", ""), SplitLine(null, "c1", "20.00", ""))))
+        compose.onNodeWithText("Choose a category.").assertDoesNotExist()
+        compose.onNodeWithText("Enter an amount.").assertDoesNotExist()
+        compose.onNodeWithText("The lines must add up to the amount.").assertDoesNotExist()
+    }
+
+    @Test
+    fun aLinesCategoryIsPickedFromTheSheetAndNoOtherLineOrTheEntryChanges() {
+        val taps = show(state(split(lineOne, SplitLine())))
+        compose.onAllNodesWithText("Category")[1].performClick()
+        compose.onNodeWithText("New category").assertDoesNotExist()
+        compose.onNodeWithText("Food › Groceries").performClick()
+        assertEquals(listOf(lineOne, SplitLine(null, "c2", "", "")), taps.forms.last().splitLines)
+        assertEquals(null, taps.forms.last().categoryId)
+    }
+
+    @Test
+    fun aSplitEntryThatExistsShowsItsLinesAndCanBeDeleted() {
+        val taps = show(state(split(lineOne, lineTwo.copy(amount = "10.00")), isNew = false))
+        compose.onNode(hasText("Split across categories")).assertIsOn()
+        compose.onNodeWithContentDescription("Delete").performClick()
+        compose.onNodeWithText("Delete this transaction?").assertExists()
+        assertEquals(emptyList<String>(), taps.log)
+    }
+
+    @Test
+    fun saveIsOnWhileTheLinesAreWrongAndSaysSoOnlyWhenTapped() {
+        val taps = show(state(split(lineOne, lineTwo)))
+        compose.onNode(hasText("Save") and hasClickAction()).assertIsEnabled()
+        compose.onNode(hasText("Save") and hasClickAction()).performClick()
+        assertEquals(listOf("save"), taps.log)
     }
 }

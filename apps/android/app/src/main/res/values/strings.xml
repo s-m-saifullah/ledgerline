@@ -436,6 +436,15 @@
     <string name="editor_category">Category</string>
     <string name="editor_choose_category">Choose a category</string>
     <string name="editor_error_category">Choose a category.</string>
+    <string name="editor_split">Split across categories</string>
+    <string name="editor_split_line">Line %1$d</string>
+    <string name="editor_split_remove">Remove line %1$d</string>
+    <string name="editor_split_fill">Fill the rest</string>
+    <string name="editor_split_add">Add line</string>
+    <string name="editor_split_left">Left to assign %1$s</string>
+    <string name="editor_split_done">All assigned</string>
+    <string name="editor_split_over">Over by %1$s</string>
+    <string name="editor_error_split_total">The lines must add up to the amount.</string>
     <string name="editor_archived">%1$s (archived)</string>
     <string name="editor_tags_full">Ten tags is the most</string>
     <string name="editor_tag_remove">Remove tag %1$s</string>
@@ -475,7 +484,6 @@
     <string name="editor_error_account">Choose an account.</string>
     <string name="editor_error_to">Choose the account the money goes to.</string>
     <string name="editor_error_same">Choose two different accounts.</string>
-    <string name="editor_readonly_split">Split transactions are edited on the web.</string>
     <string name="editor_readonly_linked">This transaction belongs to a client payment, a loan, a tip, a transfer fee or a bonus, so it is edited on the web.</string>
     <string name="editor_readonly_transfer">Only tags can be changed here. The rest of this transfer is edited on the web.</string>
     <string name="editor_readonly_gone">This is no longer on your phone. It may have been deleted on another device.</string>

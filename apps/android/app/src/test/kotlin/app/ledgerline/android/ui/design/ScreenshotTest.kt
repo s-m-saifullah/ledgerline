@@ -1090,7 +1090,7 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
 
     @Test
     fun editorReadOnly() = fullShot("editor-readonly") {
-        val state = editorState(editorForm(), isNew = false, readOnly = app.ledgerline.android.ui.editor.ReadOnly.Split)
+        val state = editorState(editorForm(), isNew = false, readOnly = app.ledgerline.android.ui.editor.ReadOnly.Linked)
         app.ledgerline.android.ui.editor.EditorContent(state, null, R.string.editor_title_entry, editorActions)
     }
 
