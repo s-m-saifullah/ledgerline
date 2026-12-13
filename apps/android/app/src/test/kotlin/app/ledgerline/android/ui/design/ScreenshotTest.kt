@@ -1,5 +1,6 @@
 package app.ledgerline.android.ui.design
 
+import app.ledgerline.android.ui.accounts.withType
 import android.app.Application
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -144,6 +145,11 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
     fun homeOffline() = shot("home-offline", Tab.Home) {
         val offline = SyncStatus(SyncLine("2026-10-22T10:42:00Z", running = false, problem = app.ledgerline.android.ui.home.SyncProblem.Offline), unsent = 0, attention = 0)
         HomeContent(offline, Online.Offline, Mirrored.Ready(accounts.take(2)), null, false, homeActions)
+    }
+
+    @Test
+    fun homeWithNoAccounts() = shot("home-no-accounts", Tab.Home) {
+        HomeContent(homeStatus.copy(attention = 0), Online.Ready(homeSummary(0).copy(pendingCount = 0)), Mirrored.Ready(emptyList()), null, false, homeActions)
     }
 
     @Test
@@ -724,7 +730,7 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
     )
 
     private val moreSummaryFixture = app.ledgerline.android.ui.more.MoreSummary(
-        owed = Money(35_400, "USD"), owedClients = 4, lent = Money(89_189, "USD"), categoryGroups = 9, categorySubs = 18, version = "0.1.4",
+        owed = Money(35_400, "USD"), owedClients = 4, lent = Money(89_189, "USD"), categoryGroups = 9, categorySubs = 18, accounts = 4, version = "0.1.4",
     )
 
     @Test
@@ -885,6 +891,108 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
             app.ledgerline.android.ui.tags.TagForm("office", tagItems[0]), tagItems, false,
             app.ledgerline.android.online.WriteError.Rejected("This record changed. Reload and try again."), tagActions,
         )
+    }
+
+    private fun acct(n: Int, name: String, type: String, balance: Long, archived: Boolean = false, currency: String = "USD") =
+        app.ledgerline.android.ui.accounts.AccountItem(
+            app.ledgerline.android.mirror.AccountRow("l", "acct-$n", 3, app.ledgerline.android.mirror.Stamp, app.ledgerline.android.mirror.Stamp, null, name, type, currency, balance, currency, null, null, null, null, null, null, null, if (archived) app.ledgerline.android.mirror.Stamp else null),
+            balance, 0,
+        )
+
+    private val accountFixture = listOf(
+        acct(1, "Everyday checking", "bank", 184_250), acct(2, "Wallet", "cash", 4_500), acct(3, "Overdrawn current account", "bank", -1_200),
+        acct(4, "Savings with a rather long name that must wrap", "savings", 1_250_000), acct(5, "Yen wallet", "wallet", 80_000, currency = "JPY"),
+        acct(6, "Travel card", "card", -42_075), acct(7, "Car loan", "loan", -900_000), acct(8, "Card with credit", "card", 2_500),
+        acct(9, "Old savings", "savings", 10_000, archived = true), acct(10, "Closed account", "bank", 0, archived = true),
+    )
+    private val accountActions = app.ledgerline.android.ui.accounts.AccountsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+
+    private fun accountsShot(name: String, view: app.ledgerline.android.ui.accounts.AccountsView = app.ledgerline.android.ui.accounts.AccountsView(), items: List<app.ledgerline.android.ui.accounts.AccountItem> = accountFixture) = shot(name, Tab.More) {
+        app.ledgerline.android.ui.accounts.AccountsContent(view, app.ledgerline.android.ui.accounts.accountGroups(items), accountActions, ListBottomSpace)
+    }
+
+    @Test
+    fun accounts() = accountsShot("accounts")
+
+    @Test
+    fun accountsWithTheArchivedFoldOpen() = accountsShot("accounts-archived-open", app.ledgerline.android.ui.accounts.AccountsView(archivedOpen = true))
+
+    @Test
+    fun accountsWithANotice() = accountsShot("accounts-notice", app.ledgerline.android.ui.accounts.AccountsView(notice = app.ledgerline.android.ui.accounts.AccountNotice.Archived("Old savings")))
+
+    @Test
+    fun accountsEmpty() = accountsShot("accounts-empty", items = emptyList())
+
+    @Test
+    fun accountsWithARefusalUnderTheBar() = accountsShot(
+        "accounts-error",
+        app.ledgerline.android.ui.accounts.AccountsView(error = app.ledgerline.android.online.WriteError.Rejected("This account is used by a recurring rule. Remove the rule first, or archive the account.")),
+    )
+
+    @Test
+    fun accountActionsForAnActiveAccount() = sheetShot("account-actions") { app.ledgerline.android.ui.accounts.AccountActionsContent(accountFixture[0].row, accountActions) }
+
+    @Test
+    fun accountActionsForAnArchivedAccount() = sheetShot("account-actions-archived") { app.ledgerline.android.ui.accounts.AccountActionsContent(accountFixture[8].row, accountActions) }
+
+    private fun accountFormShot(name: String, form: app.ledgerline.android.ui.accounts.AccountForm, view: app.ledgerline.android.ui.accounts.AccountsView = app.ledgerline.android.ui.accounts.AccountsView(), centsFirst: Boolean = false) = fullShot(name, centsFirst) {
+        app.ledgerline.android.ui.accounts.AccountsContent(view.copy(form = form), null, accountActions, ListBottomSpace)
+    }
+
+    @Test
+    fun accountAdd() = accountFormShot("account-add", app.ledgerline.android.ui.accounts.accountFormFor(null, "USD"))
+
+    @Test
+    fun accountAddInALedgerWithAnotherCurrency() = accountFormShot(
+        "account-add-currency", app.ledgerline.android.ui.accounts.accountFormFor(null, "USD").copy(name = "Euro savings", amount = "2500", currency = "EUR").let { it.copy(type = "savings") },
+        app.ledgerline.android.ui.accounts.AccountsView(currencies = listOf("USD", "EUR")),
+    )
+
+    @Test
+    fun accountAddACardOwingMoney() = accountFormShot(
+        "account-add-card", app.ledgerline.android.ui.accounts.accountFormFor(null, "USD").copy(name = "Travel card", amount = "420.75").withType("card"),
+    )
+
+    @Test
+    fun accountAddWithProblems() = accountFormShot(
+        "account-add-problems", app.ledgerline.android.ui.accounts.accountFormFor(null, "USD").copy(name = "", amount = "12.5.5"), app.ledgerline.android.ui.accounts.AccountsView(showProblems = true),
+    )
+
+    @Test
+    fun accountEdit() = accountFormShot("account-edit", app.ledgerline.android.ui.accounts.accountFormFor(accountFixture[2].row, "USD").copy(name = "Main account"), centsFirst = true)
+
+    @Test
+    fun accountEditUnchangedHasSaveOff() = accountFormShot("account-edit-unchanged", app.ledgerline.android.ui.accounts.accountFormFor(accountFixture[5].row, "USD"))
+
+    @Test
+    fun accountFormSavingWithAnError() = accountFormShot(
+        "account-form-error", app.ledgerline.android.ui.accounts.accountFormFor(null, "USD").copy(name = "Savings jar", amount = "25"),
+        app.ledgerline.android.ui.accounts.AccountsView(error = app.ledgerline.android.online.WriteError.Offline),
+    )
+
+    @Test
+    fun accountArchiveQuestion() = fullShot("account-archive-question") {
+        QuestionCard(
+            androidx.compose.ui.res.stringResource(R.string.account_archive_title), androidx.compose.ui.res.stringResource(R.string.account_archive), {}, {},
+        ) { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.account_archive_body, "Everyday checking")) }
+    }
+
+    @Test
+    fun accountDeleteQuestionForAnUnusedAccount() = fullShot("account-delete-question") {
+        QuestionCard(
+            androidx.compose.ui.res.stringResource(R.string.account_delete_title), androidx.compose.ui.res.stringResource(R.string.account_delete), {}, {}, danger = true,
+        ) { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.account_delete_body, "Travel card")) }
+    }
+
+    @Test
+    fun accountDeleteQuestionForAnAccountInUse() = fullShot("account-delete-blocked") {
+        QuestionCard(
+            androidx.compose.ui.res.stringResource(R.string.account_delete_blocked_title), androidx.compose.ui.res.stringResource(R.string.account_delete_archive_instead), {}, {},
+            cancel = androidx.compose.ui.res.stringResource(R.string.close),
+        ) {
+            androidx.compose.material3.Text(androidx.compose.ui.res.pluralStringResource(R.plurals.account_delete_blocked, 214, "Everyday checking", 214))
+            androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.account_delete_blocked_archive))
+        }
     }
 
     @Test

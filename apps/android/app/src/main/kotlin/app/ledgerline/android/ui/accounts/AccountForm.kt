@@ -22,6 +22,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -79,13 +80,16 @@ internal fun AccountFormContent(form: AccountForm, view: AccountsView, actions: 
                     row { PickRow(stringResource(R.string.account_currency), form.currency, "", null) { picker = "currency" } }
                 }
                 row {
+                    // At a large text size the label goes above the amount, so a long balance keeps its room (as the segments stack).
+                    val stacked = LocalDensity.current.fontScale > 1.3f
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                        if (stacked) Text(stringResource(R.string.account_opening), style = MaterialTheme.typography.bodyMedium, color = LocalPalette.current.muted, modifier = Modifier.padding(top = 8.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth().heightIn(min = RowHeight - 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(stringResource(R.string.account_opening), style = MaterialTheme.typography.bodyMedium, color = LocalPalette.current.muted)
+                            if (!stacked) Text(stringResource(R.string.account_opening), style = MaterialTheme.typography.bodyMedium, color = LocalPalette.current.muted)
                             AmountField(
                                 value = form.amount,
                                 onValueChange = actions.changeAmount,
