@@ -12,6 +12,9 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 
+/** One line of a split entry as the phone knows it. [id] is null for a line not sent yet; [amount] is signed like the entry's. */
+data class ShownSplit(val id: String?, val categoryId: String, val amount: Long, val note: String?)
+
 /** An entry as the owner should see it: the mirror's row with the changes not yet sent laid over it. */
 data class ShownEntry(
     val id: String,
@@ -33,9 +36,11 @@ data class ShownEntry(
     val unsent: Boolean,
     /** Set on mirrored rows: the parts the phone cannot edit (fees, bonuses, client payments, imports). */
     val linked: Boolean = false,
+    /** The lines of a split entry in order (empty for any other entry). */
+    val splits: List<ShownSplit> = emptyList(),
 )
 
-fun TransactionRow.shown(tagIds: List<String>) = ShownEntry(
+fun TransactionRow.shown(tagIds: List<String>, splits: List<ShownSplit> = emptyList()) = ShownEntry(
     id = id,
     accountId = accountId,
     categoryId = categoryId,
@@ -54,6 +59,7 @@ fun TransactionRow.shown(tagIds: List<String>) = ShownEntry(
     unsent = false,
     linked = relatedTransferId != null || feeTransferId != null || tipPaymentId != null ||
         receivablePaymentId != null || receivableId != null,
+    splits = splits,
 )
 
 /** The id a leg of a transfer made on the phone has until the server gives it one. */
@@ -93,7 +99,7 @@ object Overlay {
             accountId = body.text("accountId")!!,
             categoryId = body.text("categoryId"),
             kind = body.text("kind")!!,
-            isSplit = (body["splits"] as? JsonArray)?.isNotEmpty() == true,
+            isSplit = body.splitLines().orEmpty().isNotEmpty(),
             date = body.text("date")!!,
             time = body.text("time"),
             amount = money.getValue("amount").jsonPrimitive.long,
@@ -105,12 +111,15 @@ object Overlay {
             createdAt = change.editedAt,
             transferId = null,
             unsent = true,
+            splits = body.splitLines().orEmpty(),
         )
     }
 
     /** An entry update carries only the fields it changes. */
     private fun edited(entry: ShownEntry, body: JsonObject): ShownEntry {
         val money = body["amount"]?.takeIf { it != JsonNull }?.jsonObject
+        // Lines sent replace the entry's; a null un-splits it; leaving them out keeps them.
+        val lines = if ("splits" in body) body.splitLines().orEmpty() else entry.splits
         return entry.copy(
             accountId = body.text("accountId") ?: entry.accountId,
             categoryId = if ("categoryId" in body) body.text("categoryId") else entry.categoryId,
@@ -124,6 +133,8 @@ object Overlay {
             status = body.text("status") ?: entry.status,
             tagIds = body.ids("tagIds") ?: entry.tagIds,
             unsent = true,
+            isSplit = lines.isNotEmpty(),
+            splits = lines,
         )
     }
 
@@ -173,6 +184,13 @@ object Overlay {
     }
 
     private fun JsonObject.text(name: String): String? = (this[name] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
+
+    /** The lines of a body's `splits`, or null when it has none (or a null). */
+    private fun JsonObject.splitLines(): List<ShownSplit>? = (this["splits"] as? JsonArray)?.map { element ->
+        val line = element.jsonObject
+        val money = line.getValue("amount").jsonObject
+        ShownSplit(line.text("id"), line.text("categoryId")!!, money.getValue("amount").jsonPrimitive.long, line.text("note"))
+    }
 
     private fun JsonObject.ids(name: String): List<String>? =
         (this[name] as? JsonArray)?.map { it.jsonPrimitive.content }

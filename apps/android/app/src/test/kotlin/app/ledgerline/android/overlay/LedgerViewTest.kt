@@ -10,6 +10,8 @@ import app.ledgerline.android.mirror.changes
 import app.ledgerline.android.mirror.entry
 import app.ledgerline.android.mirror.filteredTotals
 import app.ledgerline.android.mirror.id
+import app.ledgerline.android.mirror.syncCategory
+import app.ledgerline.android.mirror.syncSplit
 import app.ledgerline.android.mirror.tag
 import app.ledgerline.android.mirror.tagLink
 import app.ledgerline.android.mirror.toRows
@@ -74,6 +76,88 @@ class LedgerViewTest {
         put("accountId", id(account)); put("categoryId", null as String?); put("kind", if (amount < 0) "expense" else "income")
         put("date", date); put("amount", buildJsonObject { put("amount", amount); put("currency", "USD") }); put("payee", payee)
         put("status", status); put("tagIds", JsonArray(listOf(JsonPrimitive(id(30)))))
+    }
+
+    /** Entry 12 is a split of 700 in Food (20) and 300 in Fun (21), the lines stored out of order, one deleted. */
+    private suspend fun seedSplit() {
+        MirrorStore(database).replaceAll(
+            ledger,
+            changes(
+                accounts = listOf(account(1, name = "Checking", openingAmount = 10_000)),
+                transactions = listOf(entry(12, amount = -1_000, payee = "Market").copy(isSplit = true, date = "2026-10-20")),
+                categories = listOf(syncCategory(20, "Food"), syncCategory(21, "Fun"), syncCategory(22, "Gas")),
+            ).copy(
+                transactionSplits = listOf(
+                    syncSplit(51, 12, 21, -300, position = 1),
+                    syncSplit(50, 12, 20, -700, note = "lunch", position = 0),
+                    syncSplit(52, 12, 22, -50, position = 2, deletedAt = Stamp),
+                ),
+            ).toRows(ledger),
+            "c",
+            Stamp,
+        )
+    }
+
+    private suspend fun found(filters: EntryFilters) = view.entries(ledger, 10, filters).first().map { it.line.id }
+
+    @Test
+    fun aMirroredSplitEntryComesWithItsLiveLinesInTheirOrder() = runBlocking {
+        seedSplit()
+        val entry = view.current(ledger, entryIds = listOf(id(12))).getValue(id(12))!!
+        assertTrue(entry.isSplit)
+        assertEquals(
+            listOf(ShownSplit(id(50), id(20), -700, "lunch"), ShownSplit(id(51), id(21), -300, null)),
+            entry.splits,
+        )
+    }
+
+    @Test
+    fun anEntryWithOneCategoryHasNoLines() = runBlocking {
+        assertEquals(emptyList<ShownSplit>(), view.current(ledger, entryIds = listOf(id(10))).getValue(id(10))!!.splits)
+    }
+
+    @Test
+    fun anUnsentEditOfAMirroredSplitKeepsItsLinesAndItsPlaceInACategoryFilter() = runBlocking {
+        seedSplit()
+        outbox.updateEntry(ledger, id(12), json("payee" to "Bakery"))
+        assertEquals(2, view.current(ledger, entryIds = listOf(id(12))).getValue(id(12))!!.splits.size)
+        assertEquals(listOf(id(12)), found(EntryFilters(categoryId = id(21))))
+        assertEquals(listOf(id(12)), found(EntryFilters(categoryId = id(20))))
+        assertEquals(emptyList<String>(), found(EntryFilters(categoryId = id(22))))
+        assertEquals("Bakery", view.entries(ledger, 10).first().single().line.payee)
+    }
+
+    @Test
+    fun anUnsentSplitEntryIsListedAsASplitAndFoundByAnyLinesCategory() = runBlocking {
+        seedSplit()
+        val body = buildJsonObject {
+            put("accountId", id(1)); put("categoryId", null as String?); put("kind", "expense"); put("date", "2026-10-21")
+            put("amount", buildJsonObject { put("amount", -900L); put("currency", "USD") })
+            put(
+                "splits",
+                JsonArray(
+                    listOf(
+                        buildJsonObject { put("categoryId", id(22)); put("amount", buildJsonObject { put("amount", -600L); put("currency", "USD") }); put("note", null as String?) },
+                        buildJsonObject { put("categoryId", id(21)); put("amount", buildJsonObject { put("amount", -300L); put("currency", "USD") }); put("note", "x") },
+                    ),
+                ),
+            )
+        }
+        val created = outbox.createEntry(ledger, body)
+        val listed = view.entries(ledger, 10).first().single { it.line.id == created }
+        assertTrue(listed.line.isSplit)
+        assertTrue(listed.unsent)
+        assertEquals(listOf(created, id(12)), found(EntryFilters(categoryId = id(21))))
+        assertEquals(listOf(created), found(EntryFilters(categoryId = id(22))))
+    }
+
+    @Test
+    fun unsplittingAMirroredSplitMovesItToItsNewCategoryInAFilter() = runBlocking {
+        seedSplit()
+        outbox.updateEntry(ledger, id(12), buildJsonObject { put("categoryId", id(22)); put("splits", kotlinx.serialization.json.JsonNull) })
+        assertEquals(emptyList<String>(), found(EntryFilters(categoryId = id(21))))
+        assertEquals(listOf(id(12)), found(EntryFilters(categoryId = id(22))))
+        assertFalse(view.entries(ledger, 10).first().single().line.isSplit)
     }
 
     @Test

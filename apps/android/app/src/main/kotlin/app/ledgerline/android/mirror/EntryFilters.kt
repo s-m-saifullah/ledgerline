@@ -57,11 +57,11 @@ data class EntryFilters(
     /**
      * Whether an entry as the phone shows it (the mirror with pending changes laid over it) passes every filter.
      * [categoryFamily] is the chosen category and, when asked for, its subcategories (null when there is no category
-     * filter). A split entry is never rebuilt on the phone (it is read-only here), so only its own category is read.
+     * filter). A split entry is judged by the categories of its lines, as the server's list does.
      */
     fun matches(entry: ShownFilterFields, categoryFamily: Set<String>?): Boolean {
         if (accountId != null && entry.accountId != accountId) return false
-        if (categoryFamily != null && entry.categoryId !in categoryFamily) return false
+        if (categoryFamily != null && entry.categoryId !in categoryFamily && entry.splitCategoryIds.none { it in categoryFamily }) return false
         if (tagId != null && tagId !in entry.tagIds) return false
         if (from != null && entry.date < from) return false
         if (to != null && entry.date > to) return false
@@ -82,6 +82,8 @@ data class ShownFilterFields(
     val status: String,
     val payee: String?,
     val note: String?,
+    /** The categories of a split entry's lines. */
+    val splitCategoryIds: List<String> = emptyList(),
 )
 
 private val AccentOnLatin = Regex("(?<=\\p{IsLatin})\\p{Mn}+")

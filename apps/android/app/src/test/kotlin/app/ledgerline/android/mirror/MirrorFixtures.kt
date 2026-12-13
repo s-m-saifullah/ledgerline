@@ -60,6 +60,10 @@ fun entry(
     payee, null, null, null, null, null, null, null, null, "cleared", "1", Money(amount, "USD"),
 )
 
+/** A line of split entry [entryN] in category [categoryN]; [amount] is signed like an expense's. */
+fun syncSplit(n: Int, entryN: Int, categoryN: Int, amount: Long = -100, note: String? = null, position: Long = 0, deletedAt: String? = null) =
+    app.ledgerline.api.SyncSplit(id(n), Stamp, Stamp, deletedAt, 1, id(entryN), id(categoryN), "expense", Money(amount, "USD"), Money(amount, "USD"), note, position)
+
 fun tagLink(n: Int, entryN: Int, tagN: Int, updatedAt: String = Stamp, deletedAt: String? = null) =
     SyncTransactionTag(id(n), Stamp, updatedAt, deletedAt, id(entryN), id(tagN))
 

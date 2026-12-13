@@ -210,6 +210,10 @@ interface MirrorReads {
     @Query("SELECT COUNT(*) FROM transactions WHERE ledgerId = :ledgerId AND deletedAt IS NULL AND (relatedTransferId = :transferId OR feeTransferId = :transferId)")
     suspend fun transferExtras(ledgerId: String, transferId: String): Int
 
+    /** The live lines of the entries [ids], in the order the entry lists them. */
+    @Query("SELECT * FROM transaction_splits WHERE ledgerId = :ledgerId AND deletedAt IS NULL AND transactionId IN (:ids) ORDER BY position, id")
+    suspend fun liveSplits(ledgerId: String, ids: List<String>): List<SplitRow>
+
     /** Live tag links to live tags. */
     @Query(
         """SELECT l.transactionId, l.tagId FROM transaction_tags l

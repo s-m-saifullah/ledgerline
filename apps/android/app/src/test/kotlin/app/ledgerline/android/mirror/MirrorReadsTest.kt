@@ -189,6 +189,33 @@ class MirrorReadsTest {
     }
 
     @Test
+    fun theLiveLinesOfAnEntryComeInTheirOrderAndOnlyForTheEntriesAsked() = runBlocking {
+        seed(
+            transactions = listOf(entry(10).copy(isSplit = true), entry(11).copy(isSplit = true)),
+            splits = listOf(
+                split(50, 10, 21).copy(position = 1), split(51, 10, 20).copy(position = 0), split(52, 10, 20, deletedAt = Stamp),
+                split(53, 11, 20),
+            ),
+        )
+        assertEquals(listOf(id(51), id(50)), reads.liveSplits(ledger, listOf(id(10))).map { it.id })
+        assertEquals(listOf(id(53)), reads.liveSplits(ledger, listOf(id(11))).map { it.id })
+        assertEquals(emptyList<String>(), reads.liveSplits(ledger, listOf(id(12))).map { it.id })
+        assertEquals(emptyList<String>(), reads.liveSplits("ledger-b", listOf(id(10))).map { it.id })
+    }
+
+    @Test
+    fun aSplitNotSentYetCountsForEveryCategoryOfItsLines() = runBlocking {
+        seed()
+        database.outbox().insert(
+            outboxRow(1, "create", null).copy(
+                body = """{"categoryId":null,"splits":[{"categoryId":"${id(20)}","amount":{"amount":-1,"currency":"USD"}},{"categoryId":"${id(21)}","amount":{"amount":-1,"currency":"USD"}}]}""",
+            ),
+        )
+        assertEquals(1, reads.entriesUsingCategory(ledger, id(20)))
+        assertEquals(1, reads.entriesUsingCategory(ledger, id(21)))
+    }
+
+    @Test
     fun aChangeNotSentYetThatNamesTheCategoryCountsButADeleteDoesNot() = runBlocking {
         seed()
         database.outbox().insert(outboxRow(1, "create", 20))
