@@ -472,6 +472,26 @@ class AccountsViewModelTest {
     }
 
     @Test
+    fun anEditKeepsItsKeyAfterAFailureAndAChangedOneGetsAnother() {
+        harness.route("$AccountsRoute/${id(1)}") { harness.json(500, "{}") }
+        viewModel.startEdit(rowOf(1))
+        harness.until { viewModel.view.value.form != null }
+        viewModel.changeName("Main")
+        viewModel.save()
+        finished()
+        viewModel.save()
+        harness.until { harness.recorded.size == 2 }
+        finished()
+        viewModel.changeName("Main 2")
+        viewModel.save()
+        harness.until { harness.recorded.size == 3 }
+        finished()
+        val keys = harness.recorded.map { it.idempotencyKey }
+        assertEquals(keys[0], keys[1])
+        assertNotEquals(keys[1], keys[2])
+    }
+
+    @Test
     fun anEditThatBreaksTheRulesSendsNothingAndSaysWhatIsWrong() {
         viewModel.startEdit(rowOf(1))
         harness.until { viewModel.view.value.form != null }
@@ -635,8 +655,10 @@ class AccountsViewModelTest {
         viewModel.startAdd()
         assertNull(viewModel.view.value.deleteAsk)
         assertNull(viewModel.view.value.menu)
-        assertNull(viewModel.view.value.form)
         finished()
+        // The form would open a moment later, if a tap had been let through.
+        Thread.sleep(300)
+        assertNull(viewModel.view.value.form)
         assertEquals(1, harness.recorded.size)
         viewModel.dismissNotice()
         assertNull(viewModel.view.value.notice)
