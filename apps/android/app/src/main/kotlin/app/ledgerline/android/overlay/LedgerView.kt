@@ -94,7 +94,7 @@ class LedgerView @Inject constructor(
             .map { it.id }.toSet() + id
     }
 
-    private fun ShownEntry.filterFields() = ShownFilterFields(accountId, categoryId, tagIds, date, kind, status, payee, note)
+    private fun ShownEntry.filterFields() = ShownFilterFields(accountId, categoryId, tagIds, date, kind, status, payee, note, splits.map { it.categoryId })
 
     /**
      * Entries and transfer legs as they will be once every pending change is sent, for the edit form ([changes]
@@ -126,7 +126,9 @@ class LedgerView @Inject constructor(
             ).distinctBy { it.id }
         val tags = rows.map { it.id }.chunked(Chunk).flatMap { reads.liveTagLinks(ledgerId, it) }
             .groupBy({ it.transactionId }, { it.tagId })
-        val mirror = rows.map { it.shown(tags[it.id].orEmpty()) }
+        val lines = rows.filter { it.isSplit }.map { it.id }.chunked(Chunk).flatMap { reads.liveSplits(ledgerId, it) }
+            .groupBy({ it.transactionId }, { ShownSplit(it.id, it.categoryId, it.amount, it.note) })
+        val mirror = rows.map { it.shown(tags[it.id].orEmpty(), lines[it.id].orEmpty()) }
         return mirror to Overlay.apply(mirror, changes)
     }
 

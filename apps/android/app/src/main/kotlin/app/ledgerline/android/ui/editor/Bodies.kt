@@ -23,6 +23,8 @@ data class EntryValues(
     val time: String? = null,
     /** "cleared", or "pending" for an entry that does not change the posted balance yet (the web's Status). */
     val status: String = "cleared",
+    /** The lines of a split entry (then [categoryId] is null), or null for an entry with one category. */
+    val splits: List<SplitValues>? = null,
 )
 
 /** What the form holds for a transfer. [amount] is the positive amount moved. */
@@ -46,10 +48,23 @@ private fun ids(values: List<String>) = JsonArray(values.map { JsonPrimitive(it)
 
 private fun text(value: String?) = value?.let { JsonPrimitive(it) } ?: JsonNull
 
+/** The lines as the API takes them. A saved line keeps its id when [withIds] (a new entry's lines have none). */
+private fun splitLines(lines: List<SplitValues>, currency: String, withIds: Boolean) = JsonArray(
+    lines.map { line ->
+        buildJsonObject {
+            if (withIds && line.id != null) put("id", line.id)
+            put("categoryId", line.categoryId)
+            put("amount", money(line.amount, currency))
+            put("note", text(line.note))
+        }
+    },
+)
+
 /** The body of `POST /transactions` for a new entry. */
 fun entryCreateBody(values: EntryValues): JsonObject = buildJsonObject {
     put("accountId", values.accountId)
-    put("categoryId", text(values.categoryId))
+    // A split entry has no category of its own.
+    put("categoryId", text(values.categoryId.takeIf { values.splits == null }))
     put("kind", values.kind)
     put("date", values.date)
     put("time", text(values.time))
@@ -58,6 +73,7 @@ fun entryCreateBody(values: EntryValues): JsonObject = buildJsonObject {
     put("payee", text(values.payee))
     put("note", text(values.note))
     put("tagIds", ids(values.tagIds))
+    values.splits?.let { put("splits", splitLines(it, values.currency, withIds = false)) }
 }
 
 /** Only the fields that differ from [before], for `PATCH /transactions/{id}`; empty when nothing changed. */
@@ -72,6 +88,14 @@ fun entryChanges(before: ShownEntry, values: EntryValues): JsonObject = buildJso
     if (values.payee != before.payee) put("payee", text(values.payee))
     if (values.note != before.note) put("note", text(values.note))
     if (values.tagIds.toSet() != before.tagIds.toSet()) put("tagIds", ids(values.tagIds))
+    val lines = values.splits
+    if (lines != null) {
+        // The server checks the lines against the whole entry, so any change to them goes as the full list; saved lines keep their ids.
+        val saved = before.splits.map { SplitValues(it.id, it.categoryId, it.amount, it.note) }
+        if (lines != saved) put("splits", splitLines(lines, values.currency, withIds = true))
+    } else if (before.isSplit) {
+        put("splits", JsonNull)
+    }
 }
 
 /**

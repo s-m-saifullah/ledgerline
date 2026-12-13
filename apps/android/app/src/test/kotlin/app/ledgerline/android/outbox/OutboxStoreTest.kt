@@ -11,6 +11,7 @@ import app.ledgerline.api.ApiJson
 import app.ledgerline.api.Money
 import app.ledgerline.api.SyncPushResult
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -66,6 +67,44 @@ class OutboxStoreTest {
         assertEquals("transaction.create", mutation.type)
         assertNull(mutation.targetId)
         assertEquals("2026-10-22T10:00:00Z", mutation.editedAt)
+    }
+
+    @Test
+    fun unsplittingAnUnsentSplitLeavesNoSplitsInItsCreate() = runBlocking {
+        val lines = kotlinx.serialization.json.JsonArray(listOf(json("categoryId" to "c1"), json("categoryId" to "c2")))
+        val entryId = outbox.createEntry(ledger, kotlinx.serialization.json.JsonObject(json("payee" to "Grocer", "categoryId" to null) + ("splits" to lines)))
+        outbox.updateEntry(ledger, entryId, json("categoryId" to "c1", "splits" to null))
+        val row = rows().single()
+        assertEquals("create", row.action)
+        assertEquals(json("payee" to "Grocer", "categoryId" to "c1"), body(row))
+    }
+
+    @Test
+    fun splittingAnUnsentEntryPutsTheLinesInItsCreate() = runBlocking {
+        val entryId = outbox.createEntry(ledger, json("payee" to "Grocer", "categoryId" to "c1"))
+        val lines = kotlinx.serialization.json.JsonArray(listOf(json("categoryId" to "c1"), json("categoryId" to "c2")))
+        outbox.updateEntry(ledger, entryId, kotlinx.serialization.json.JsonObject(json("categoryId" to null) + ("splits" to lines)))
+        assertEquals(lines, body(rows().single())["splits"])
+        assertEquals(kotlinx.serialization.json.JsonNull, body(rows().single())["categoryId"])
+    }
+
+    @Test
+    fun unsplittingAfterAnUnsentSplitEditStillSendsANullForTheLines() = runBlocking {
+        mirrorHolds(10, version = 2)
+        val lines = kotlinx.serialization.json.JsonArray(listOf(json("categoryId" to "c1"), json("categoryId" to "c2")))
+        outbox.updateEntry(ledger, id(10), kotlinx.serialization.json.JsonObject(json("categoryId" to null) + ("splits" to lines)))
+        outbox.updateEntry(ledger, id(10), json("categoryId" to "c1", "splits" to null))
+        val row = rows().single()
+        assertEquals("update", row.action)
+        assertEquals(kotlinx.serialization.json.JsonNull, body(row)["splits"])
+        assertEquals(JsonPrimitive("c1"), body(row)["categoryId"])
+    }
+
+    @Test
+    fun unsplittingAnEntryTheServerHasSendsANullForTheLines() = runBlocking {
+        mirrorHolds(10, version = 2)
+        outbox.updateEntry(ledger, id(10), json("categoryId" to "c1", "splits" to null))
+        assertEquals(kotlinx.serialization.json.JsonNull, body(rows().single())["splits"])
     }
 
     @Test

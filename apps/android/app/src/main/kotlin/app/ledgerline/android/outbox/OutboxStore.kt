@@ -14,6 +14,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import java.time.Instant
@@ -176,12 +177,21 @@ class OutboxStore @Inject constructor(
             val latest = outbox.latestPending(ledgerId, entityId)
             if (latest != null && !latest.attempted) {
                 check(latest.action != "delete") { "This entry is being deleted." }
-                val body = if (merge) JsonObject(parse(latest.body) + changes) else withTagsKept(changes, parse(latest.body))
+                val body = if (merge) merged(latest, changes) else withTagsKept(changes, parse(latest.body))
                 outbox.update(latest.copy(body = body.toString(), editedAt = now()))
             } else {
                 insert(ledgerId, kind, "update", entityId, expectedVersion(ledgerId, kind, entityId), changes.toString())
             }
         }
+    }
+
+    /**
+     * The pending body with [changes] laid over it. A create has no null `splits` (an entry un-split before it was sent
+     * simply has none); an update keeps it, where it tells the server to remove the lines.
+     */
+    private fun merged(pending: OutboxRow, changes: JsonObject): JsonObject {
+        val body = parse(pending.body) + changes
+        return JsonObject(if (pending.action == "create") body.filterNot { (name, value) -> name == "splits" && value is JsonNull } else body)
     }
 
     /**

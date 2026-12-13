@@ -73,6 +73,84 @@ class OverlayTest {
         assertTrue("unknown" !in shown)
     }
 
+    private val splitBody = """"splits":[{"categoryId":"food","amount":{"amount":-700,"currency":"USD"},"note":"lunch"},{"categoryId":"fun","amount":{"amount":-300,"currency":"USD"},"note":null}]"""
+
+    private fun splitMirrored() = mirrored("e1").copy(
+        categoryId = null, isSplit = true,
+        splits = listOf(ShownSplit("s1", "food", -700, "lunch"), ShownSplit("s2", "fun", -300, null)),
+    )
+
+    @Test
+    fun aNewSplitEntryShowsItsLinesAndNoCategory() {
+        val entry = Overlay.apply(
+            emptyList(),
+            listOf(change("transaction.create", "e1", """{"accountId":"cash","categoryId":null,"kind":"expense","date":"2026-10-22","amount":{"amount":-1000,"currency":"USD"},$splitBody}""")),
+        ).getValue("e1")!!
+        assertTrue(entry.isSplit)
+        assertNull(entry.categoryId)
+        assertEquals(listOf(ShownSplit(null, "food", -700, "lunch"), ShownSplit(null, "fun", -300, null)), entry.splits)
+    }
+
+    @Test
+    fun anEntryWithoutSplitsHasNone() {
+        val entry = Overlay.apply(
+            emptyList(),
+            listOf(change("transaction.create", "e1", """{"accountId":"cash","categoryId":"food","kind":"expense","date":"2026-10-22","amount":{"amount":-1000,"currency":"USD"}}""")),
+        ).getValue("e1")!!
+        assertTrue(!entry.isSplit)
+        assertEquals(emptyList<ShownSplit>(), entry.splits)
+    }
+
+    @Test
+    fun splittingAnEntryTurnsItsCategoryIntoLines() {
+        val entry = Overlay.apply(listOf(mirrored("e1")), listOf(change("transaction.update", "e1", """{"categoryId":null,$splitBody}""")))
+            .getValue("e1")!!
+        assertTrue(entry.isSplit)
+        assertNull(entry.categoryId)
+        assertEquals(listOf("food", "fun"), entry.splits.map { it.categoryId })
+    }
+
+    @Test
+    fun anEditThatSendsLinesReplacesThemWithTheirIds() {
+        val entry = Overlay.apply(
+            listOf(splitMirrored()),
+            listOf(change("transaction.update", "e1", """{"splits":[{"id":"s1","categoryId":"food","amount":{"amount":-900,"currency":"USD"},"note":null}]}""")),
+        ).getValue("e1")!!
+        assertEquals(listOf(ShownSplit("s1", "food", -900, null)), entry.splits)
+        assertTrue(entry.isSplit)
+    }
+
+    @Test
+    fun anEditThatLeavesTheLinesOutKeepsThem() {
+        val entry = Overlay.apply(listOf(splitMirrored()), listOf(change("transaction.update", "e1", """{"payee":"Bakery"}"""))).getValue("e1")!!
+        assertEquals(splitMirrored().splits, entry.splits)
+        assertTrue(entry.isSplit)
+        assertNull(entry.categoryId)
+        assertEquals("Bakery", entry.payee)
+    }
+
+    @Test
+    fun unsplittingGivesTheCategoryBackAndNoLines() {
+        val entry = Overlay.apply(listOf(splitMirrored()), listOf(change("transaction.update", "e1", """{"categoryId":"food","splits":null}""")))
+            .getValue("e1")!!
+        assertTrue(!entry.isSplit)
+        assertEquals("food", entry.categoryId)
+        assertEquals(emptyList<ShownSplit>(), entry.splits)
+    }
+
+    @Test
+    fun aSecondEditOfAnUnsentSplitSeesTheFirstOnesLines() {
+        val shown = Overlay.apply(
+            listOf(mirrored("e1")),
+            listOf(
+                change("transaction.update", "e1", """{"categoryId":null,$splitBody}"""),
+                change("transaction.update", "e1", """{"note":"later"}"""),
+            ),
+        ).getValue("e1")!!
+        assertEquals(2, shown.splits.size)
+        assertEquals("later", shown.note)
+    }
+
     @Test
     fun aNewTransferShowsBothLegs() {
         val shown = Overlay.apply(

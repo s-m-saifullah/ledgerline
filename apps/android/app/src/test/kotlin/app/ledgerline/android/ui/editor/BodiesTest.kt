@@ -1,6 +1,7 @@
 package app.ledgerline.android.ui.editor
 
 import app.ledgerline.android.overlay.ShownEntry
+import app.ledgerline.android.overlay.ShownSplit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -74,6 +75,90 @@ class BodiesTest {
         val values = TransferValues("a1", "a2", 5_000, "USD", "2026-10-22", null, null, tagIds = listOf("t1"))
         assertTrue(!transferBody(values, includeTags = false).toString().contains("tagIds"))
         assertTrue(transferBody(values.copy(tagIds = emptyList()), includeTags = true).toString().endsWith(""","tagIds":[]}"""))
+    }
+
+    private val lines = listOf(SplitValues(null, "c1", -750, "lunch"), SplitValues(null, "c2", -500, null))
+    private val splitValues = values.copy(categoryId = null, amount = -1_250, splits = lines)
+    private val splitBefore = before.copy(
+        categoryId = null, isSplit = true,
+        splits = listOf(ShownSplit("s1", "c1", -750, "lunch"), ShownSplit("s2", "c2", -500, null)),
+    )
+    private val savedLines = listOf(SplitValues("s1", "c1", -750, "lunch"), SplitValues("s2", "c2", -500, null))
+
+    @Test
+    fun aNewSplitEntrySendsNoCategoryAndItsLines() {
+        assertEquals(
+            """{"accountId":"a1","categoryId":null,"kind":"expense","date":"2026-10-22","time":"09:00","amount":{"amount":-1250,"currency":"USD"},"status":"cleared","payee":"Cafe","note":null,"tagIds":["t1","t2"],"splits":[{"categoryId":"c1","amount":{"amount":-750,"currency":"USD"},"note":"lunch"},{"categoryId":"c2","amount":{"amount":-500,"currency":"USD"},"note":null}]}""",
+            entryCreateBody(splitValues.copy(categoryId = "ignored")).toString(),
+        )
+    }
+
+    @Test
+    fun aNewEntryNeverSendsALineId() {
+        assertTrue(!entryCreateBody(splitValues.copy(splits = savedLines)).toString().contains("\"id\""))
+    }
+
+    @Test
+    fun anEntryWithOneCategoryHasNoSplitsKey() {
+        assertTrue(!entryCreateBody(values).toString().contains("splits"))
+    }
+
+    @Test
+    fun splittingAnEntryDropsItsCategoryAndSendsTheLines() {
+        assertEquals(
+            """{"categoryId":null,"splits":[{"categoryId":"c1","amount":{"amount":-750,"currency":"USD"},"note":"lunch"},{"categoryId":"c2","amount":{"amount":-500,"currency":"USD"},"note":null}]}""",
+            entryChanges(before, splitValues).toString(),
+        )
+    }
+
+    @Test
+    fun linesThatDidNotChangeSendNothing() {
+        assertTrue(entryChanges(splitBefore, splitValues.copy(splits = savedLines)).isEmpty())
+    }
+
+    @Test
+    fun anEditedLineSendsAllLinesWithTheIdsOfTheOnesKept() {
+        val edited = listOf(SplitValues("s1", "c1", -700, "lunch"), SplitValues("s2", "c2", -550, null))
+        assertEquals(
+            """{"splits":[{"id":"s1","categoryId":"c1","amount":{"amount":-700,"currency":"USD"},"note":"lunch"},{"id":"s2","categoryId":"c2","amount":{"amount":-550,"currency":"USD"},"note":null}]}""",
+            entryChanges(splitBefore, splitValues.copy(splits = edited)).toString(),
+        )
+    }
+
+    @Test
+    fun aNewLineHasNoIdAndARemovedLineIsLeftOut() {
+        val changed = listOf(SplitValues("s1", "c1", -750, "lunch"), SplitValues(null, "c3", -500, null))
+        assertEquals(
+            """{"splits":[{"id":"s1","categoryId":"c1","amount":{"amount":-750,"currency":"USD"},"note":"lunch"},{"categoryId":"c3","amount":{"amount":-500,"currency":"USD"},"note":null}]}""",
+            entryChanges(splitBefore, splitValues.copy(splits = changed)).toString(),
+        )
+    }
+
+    @Test
+    fun aChangeOfOtherFieldsOnASplitEntryLeavesTheLinesAlone() {
+        assertEquals("""{"payee":"Bakery"}""", entryChanges(splitBefore, splitValues.copy(splits = savedLines, payee = "Bakery")).toString())
+    }
+
+    @Test
+    fun aChangeOfKindSendsTheLinesAgainWithTheirNewSign() {
+        val income = listOf(SplitValues("s1", "c9", 750, "lunch"), SplitValues("s2", "c8", 500, null))
+        val changes = entryChanges(splitBefore, splitValues.copy(kind = "income", amount = 1_250, splits = income)).toString()
+        assertTrue(changes.contains(""""kind":"income""""))
+        assertTrue(changes.contains(""""splits":[{"id":"s1","categoryId":"c9","amount":{"amount":750"""))
+    }
+
+    @Test
+    fun unsplittingSendsTheCategoryAndANullForTheLines() {
+        assertEquals(
+            """{"categoryId":"c1","splits":null}""",
+            entryChanges(splitBefore, values.copy(splits = null)).toString(),
+        )
+    }
+
+    @Test
+    fun aLineNoteCountsAsAChange() {
+        val noted = savedLines.map { it.copy(note = "x") }
+        assertTrue(entryChanges(splitBefore, splitValues.copy(splits = noted)).toString().contains("\"note\":\"x\""))
     }
 
     private fun leg(id: String, account: String, amount: Long, currency: String, tags: List<String> = emptyList()) = ShownEntry(

@@ -150,11 +150,13 @@ class EntryFiltersTest {
     @Test
     fun theCodeAndTheQueryAgreeOnEveryCombination() = runBlocking {
         val dao = database.dao()
-        val rows = dao.allTransactions(ledger).filter { it.deletedAt == null && !it.isSplit }
+        val rows = dao.allTransactions(ledger).filter { it.deletedAt == null }
         val links = dao.allTransactionTags(ledger).filter { it.deletedAt == null }.groupBy({ it.transactionId }, { it.tagId })
+        val lines = dao.allSplits(ledger).filter { it.deletedAt == null }.groupBy({ it.transactionId }, { it.categoryId })
         val categories = dao.allCategories(ledger)
+        // The Market split (16) is judged by its lines' categories, as an entry rebuilt on the phone is.
         val fields = rows.associate {
-            it.id to ShownFilterFields(it.accountId, it.categoryId, links[it.id].orEmpty(), it.date, it.kind, it.status, it.payee, it.note)
+            it.id to ShownFilterFields(it.accountId, it.categoryId, links[it.id].orEmpty(), it.date, it.kind, it.status, it.payee, it.note, lines[it.id].orEmpty())
         }
         val tries = listOf(
             EntryFilters(),
@@ -187,6 +189,16 @@ class EntryFiltersTest {
             val byCode = fields.filter { (_, f) -> filters.matches(f, family) }.keys
             assertEquals("$filters", byCode, byQuery)
         }
+    }
+
+    @Test
+    fun aSplitEntryRebuiltOnThePhoneIsFoundByAnyOfItsLinesCategories() {
+        val split = ShownFilterFields("a", null, emptyList(), "2026-10-18", "expense", "cleared", null, null, listOf("food", "fun"))
+        assertTrue(EntryFilters(categoryId = "fun").matches(split, setOf("fun")))
+        assertTrue(EntryFilters(categoryId = "food").matches(split, setOf("food", "groceries")))
+        assertFalse(EntryFilters(categoryId = "gas").matches(split, setOf("gas")))
+        // An entry with one category is still judged by that category alone.
+        assertFalse(EntryFilters(categoryId = "fun").matches(split.copy(categoryId = "gas", splitCategoryIds = emptyList()), setOf("fun")))
     }
 
     @Test
