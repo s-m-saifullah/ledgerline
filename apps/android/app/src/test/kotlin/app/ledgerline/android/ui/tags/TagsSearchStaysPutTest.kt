@@ -43,7 +43,7 @@ class TagsSearchStaysPutTest {
             tagGroups(items, search),
             items.associate { it.id to 2 },
             items,
-            TagsActions({}, { search = it }, {}, {}, {}, {}, {}, {}),
+            TagsActions({}, { search = it }, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
             0.dp,
             Modifier.height(height.dp),
         )

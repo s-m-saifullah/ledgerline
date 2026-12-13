@@ -40,6 +40,8 @@ import app.ledgerline.android.ui.design.ScreenMargin
 import app.ledgerline.android.ui.design.SearchBox
 import app.ledgerline.android.ui.design.TopBar
 import app.ledgerline.android.ui.design.TouchTarget
+import app.ledgerline.android.ui.design.text
+import app.ledgerline.android.ui.editor.TagWriteCopy
 import app.ledgerline.android.ui.theme.LocalPalette
 
 /** What the Tags screen's controls do, so its content stays a function of plain data. */
@@ -51,7 +53,17 @@ class TagsActions(
     val save: () -> Unit,
     val closeForm: () -> Unit,
     val toggleArchived: () -> Unit,
+    /** A row was tapped: its actions sheet opens. */
     val open: (TagRow) -> Unit,
+    val closeMenu: () -> Unit,
+    val viewEntries: (TagRow) -> Unit,
+    val rename: (TagRow) -> Unit,
+    val archive: (TagRow) -> Unit,
+    val unarchive: (TagRow) -> Unit,
+    val askDelete: (TagRow) -> Unit,
+    val confirmDelete: () -> Unit,
+    val dismissDeleteAsk: () -> Unit,
+    val archiveInstead: () -> Unit,
 )
 
 /**
@@ -70,6 +82,8 @@ fun TagsContent(
     modifier: Modifier = Modifier,
 ) {
     view.form?.let { form -> LedgerSheet(actions.closeForm) { TagFormContent(form, items, view.saving, view.error, actions) } }
+    view.menu?.let { tag -> LedgerSheet(actions.closeMenu) { TagActionsContent(tag, actions) } }
+    view.deleteAsk?.let { ask -> DeleteQuestion(ask, actions) }
     Column(modifier) {
         TopBar(
             stringResource(R.string.tags_title),
@@ -86,7 +100,10 @@ fun TagsContent(
         SearchBox(stringResource(R.string.tags_search), view.search, actions.setSearch, Modifier.padding(horizontal = ScreenMargin))
         // The list takes the rest of the screen, so a pull down on the empty space under a short list still refreshes.
         LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(top = CardGap, bottom = bottomSpace), verticalArrangement = Arrangement.spacedBy(CardGap)) {
-            view.notice?.let { notice -> item { Message(stringResource(R.string.tag_notice_added, (notice as TagNotice.Added).name)) } }
+            // A sheet's own error is said in the sheet; one with no sheet open (archive, delete) is said here.
+            val problem = if (view.form == null) view.error else null
+            if (problem != null) item { Message(problem.text(TagWriteCopy), isError = true) }
+            else view.notice?.let { notice -> item { Message(notice.text(), isError = false) } }
             when {
                 groups == null -> item { LoadingNote(stringResource(R.string.tags_opening)) }
                 groups.active.isEmpty() && groups.archived.isEmpty() -> item {
@@ -133,13 +150,22 @@ private fun TagRowView(tag: TagRow, uses: Int, open: (TagRow) -> Unit) {
     }
 }
 
-/** What just worked, read out when it appears. */
 @Composable
-private fun Message(text: String) {
+private fun TagNotice.text(): String = when (this) {
+    is TagNotice.Added -> stringResource(R.string.tag_notice_added, name)
+    is TagNotice.Renamed -> stringResource(R.string.tag_notice_renamed, name)
+    is TagNotice.Archived -> stringResource(R.string.tag_notice_archived, name)
+    is TagNotice.Unarchived -> stringResource(R.string.tag_notice_unarchived, name)
+    is TagNotice.Deleted -> stringResource(R.string.tag_notice_deleted, name)
+}
+
+/** What just worked, or why a write did not, read out when it appears. */
+@Composable
+private fun Message(text: String, isError: Boolean) {
     Text(
         text,
         style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurface,
+        color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.padding(horizontal = ScreenMargin).semantics { liveRegion = LiveRegionMode.Polite },
     )
 }

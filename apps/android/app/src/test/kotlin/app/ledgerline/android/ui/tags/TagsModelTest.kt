@@ -59,6 +59,35 @@ class TagsModelTest {
     }
 
     @Test
+    fun aRenameNeedsADifferentNameAndAChangeOfCaseCounts() {
+        val work = items[0]
+        assertEquals(false, TagForm("work", work).changed)
+        assertEquals(false, TagForm("  work  ", work).changed)
+        assertEquals(true, TagForm("Work", work).changed)
+        assertEquals(true, TagForm("office", work).changed)
+        // An add has nothing to be unchanged from.
+        assertEquals(true, TagForm("").changed)
+        assertEquals(true, TagForm("work").changed)
+    }
+
+    @Test
+    fun aTagBeingRenamedIsNotItsOwnRivalButEveryOtherTagIs() {
+        val work = items[0]
+        assertEquals(TagNameCheck.Free("Work"), tagFormCheck(TagForm("Work", work), items))
+        assertEquals(TagNameCheck.Free("work"), tagFormCheck(TagForm("work", work), items))
+        assertEquals(TagNameCheck.Taken(archived = false), tagFormCheck(TagForm("trip", work), items))
+        assertEquals(TagNameCheck.Taken(archived = true), tagFormCheck(TagForm("OLD", work), items))
+        // An add has no tag of its own: its name is taken by any.
+        assertEquals(TagNameCheck.Taken(archived = false), tagFormCheck(TagForm("work"), items))
+    }
+
+    @Test
+    fun onlyAnActiveTagCanBeArchivedInsteadOfDeleted() {
+        assertEquals(true, DeleteAsk(items[0], 5).canArchiveInstead)
+        assertEquals(false, DeleteAsk(items[2], 5).canArchiveInstead)
+    }
+
+    @Test
     fun theAddFormJudgesANameAgainstEveryTagArchivedOnesToo() {
         assertEquals(TagNameCheck.Blank, tagFormCheck(TagForm("  "), items))
         assertEquals(TagNameCheck.Invalid, tagFormCheck(TagForm("a,b"), items))

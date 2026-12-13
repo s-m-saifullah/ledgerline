@@ -20,6 +20,13 @@ data class Tag(
     val updatedAt: String,
 )
 
+/** `PATCH /ledgers/{ledgerId}/tags/{tagId}`: a rename; the server refuses it when the tag changed since [expectedVersion]. */
+@Serializable
+data class UpdateTag(
+    val name: String,
+    val expectedVersion: Int,
+)
+
 /** `POST /ledgers/{ledgerId}/tags`: the name rules are the server's (1 to 40 characters, no `,` or `;`, no control characters). */
 @Serializable
 data class CreateTag(

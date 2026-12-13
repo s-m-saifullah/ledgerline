@@ -821,7 +821,7 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
         tagRowFixture(5, "A tag with a rather long name that must wrap"), tagRowFixture(6, "old project", archived = true), tagRowFixture(7, "2024 taxes", archived = true),
     )
     private val tagUsage = mapOf("tag-1" to 128, "tag-2" to 14, "tag-3" to 1, "tag-4" to 0, "tag-5" to 3, "tag-6" to 9, "tag-7" to 41)
-    private val tagActions = app.ledgerline.android.ui.tags.TagsActions({}, {}, {}, {}, {}, {}, {}, {})
+    private val tagActions = app.ledgerline.android.ui.tags.TagsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
 
     private fun tagsShot(
         name: String,
@@ -853,6 +853,73 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
     fun tagAddSheet() = sheetShot("tag-add") {
         app.ledgerline.android.ui.tags.TagFormContent(app.ledgerline.android.ui.tags.TagForm("holiday 2026"), tagItems, false, null, tagActions)
     }
+
+    @Test
+    fun tagActionsForAnActiveTag() = sheetShot("tag-actions") {
+        app.ledgerline.android.ui.tags.TagActionsContent(tagItems[0], tagActions)
+    }
+
+    @Test
+    fun tagActionsForAnArchivedTag() = sheetShot("tag-actions-archived") {
+        app.ledgerline.android.ui.tags.TagActionsContent(tagItems[5], tagActions)
+    }
+
+    @Test
+    fun tagRenameSheet() = sheetShot("tag-rename") {
+        app.ledgerline.android.ui.tags.TagFormContent(app.ledgerline.android.ui.tags.TagForm("office", tagItems[0]), tagItems, false, null, tagActions)
+    }
+
+    @Test
+    fun tagRenameSheetUnchanged() = sheetShot("tag-rename-unchanged") {
+        app.ledgerline.android.ui.tags.TagFormContent(app.ledgerline.android.ui.tags.TagForm("work", tagItems[0]), tagItems, false, null, tagActions)
+    }
+
+    @Test
+    fun tagRenameSheetWithATakenName() = sheetShot("tag-rename-taken") {
+        app.ledgerline.android.ui.tags.TagFormContent(app.ledgerline.android.ui.tags.TagForm("holiday", tagItems[0]), tagItems, false, null, tagActions)
+    }
+
+    @Test
+    fun tagRenameSheetWithAnError() = sheetShot("tag-rename-error") {
+        app.ledgerline.android.ui.tags.TagFormContent(
+            app.ledgerline.android.ui.tags.TagForm("office", tagItems[0]), tagItems, false,
+            app.ledgerline.android.online.WriteError.Rejected("This record changed. Reload and try again."), tagActions,
+        )
+    }
+
+    @Test
+    fun tagDeleteQuestionForAnUnusedTag() = fullShot("tag-delete-question") {
+        QuestionCard(
+            androidx.compose.ui.res.stringResource(R.string.tag_delete_title), androidx.compose.ui.res.stringResource(R.string.tag_delete_confirm), {}, {}, danger = true,
+        ) { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.tag_delete_body, "holiday")) }
+    }
+
+    @Test
+    fun tagDeleteQuestionForATagInUse() = fullShot("tag-delete-blocked") {
+        QuestionCard(
+            androidx.compose.ui.res.stringResource(R.string.tag_delete_blocked_title), androidx.compose.ui.res.stringResource(R.string.tag_delete_archive_instead), {}, {},
+            cancel = androidx.compose.ui.res.stringResource(R.string.close),
+        ) {
+            androidx.compose.material3.Text(androidx.compose.ui.res.pluralStringResource(R.plurals.tag_delete_blocked, 128, "work", 128))
+            androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.tag_delete_blocked_archive))
+        }
+    }
+
+    @Test
+    fun tagDeleteQuestionForAnArchivedTagInUse() = fullShot("tag-delete-blocked-archived") {
+        QuestionCard(
+            androidx.compose.ui.res.stringResource(R.string.tag_delete_blocked_title), androidx.compose.ui.res.stringResource(R.string.close), {}, {}, cancel = null,
+        ) { androidx.compose.material3.Text(androidx.compose.ui.res.pluralStringResource(R.plurals.tag_delete_blocked, 1, "old project", 1)) }
+    }
+
+    @Test
+    fun tagsWithAnArchivedNotice() = tagsShot("tags-notice-archived", app.ledgerline.android.ui.tags.TagsView(notice = app.ledgerline.android.ui.tags.TagNotice.Archived("old project")))
+
+    @Test
+    fun tagsWithARefusalUnderTheBar() = tagsShot(
+        "tags-error",
+        app.ledgerline.android.ui.tags.TagsView(error = app.ledgerline.android.online.WriteError.Rejected("Remove this tag from its entries first, or archive it to keep its history.")),
+    )
 
     @Test
     fun tagAddSheetWithATakenName() = sheetShot("tag-add-taken") {

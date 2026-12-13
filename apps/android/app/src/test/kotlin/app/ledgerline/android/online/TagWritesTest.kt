@@ -6,6 +6,8 @@ import app.ledgerline.android.mirror.id
 import app.ledgerline.android.testing.OnlineHarness
 import app.ledgerline.api.ApiJson
 import app.ledgerline.api.CreateTag
+import app.ledgerline.api.UpdateTag
+import kotlinx.coroutines.flow.first
 import app.ledgerline.api.Tag
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -75,5 +77,99 @@ class TagWritesTest {
         val offline = TagWrites(harness.writer(harness.closedOrigin()), MirrorStore(harness.database)).create(Ledger, "tag-key-0003", CreateTag("Holiday"))
         assertEquals(Written.Offline, offline)
         assertTrue(harness.database.dao().allTags(Ledger).isEmpty())
+    }
+
+    // Rename, archive, unarchive and delete.
+
+    private fun row(version: Int = 3, name: String = "Holiday", archived: Boolean = false) =
+        app.ledgerline.android.mirror.TagRow(Ledger, id(40), version, Stamp, Stamp, null, name, if (archived) Stamp else null)
+
+    private fun tagJson(version: Int, name: String, archived: Boolean = false) =
+        ApiJson.encodeToString(Tag.serializer(), Tag(id(40), Ledger, name, if (archived) Stamp else null, 0, version, Stamp, Stamp))
+
+    private val tagRoute = "/api/v1/ledgers/ledger-a/tags/${id(40)}"
+
+    private suspend fun stored() = harness.database.dao().allTags(Ledger).single()
+
+    @Test
+    fun aRenameSendsTheNameAndTheVersionAndTheMirrorTakesTheNewRow() = runBlocking {
+        MirrorStore(harness.database).putTag(row())
+        harness.route(tagRoute) { harness.json(200, tagJson(4, "Trip")) }
+        val result = writes().update(Ledger, id(40), "tag-key-0010", UpdateTag("Trip", 3))
+        assertEquals("Trip", (result as Written.Done).value.name)
+        val sent = harness.recorded.single()
+        assertEquals("PATCH", sent.method)
+        assertEquals(tagRoute, sent.target)
+        assertEquals("""{"name":"Trip","expectedVersion":3}""", sent.body)
+        assertEquals("tag-key-0010", sent.idempotencyKey)
+        assertEquals(4, stored().version)
+        assertEquals("Trip", stored().name)
+    }
+
+    @Test
+    fun archivingSendsTheVersionAndTheMirrorShowsTheTagArchived() = runBlocking {
+        MirrorStore(harness.database).putTag(row())
+        harness.route("$tagRoute/archive") { harness.json(200, tagJson(4, "Holiday", archived = true)) }
+        val result = writes().archive(Ledger, id(40), "tag-key-0011", 3)
+        assertEquals(Stamp, (result as Written.Done).value.archivedAt)
+        val sent = harness.recorded.single()
+        assertEquals("POST", sent.method)
+        assertEquals("$tagRoute/archive", sent.target)
+        assertEquals("""{"expectedVersion":3}""", sent.body)
+        assertEquals(Stamp, stored().archivedAt)
+        assertEquals(4, stored().version)
+    }
+
+    @Test
+    fun unarchivingSendsTheVersionAndTheMirrorShowsTheTagActive() = runBlocking {
+        MirrorStore(harness.database).putTag(row(version = 3, archived = true))
+        harness.route("$tagRoute/unarchive") { harness.json(200, tagJson(4, "Holiday")) }
+        val result = writes().unarchive(Ledger, id(40), "tag-key-0012", 3)
+        assertEquals(null, (result as Written.Done).value.archivedAt)
+        val sent = harness.recorded.single()
+        assertEquals("$tagRoute/unarchive", sent.target)
+        assertEquals("""{"expectedVersion":3}""", sent.body)
+        assertEquals(null, stored().archivedAt)
+    }
+
+    @Test
+    fun deletingSendsTheVersionAndLeavesATombstoneInTheMirror() = runBlocking {
+        MirrorStore(harness.database).putTag(row())
+        harness.route(tagRoute) { harness.json(204, "") }
+        val result = writes().delete(Ledger, row(), "tag-key-0013")
+        assertEquals(Written.Done(Unit), result)
+        val sent = harness.recorded.single()
+        assertEquals("DELETE", sent.method)
+        assertEquals(tagRoute, sent.target)
+        assertEquals("""{"expectedVersion":3}""", sent.body)
+        val tombstone = stored()
+        assertEquals(4, tombstone.version)
+        assertTrue(tombstone.deletedAt != null)
+        assertTrue(harness.database.reads().liveTags(Ledger).first().isEmpty())
+    }
+
+    @Test
+    fun aRefusedDeleteLeavesTheTagAlone() = runBlocking {
+        MirrorStore(harness.database).putTag(row())
+        harness.route(tagRoute) { harness.json(409, """{"type":"about:blank","title":"x","status":409,"detail":"Remove this tag from its entries first.","errors":[]}""") }
+        assertEquals(Written.Rejected(409, "Remove this tag from its entries first."), writes().delete(Ledger, row(), "tag-key-0014"))
+        assertEquals(3, stored().version)
+        assertEquals(null, stored().deletedAt)
+    }
+
+    @Test
+    fun everyWriteTellsWhatWentWrongAndChangesNothing() = runBlocking {
+        MirrorStore(harness.database).putTag(row())
+        val problem = harness.json(409, """{"type":"about:blank","title":"x","status":409,"detail":"Taken.","errors":[]}""")
+        harness.route(".*") { problem }
+        assertEquals(Written.Rejected(409, "Taken."), writes().update(Ledger, id(40), "tag-key-0015", UpdateTag("Trip", 3)))
+        assertEquals(Written.Rejected(409, "Taken."), writes().archive(Ledger, id(40), "tag-key-0016", 3))
+        assertEquals(Written.Rejected(409, "Taken."), writes().unarchive(Ledger, id(40), "tag-key-0017", 3))
+        val offline = TagWrites(harness.writer(harness.closedOrigin()), MirrorStore(harness.database))
+        assertEquals(Written.Offline, offline.update(Ledger, id(40), "tag-key-0018", UpdateTag("Trip", 3)))
+        assertEquals(Written.Offline, offline.archive(Ledger, id(40), "tag-key-0019", 3))
+        assertEquals(Written.Offline, offline.unarchive(Ledger, id(40), "tag-key-0020", 3))
+        assertEquals(Written.Offline, offline.delete(Ledger, row(), "tag-key-0021"))
+        assertEquals(row(), stored())
     }
 }
