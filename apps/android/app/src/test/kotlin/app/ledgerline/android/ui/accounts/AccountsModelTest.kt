@@ -22,7 +22,15 @@ internal fun accountRow(
     currency: String = "USD",
     contactId: String? = null,
     version: Int = 3,
-) = AccountRow("ledger-a", id(n), version, Stamp, Stamp, null, name, type, currency, opening, currency, null, null, null, null, null, null, contactId, if (archived) Stamp else null)
+    bonusBps: Long? = null,
+    bonusCategoryId: String? = null,
+    feeCategoryId: String? = null,
+    feeAmount: Long? = null,
+    feeBps: Long? = null,
+) = AccountRow(
+    "ledger-a", id(n), version, Stamp, Stamp, null, name, type, currency, opening, currency, bonusBps, bonusCategoryId, feeCategoryId,
+    feeAmount, feeAmount?.let { currency }, feeBps, contactId, if (archived) Stamp else null,
+)
 
 internal fun item(row: AccountRow, balance: Long = 0, pending: Int = 0) = AccountItem(row, balance, pending)
 

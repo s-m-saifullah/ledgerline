@@ -14,6 +14,7 @@ import app.ledgerline.android.online.toWriteError
 import app.ledgerline.android.overlay.LedgerView
 import app.ledgerline.android.sync.SyncCoordinator
 import app.ledgerline.android.ui.clients.BaseCurrency
+import app.ledgerline.android.ui.editor.categoryChoices
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -83,9 +84,13 @@ class AccountsViewModel @Inject constructor(
             val ledgerId = ledger.value ?: reads.mirroredLedger().first() ?: return@launch
             // The base currency, then the ones the ledger has added: a new account may be in any of them.
             val currencies = listOf(BaseCurrency) + reads.liveCurrencyCodes(ledgerId).filter { it != BaseCurrency }
+            // A bonus goes to an income category and a fee to an expense one; one the account already uses stays listed even if archived since.
+            val categories = reads.liveCategories(ledgerId).first()
             _view.update {
                 it.copy(
                     form = accountFormFor(account, BaseCurrency), currencies = currencies, showProblems = false,
+                    incomeCategories = categoryChoices(categories, "income", account?.bonusCategoryId),
+                    expenseCategories = categoryChoices(categories, "expense", account?.feeCategoryId),
                     error = null, notice = null, menu = null,
                 )
             }
@@ -107,6 +112,16 @@ class AccountsViewModel @Inject constructor(
     fun changeAmount(text: String) = changeForm { it.copy(amount = text) }
 
     fun changeNegative(on: Boolean) = changeForm { it.withNegative(on) }
+
+    fun changeBonusRate(text: String) = changeForm { it.copy(bonusRate = text) }
+
+    fun changeBonusCategory(id: String?) = changeForm { it.copy(bonusCategoryId = id) }
+
+    fun changeFee(text: String) = changeForm { it.copy(fee = text) }
+
+    fun changeFeeCategory(id: String?) = changeForm { it.copy(feeCategoryId = id) }
+
+    fun toggleSettings() = changeForm { it.copy(settingsOpen = !it.settingsOpen) }
 
     private fun changeForm(change: (AccountForm) -> AccountForm) = _view.update { v -> v.copy(form = v.form?.let(change), error = null) }
 
@@ -138,18 +153,19 @@ class AccountsViewModel @Inject constructor(
         if (v.saving) return
         val check = checkAccountForm(form)
         if (!check.ok) {
-            _view.update { it.copy(showProblems = true) }
+            // A problem inside the Transfer settings fold must not stay hidden behind it.
+            _view.update { it.copy(showProblems = true, form = it.form?.let { f -> if (check.settingsProblem) f.copy(settingsOpen = true) else f }) }
             return
         }
         val ledgerId = ledger.value ?: return
         val editing = form.editing
         if (editing == null) {
             val body = createAccountBody(form, check)
-            val key = keys.keyFor("create|${body.name}|${body.type}|${body.openingBalance.amount}|${body.openingBalance.currency}")
+            val key = keys.keyFor("create|$body")
             run(AccountNotice.Added(body.name)) { writes.create(ledgerId, key, body) }
         } else {
             val body = updateAccountBody(editing, form, check) ?: return
-            val key = keys.keyFor("update|${editing.id}|${editing.version}|${body.name}|${body.type}|${body.openingBalance?.amount}")
+            val key = keys.keyFor("update|${editing.id}|$body")
             run(AccountNotice.Saved(check.name!!)) { writes.update(ledgerId, editing.id, key, body) }
         }
     }

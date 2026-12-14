@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -27,10 +28,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.ledgerline.android.R
 import app.ledgerline.android.ui.design.Choice
+import app.ledgerline.android.ui.design.FoldRow
 import app.ledgerline.android.ui.design.FormTopBar
 import app.ledgerline.android.ui.design.GroupedListCard
 import app.ledgerline.android.ui.design.InputRow
@@ -121,6 +124,7 @@ internal fun AccountFormContent(form: AccountForm, view: AccountsView, actions: 
                     )
                 }
             }
+            SettingsCard(form, view, check, actions) { picker = it }
         }
         Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
             HorizontalDivider(color = LocalPalette.current.border)
@@ -147,6 +151,17 @@ internal fun AccountFormContent(form: AccountForm, view: AccountsView, actions: 
         val close = { picker = null }
         LedgerSheet(close) {
             when (which) {
+                "feeCategory" -> PickerContent(
+                    stringResource(R.string.account_fee_category),
+                    listOf(Choice("", stringResource(R.string.account_fee_category_none))) + view.expenseCategories,
+                    form.feeCategoryId.orEmpty(),
+                    { id -> actions.changeFeeCategory(id.ifEmpty { null }); close() },
+                    close,
+                )
+                "bonusCategory" -> PickerContent(
+                    stringResource(R.string.account_bonus_category), view.incomeCategories, form.bonusCategoryId,
+                    { id -> actions.changeBonusCategory(id); close() }, close,
+                )
                 "type" -> PickerContent(
                     stringResource(R.string.account_type),
                     AccountTypes.map { Choice(it, stringResource(accountTypeLabel(it))) },
@@ -164,4 +179,55 @@ internal fun AccountFormContent(form: AccountForm, view: AccountsView, actions: 
             }
         }
     }
+}
+
+/**
+ * The Transfer settings fold (the web's "More"): the bonus on money coming in and the usual fee on money going out, with the
+ * categories they are filed under. The Bonus category row shows only while a rate is typed. What is wrong with a box is said under
+ * it once a Save has been tried, and a Save that found a problem here opens the fold.
+ */
+@Composable
+private fun SettingsCard(form: AccountForm, view: AccountsView, check: AccountCheck, actions: AccountsActions, pick: (String) -> Unit) {
+    val problems = view.showProblems
+    GroupedListCard {
+        row { FoldRow(stringResource(R.string.account_settings), form.settingsOpen, onToggle = actions.toggleSettings) }
+        if (!form.settingsOpen) return@GroupedListCard
+        row {
+            InputRow(
+                stringResource(R.string.account_bonus_rate), form.bonusRate, onChange = actions.changeBonusRate,
+                placeholder = stringResource(R.string.account_bonus_rate_hint),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                error = if (problems && check.bonusRateIssue) stringResource(R.string.account_error_rate) else null,
+            )
+        }
+        row {
+            InputRow(
+                stringResource(R.string.account_fee), form.fee, onChange = actions.changeFee,
+                placeholder = stringResource(R.string.account_fee_hint),
+                error = if (problems) check.feeIssue?.let { stringResource(it.messageRes(currencyDigits(form.currency))) } else null,
+            )
+        }
+        row {
+            PickRow(
+                stringResource(R.string.account_fee_category), view.expenseCategories.labelOf(form.feeCategoryId),
+                stringResource(R.string.account_fee_category_hint), null,
+            ) { pick("feeCategory") }
+        }
+        if (form.bonusRate.isNotBlank()) {
+            row {
+                PickRow(
+                    stringResource(R.string.account_bonus_category), view.incomeCategories.labelOf(form.bonusCategoryId),
+                    stringResource(R.string.account_bonus_category_hint), null,
+                ) { pick("bonusCategory") }
+            }
+        }
+    }
+}
+
+private fun List<Choice>.labelOf(id: String?): String = firstOrNull { it.id == id }?.label.orEmpty()
+
+private fun FeeIssue.messageRes(digits: Int): Int = when (this) {
+    FeeIssue.Percent -> R.string.account_error_fee_percent
+    FeeIssue.TooLarge -> R.string.account_error_fee_large
+    FeeIssue.Amount -> if (digits == 0) R.string.account_error_fee_whole else R.string.account_error_fee_amount
 }

@@ -182,6 +182,26 @@ class ContractTest {
     }
 
     @Test
+    fun aSettingThatIsNotChangedIsLeftOutAndAClearedOneIsAnExplicitNull() {
+        fun body(update: UpdateAccount) = ApiJson.encodeToString(UpdateAccount.serializer(), update)
+        assertEquals("""{"expectedVersion":3,"inboundBonusBps":null,"bonusCategoryId":null}""", body(UpdateAccount(3, inboundBonusBps = Change.Clear, bonusCategoryId = Change.Clear)))
+        assertEquals("""{"expectedVersion":3,"feeCategoryId":null,"defaultFee":null}""", body(UpdateAccount(3, feeCategoryId = Change.Clear, defaultFee = Change.Clear)))
+    }
+
+    @Test
+    fun aSettingThatIsSetIsWrittenWithItsValue() {
+        fun body(update: UpdateAccount) = ApiJson.encodeToString(UpdateAccount.serializer(), update)
+        assertEquals(
+            """{"expectedVersion":3,"inboundBonusBps":250,"bonusCategoryId":"c1","feeCategoryId":"c2","defaultFee":{"basisPoints":150}}""",
+            body(UpdateAccount(3, inboundBonusBps = Change.Set(250), bonusCategoryId = Change.Set("c1"), feeCategoryId = Change.Set("c2"), defaultFee = Change.Set(DefaultFee(basisPoints = 150)))),
+        )
+        assertEquals(
+            """{"expectedVersion":3,"defaultFee":{"amount":{"amount":200,"currency":"USD"}}}""",
+            body(UpdateAccount(3, defaultFee = Change.Set(DefaultFee(amount = Money(200, "USD"))))),
+        )
+    }
+
+    @Test
     fun theDefaultFeeIsAnAmountOrBasisPointsAndNeverBoth() {
         assertEquals("""{"amount":{"amount":200,"currency":"USD"}}""", ApiJson.encodeToString(DefaultFee.serializer(), DefaultFee(amount = Money(200, "USD"))))
         assertEquals("""{"basisPoints":250}""", ApiJson.encodeToString(DefaultFee.serializer(), DefaultFee(basisPoints = 250)))

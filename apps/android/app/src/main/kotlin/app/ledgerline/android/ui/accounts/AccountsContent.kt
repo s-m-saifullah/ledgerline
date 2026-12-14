@@ -73,6 +73,11 @@ class AccountsActions(
     val changeCurrency: (String) -> Unit,
     val changeAmount: (String) -> Unit,
     val changeNegative: (Boolean) -> Unit,
+    val toggleSettings: () -> Unit,
+    val changeBonusRate: (String) -> Unit,
+    val changeBonusCategory: (String?) -> Unit,
+    val changeFee: (String) -> Unit,
+    val changeFeeCategory: (String?) -> Unit,
     val save: () -> Unit,
     val closeForm: () -> Unit,
 )

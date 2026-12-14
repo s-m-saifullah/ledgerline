@@ -634,6 +634,21 @@
     <string name="account_saving">Saving…</string>
     <string name="account_error_name_missing">Give this account a name.</string>
     <string name="account_error_name_long">Use 100 characters or fewer.</string>
+    <string name="account_settings">Transfer settings</string>
+    <string name="account_bonus_rate">Bonus rate (%)</string>
+    <string name="account_bonus_rate_hint">None</string>
+    <string name="account_bonus_category">Bonus category</string>
+    <string name="account_bonus_category_hint">Choose</string>
+    <string name="account_fee">Usual fee</string>
+    <string name="account_fee_hint" formatted="false">2 or 2%</string>
+    <string name="account_fee_category">Fee category</string>
+    <string name="account_fee_category_hint">None</string>
+    <string name="account_fee_category_none">No default category</string>
+    <string name="account_error_rate">Enter a percentage from 0.01 to 100, with up to two decimals.</string>
+    <string name="account_error_fee_percent" formatted="false">Enter a percentage from 0.01% to 100%, with up to two decimals.</string>
+    <string name="account_error_fee_amount" formatted="false">Enter a fee as an amount like 2 or 1.50, or a percentage like 2%.</string>
+    <string name="account_error_fee_whole" formatted="false">Enter a fee as a whole amount like 2, or a percentage like 2%.</string>
+    <string name="account_error_fee_large">Enter a smaller fee.</string>
     <string name="tags_title">Tags</string>
     <string name="tags_add">Add tag</string>
     <string name="tags_search">Search tags</string>

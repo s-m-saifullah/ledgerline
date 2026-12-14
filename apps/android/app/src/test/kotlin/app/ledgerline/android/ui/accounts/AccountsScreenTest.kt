@@ -3,6 +3,7 @@ package app.ledgerline.android.ui.accounts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -41,6 +42,7 @@ import app.ledgerline.api.Account
 import app.ledgerline.api.ApiJson
 import app.ledgerline.api.Money
 import app.ledgerline.api.SyncAccount
+import app.ledgerline.api.SyncCategory
 import app.ledgerline.api.SyncResponse
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -83,6 +85,10 @@ class AccountsScreenTest {
                 changes(
                     accounts = listOf(typed(1, "bank", "Checking", 10_000), typed(2, "card", "Visa", -5_000)),
                     transactions = listOf(entry(10, accountN = 1, amount = -1_000)),
+                    categories = listOf(
+                        SyncCategory(id(43), Stamp, Stamp, null, 1, null, "Bank fees", "expense", null, null, 1, null),
+                        SyncCategory(id(41), Stamp, Stamp, null, 1, null, "Interest", "income", null, null, 2, null),
+                    ),
                 ).toRows(Ledger),
                 "c0", Stamp,
             )
@@ -151,6 +157,45 @@ class AccountsScreenTest {
         compose.onNodeWithText("Delete").performClick()
         waitFor("Can't delete this account")
         compose.onNode(hasText("Checking", substring = true) and hasText("1 transaction,", substring = true)).assertExists()
+        assertTrue(harness.recorded.isEmpty())
+    }
+
+    private fun box(label: String) = compose.onNode(hasSetTextAction() and hasContentDescription(label))
+
+    @Test
+    fun anAccountMadeWithItsTransferSettingsSendsThemAndTheFoldKeepsWhatWasTyped() {
+        harness.route(AccountsRoute) { answer(201, reply(33, "Wallet", "wallet")) }
+        compose.onNodeWithContentDescription("Add account").performClick()
+        waitFor("Opening balance")
+        box("Name").performTextReplacement("Wallet")
+        compose.onNodeWithText("Transfer settings").performClick()
+        box("Bonus rate (%)").performTextReplacement("2.5")
+        compose.onNodeWithText("Bonus category").performClick()
+        compose.onNodeWithText("Interest").performClick()
+        box("Usual fee").performTextReplacement("1.5%")
+        compose.onNodeWithText("Fee category").performClick()
+        compose.onNodeWithText("Bank fees").performClick()
+        compose.onNodeWithText("Interest").assertExists()
+        compose.onNodeWithText("Bank fees").assertExists()
+        compose.onNode(hasText("Add account") and androidx.compose.ui.test.hasClickAction()).performClick()
+        waitFor("Added Wallet.")
+        assertEquals(
+            """{"name":"Wallet","type":"bank","openingBalance":{"amount":0,"currency":"USD"},"inboundBonusBps":250,"bonusCategoryId":"${id(41)}","feeCategoryId":"${id(43)}","defaultFee":{"basisPoints":150}}""",
+            harness.recorded.single().body,
+        )
+    }
+
+    @Test
+    fun aSaveThatFindsAProblemInAShutFoldOpensItAndSaysWhat() {
+        compose.onNodeWithContentDescription("Add account").performClick()
+        waitFor("Opening balance")
+        box("Name").performTextReplacement("Wallet")
+        compose.onNodeWithText("Transfer settings").performClick()
+        box("Bonus rate (%)").performTextReplacement("abc")
+        compose.onNodeWithText("Transfer settings").performClick()
+        compose.onAllNodesWithText("Bonus rate (%)").assertCountEquals(0)
+        compose.onNode(hasText("Add account") and androidx.compose.ui.test.hasClickAction()).performClick()
+        waitFor("Enter a percentage from 0.01 to 100, with up to two decimals.")
         assertTrue(harness.recorded.isEmpty())
     }
 }
