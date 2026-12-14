@@ -97,6 +97,7 @@ class AccountsViewModelTest {
                     categories = listOf(
                         category(41, "Interest", "income"), category(42, "Salary", "income"), category(43, "Bank fees", "expense"),
                         category(44, "Transport", "expense"), category(45, "Old fees", "expense", archived = true),
+                        category(46, "Old interest", "income", archived = true),
                     ),
                     currencies = listOf(syncCurrency(70, "EUR")),
                 ).toRows(Ledger),
@@ -543,6 +544,15 @@ class AccountsViewModelTest {
         val old = viewModel.view.value.expenseCategories.single { it.id == id(45) }
         assertTrue(old.archived)
         assertEquals(3, viewModel.view.value.expenseCategories.size)
+    }
+
+    @Test
+    fun aSavedBonusCategoryThatIsArchivedNowStaysListedAndMarkedWhileItIsTheChoice() {
+        val row = rowOf(1).copy(inboundBonusBps = 100, bonusCategoryId = id(46))
+        runBlocking { MirrorStore(harness.database).putAccount(row) }
+        edit(row)
+        assertTrue(viewModel.view.value.incomeCategories.single { it.id == id(46) }.archived)
+        assertEquals(3, viewModel.view.value.incomeCategories.size)
     }
 
     @Test

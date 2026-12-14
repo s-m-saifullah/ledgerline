@@ -17,6 +17,8 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -492,6 +494,21 @@ class AccountsContentTest {
         compose.onNodeWithText("Interest").assertDoesNotExist()
         compose.onNodeWithText("Transport").performClick()
         assertEquals(listOf("feeCategory:${id(44)}"), log)
+    }
+
+    @Test
+    fun theFeeCategoryPickerMarksTheChosenOneOrNoneWhenThereIsNoChoice() {
+        showForm(form { it.copy(settingsOpen = true, feeCategoryId = id(44)) })
+        compose.onNodeWithText("Fee category").performClick()
+        compose.onNode(hasText("Transport") and isSelectable()).assertIsSelected()
+        compose.onNode(hasText("No default category") and isSelectable()).assertIsNotSelected()
+    }
+
+    @Test
+    fun theFeeCategoryPickerMarksNoDefaultCategoryWhenNothingIsChosen() {
+        showForm(form { it.copy(settingsOpen = true) })
+        compose.onNodeWithText("Fee category").performClick()
+        compose.onNode(hasText("No default category") and isSelectable()).assertIsSelected()
     }
 
     @Test

@@ -119,6 +119,11 @@ class AccountSettingsModelTest {
     }
 
     @Test
+    fun aBonusCategoryAloneOpensTheFold() {
+        assertTrue(accountFormFor(accountRow(1, bonusCategoryId = id(31)), "USD").settingsOpen)
+    }
+
+    @Test
     fun anAccountWithAPercentageFeeOpensWithTheSign() {
         assertEquals("1.5%", accountFormFor(accountRow(1, feeBps = 150), "USD").fee)
     }
@@ -376,5 +381,14 @@ class AccountSettingsModelTest {
         val (form, check) = edit { it.copy(bonusRate = "abc") }
         assertFalse(check.ok)
         assertTrue(settingsEdit(withAll, form, check).bonusBps == Change.Unchanged)
+    }
+
+    @Test
+    fun aFeeThatCannotBeReadChangesNothingWhateverTheAccountHeld() {
+        for (row in listOf(withAll, accountRow(1))) {
+            val (form, check) = edit(row) { it.copy(fee = "abc") }
+            assertFalse(check.ok)
+            assertEquals(Change.Unchanged, settingsEdit(row, form, check).fee)
+        }
     }
 }
