@@ -905,7 +905,7 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
         acct(6, "Travel card", "card", -42_075), acct(7, "Car loan", "loan", -900_000), acct(8, "Card with credit", "card", 2_500),
         acct(9, "Old savings", "savings", 10_000, archived = true), acct(10, "Closed account", "bank", 0, archived = true),
     )
-    private val accountActions = app.ledgerline.android.ui.accounts.AccountsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+    private val accountActions = app.ledgerline.android.ui.accounts.AccountsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
 
     private fun accountsShot(name: String, view: app.ledgerline.android.ui.accounts.AccountsView = app.ledgerline.android.ui.accounts.AccountsView(), items: List<app.ledgerline.android.ui.accounts.AccountItem> = accountFixture) = shot(name, Tab.More) {
         app.ledgerline.android.ui.accounts.AccountsContent(view, app.ledgerline.android.ui.accounts.accountGroups(items), accountActions, ListBottomSpace)
@@ -956,6 +956,41 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
     @Test
     fun accountAddWithProblems() = accountFormShot(
         "account-add-problems", app.ledgerline.android.ui.accounts.accountFormFor(null, "USD").copy(name = "", amount = "12.5.5"), app.ledgerline.android.ui.accounts.AccountsView(showProblems = true),
+    )
+
+    private val settingsChoices = app.ledgerline.android.ui.accounts.AccountsView(
+        incomeCategories = listOf(Choice("c1", "Interest"), Choice("c2", "Salary")),
+        expenseCategories = listOf(Choice("c3", "Bank fees"), Choice("c4", "Transport")),
+    )
+
+    @Test
+    fun accountAddWithTheTransferSettingsOpen() = accountFormShot(
+        "account-add-settings", app.ledgerline.android.ui.accounts.accountFormFor(null, "USD").copy(name = "Mobile wallet", settingsOpen = true), settingsChoices,
+    )
+
+    @Test
+    fun accountAddWithABonusAndAFee() = accountFormShot(
+        "account-add-settings-filled",
+        app.ledgerline.android.ui.accounts.accountFormFor(null, "USD").copy(
+            name = "Mobile wallet", settingsOpen = true, bonusRate = "2.5", bonusCategoryId = "c1", fee = "1.5%", feeCategoryId = "c3",
+        ),
+        settingsChoices,
+    )
+
+    @Test
+    fun accountEditWithSettingsAlreadyMade() = accountFormShot(
+        "account-edit-settings",
+        app.ledgerline.android.ui.accounts.accountFormFor(
+            accountFixture[1].row.copy(inboundBonusBps = 250, bonusCategoryId = "c1", feeCategoryId = "c4", defaultFeeAmount = 200, defaultFeeCurrency = "USD"), "USD",
+        ),
+        settingsChoices,
+    )
+
+    @Test
+    fun accountAddWithSettingsProblems() = accountFormShot(
+        "account-add-settings-problems",
+        app.ledgerline.android.ui.accounts.accountFormFor(null, "USD").copy(name = "Mobile wallet", settingsOpen = true, bonusRate = "101", fee = "0%"),
+        settingsChoices.copy(showProblems = true),
     )
 
     @Test

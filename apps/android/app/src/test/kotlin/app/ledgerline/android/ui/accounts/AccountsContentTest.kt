@@ -24,7 +24,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
+import app.ledgerline.android.mirror.id
 import app.ledgerline.android.online.WriteError
+import app.ledgerline.android.ui.design.Choice
 import app.ledgerline.android.ui.privacy.AmountMask
 import app.ledgerline.android.ui.privacy.LocalPrivacy
 import org.junit.Assert.assertEquals
@@ -69,6 +71,11 @@ class AccountsContentTest {
         changeCurrency = { log += "currency:$it" },
         changeAmount = { log += "amount:$it" },
         changeNegative = { log += "negative:$it" },
+        toggleSettings = { log += "settings" },
+        changeBonusRate = { log += "rate:$it" },
+        changeBonusCategory = { log += "bonusCategory:$it" },
+        changeFee = { log += "fee:$it" },
+        changeFeeCategory = { log += "feeCategory:$it" },
         save = { log += "save" },
         closeForm = { log += "closeForm" },
     )
@@ -271,7 +278,14 @@ class AccountsContentTest {
         showProblems: Boolean = false,
         saving: Boolean = false,
         error: WriteError? = null,
-    ) = show(AccountsView(form = form, currencies = currencies, showProblems = showProblems, saving = saving, error = error))
+        income: List<Choice> = Interest,
+        expense: List<Choice> = Fees,
+    ) = show(
+        AccountsView(
+            form = form, currencies = currencies, showProblems = showProblems, saving = saving, error = error,
+            incomeCategories = income, expenseCategories = expense,
+        ),
+    )
 
     @Test
     fun aNewAccountFormHasANameATypeAndAnOpeningBalanceAndNoCurrencyRowWithOneCurrency() {
@@ -404,5 +418,148 @@ class AccountsContentTest {
     fun theServersSentenceIsShownAsItIs() {
         showForm(form { it.copy(name = "Jar") }, error = WriteError.Rejected("Choose an active account."))
         compose.onNode(hasText("Choose an active account.", substring = true)).assertExists()
+    }
+
+    // ---- the transfer settings
+
+    private val Interest = listOf(Choice(id(41), "Interest"), Choice(id(42), "Salary"))
+    private val Fees = listOf(Choice(id(43), "Bank fees"), Choice(id(44), "Transport"), Choice(id(45), "Old fees", archived = true))
+    private val wallet = item(accountRow(4, "Wallet", "wallet", bonusBps = 250, bonusCategoryId = id(41), feeCategoryId = id(43), feeAmount = 200))
+
+    private fun rateBox() = compose.onNode(hasSetTextAction() and hasContentDescription("Bonus rate (%)"))
+
+    private fun feeBox() = compose.onNode(hasSetTextAction() and hasContentDescription("Usual fee"))
+
+    @Test
+    fun theFormHasAShutTransferSettingsFoldThatOpensOnATap() {
+        showForm()
+        compose.onNodeWithText("Transfer settings").assertExists()
+        compose.onNodeWithText("Bonus rate (%)").assertDoesNotExist()
+        compose.onNodeWithText("Usual fee").assertDoesNotExist()
+        compose.onNodeWithText("Fee category").assertDoesNotExist()
+        compose.onNodeWithText("Transfer settings").performClick()
+        assertEquals(listOf("settings"), log)
+    }
+
+    @Test
+    fun anOpenFoldShowsTheRateTheFeeAndTheFeeCategoryAndNoBonusCategoryWithoutARate() {
+        showForm(form { it.copy(settingsOpen = true) })
+        rateBox().assertExists()
+        feeBox().assertExists()
+        compose.onNodeWithText("Fee category").assertExists()
+        compose.onNodeWithText("Bonus category").assertDoesNotExist()
+        compose.onAllNodesWithText("None").assertCountEquals(2)
+        compose.onNodeWithText("2 or 2%").assertExists()
+    }
+
+    @Test
+    fun aRateBringsTheBonusCategoryRow() {
+        showForm(form { it.copy(settingsOpen = true, bonusRate = "2.5") })
+        compose.onNodeWithText("Bonus category").assertExists()
+        compose.onNodeWithText("Choose").assertExists()
+    }
+
+    @Test
+    fun aRateOfOnlySpacesDoesNotBringTheBonusCategoryRow() {
+        showForm(form { it.copy(settingsOpen = true, bonusRate = "  ") })
+        compose.onNodeWithText("Bonus category").assertDoesNotExist()
+    }
+
+    @Test
+    fun anAccountWithSettingsOpensWithThemShown() {
+        showForm(form(wallet))
+        rateBox().assert(hasText("2.5"))
+        feeBox().assert(hasText("2.00"))
+        compose.onNodeWithText("Bank fees").assertExists()
+        compose.onNodeWithText("Interest").assertExists()
+    }
+
+    @Test
+    fun typingTheRateAndTheFeeReportsThem() {
+        showForm(form { it.copy(settingsOpen = true) })
+        rateBox().performTextReplacement("3")
+        feeBox().performTextReplacement("1.5%")
+        assertTrue("rate:3" in log)
+        assertTrue("fee:1.5%" in log)
+    }
+
+    @Test
+    fun theFeeCategoryIsPickedFromTheExpenseCategoriesOrNone() {
+        showForm(form { it.copy(settingsOpen = true) })
+        compose.onNodeWithText("Fee category").performClick()
+        compose.onNodeWithText("No default category").assertExists()
+        compose.onNodeWithText("Bank fees").assertExists()
+        compose.onNodeWithText("Interest").assertDoesNotExist()
+        compose.onNodeWithText("Transport").performClick()
+        assertEquals(listOf("feeCategory:${id(44)}"), log)
+    }
+
+    @Test
+    fun noDefaultCategoryClearsTheFeeCategory() {
+        showForm(form(wallet))
+        compose.onNodeWithText("Fee category").performClick()
+        compose.onNodeWithText("No default category").performClick()
+        assertEquals(listOf("feeCategory:null"), log)
+    }
+
+    @Test
+    fun theBonusCategoryIsPickedFromTheIncomeCategories() {
+        showForm(form { it.copy(settingsOpen = true, bonusRate = "2") })
+        compose.onNodeWithText("Bonus category").performClick()
+        compose.onNodeWithText("Salary").assertExists()
+        compose.onNodeWithText("Bank fees").assertDoesNotExist()
+        compose.onNodeWithText("Salary").performClick()
+        assertEquals(listOf("bonusCategory:${id(42)}"), log)
+    }
+
+    @Test
+    fun aFeeCategoryThatIsNotChosenShowsNoneOnTheRow() {
+        showForm(form { it.copy(settingsOpen = true) })
+        compose.onAllNodesWithText("None").assertCountEquals(2)
+        compose.onNodeWithText("No default category").assertDoesNotExist()
+    }
+
+    @Test
+    fun noSettingsProblemIsSaidBeforeASaveHasBeenTried() {
+        showForm(form { it.copy(settingsOpen = true, bonusRate = "abc", fee = "x") })
+        compose.onNodeWithText("Enter a percentage from 0.01 to 100, with up to two decimals.").assertDoesNotExist()
+        compose.onNodeWithText("Enter a fee as an amount like 2 or 1.50, or a percentage like 2%.").assertDoesNotExist()
+    }
+
+    @Test
+    fun afterASaveTriedARateAndAFeeThatCannotBeReadAreSaidUnderTheirBoxes() {
+        showForm(form { it.copy(settingsOpen = true, bonusRate = "abc", fee = "x") }, showProblems = true)
+        compose.onNodeWithText("Enter a percentage from 0.01 to 100, with up to two decimals.").assertExists()
+        compose.onNodeWithText("Enter a fee as an amount like 2 or 1.50, or a percentage like 2%.").assertExists()
+    }
+
+    @Test
+    fun aPercentageFeeThatCannotBeReadSaysSo() {
+        showForm(form { it.copy(settingsOpen = true, fee = "0%") }, showProblems = true)
+        compose.onNodeWithText("Enter a percentage from 0.01% to 100%, with up to two decimals.").assertExists()
+    }
+
+    @Test
+    fun aFeeInACurrencyWithoutDecimalsSaysWholeAmount() {
+        showForm(AccountForm("JPY", null, "Yen", "bank", "", settingsOpen = true, fee = "2.5"), showProblems = true)
+        compose.onNodeWithText("Enter a fee as a whole amount like 2, or a percentage like 2%.").assertExists()
+    }
+
+    @Test
+    fun aFeeThatIsTooLargeSaysSo() {
+        showForm(form { it.copy(settingsOpen = true, fee = "99999999999999999") }, showProblems = true)
+        compose.onNodeWithText("Enter a smaller fee.").assertExists()
+    }
+
+    @Test
+    fun anEditsSaveIsOnWhenOnlyASettingChanged() {
+        showForm(form(checking) { it.copy(fee = "3") })
+        compose.onNode(hasText("Save") and hasClickAction()).assertIsEnabled()
+    }
+
+    @Test
+    fun anEditsSaveStaysOffWhenTheSettingsAreAsSaved() {
+        showForm(form(wallet))
+        compose.onNode(hasText("Save") and hasClickAction()).assertIsNotEnabled()
     }
 }

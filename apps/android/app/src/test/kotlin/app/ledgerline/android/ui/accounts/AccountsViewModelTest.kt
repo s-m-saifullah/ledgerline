@@ -27,9 +27,11 @@ import app.ledgerline.android.sync.SyncRunner
 import app.ledgerline.android.testing.FakeClock
 import app.ledgerline.android.testing.OnlineHarness
 import app.ledgerline.api.Account
+import app.ledgerline.api.DefaultFee
 import app.ledgerline.api.ApiJson
 import app.ledgerline.api.Money
 import app.ledgerline.api.SyncAccount
+import app.ledgerline.api.SyncCategory
 import app.ledgerline.api.SyncResponse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -92,6 +94,10 @@ class AccountsViewModelTest {
                         typed(4, "bank", "Client balance", contactId = id(90)),
                     ),
                     transactions = listOf(entry(10, accountN = 1, amount = -1_000), entry(11, accountN = 1, amount = -500)),
+                    categories = listOf(
+                        category(41, "Interest", "income"), category(42, "Salary", "income"), category(43, "Bank fees", "expense"),
+                        category(44, "Transport", "expense"), category(45, "Old fees", "expense", archived = true),
+                    ),
                     currencies = listOf(syncCurrency(70, "EUR")),
                 ).toRows(Ledger),
                 "c0", Stamp,
@@ -137,6 +143,9 @@ class AccountsViewModelTest {
         harness.until { pulls.get() >= 1 }
         Thread.sleep(300)
     }
+
+    private fun category(n: Int, name: String, kind: String, archived: Boolean = false) =
+        SyncCategory(id(n), Stamp, Stamp, null, 1, null, name, kind, null, null, n.toLong(), if (archived) Stamp else null)
 
     private fun rowOf(n: Int) = runBlocking { harness.database.dao().allAccounts(Ledger).single { it.id == id(n) } }
 
@@ -500,6 +509,232 @@ class AccountsViewModelTest {
         assertTrue(viewModel.view.value.showProblems)
         assertTrue(harness.quiet())
         assertTrue(harness.recorded.isEmpty())
+    }
+
+    // ---- the transfer settings
+
+    /** Account 1 as the phone would hold it with every setting made: a 2.5% bonus to Interest, a 2.00 fee filed under Bank fees. */
+    private fun withSettings(): app.ledgerline.android.mirror.AccountRow {
+        val row = rowOf(1).copy(
+            inboundBonusBps = 250, bonusCategoryId = id(41), feeCategoryId = id(43), defaultFeeAmount = 200, defaultFeeCurrency = "USD",
+        )
+        runBlocking { MirrorStore(harness.database).putAccount(row) }
+        return row
+    }
+
+    private fun edit(row: app.ledgerline.android.mirror.AccountRow) {
+        viewModel.startEdit(row)
+        harness.until { viewModel.view.value.form != null }
+    }
+
+    @Test
+    fun theFormOffersTheActiveIncomeCategoriesForABonusAndTheActiveExpenseOnesForAFee() {
+        viewModel.startAdd()
+        harness.until { viewModel.view.value.form != null }
+        assertEquals(listOf("Interest", "Salary"), viewModel.view.value.incomeCategories.map { it.label })
+        assertEquals(listOf("Bank fees", "Transport"), viewModel.view.value.expenseCategories.map { it.label })
+    }
+
+    @Test
+    fun aSavedCategoryThatIsArchivedNowStaysListedAndMarkedWhileItIsTheChoice() {
+        val row = rowOf(1).copy(feeCategoryId = id(45), defaultFeeBps = 100)
+        runBlocking { MirrorStore(harness.database).putAccount(row) }
+        edit(row)
+        val old = viewModel.view.value.expenseCategories.single { it.id == id(45) }
+        assertTrue(old.archived)
+        assertEquals(3, viewModel.view.value.expenseCategories.size)
+    }
+
+    @Test
+    fun theSettingsFieldsChangeTheFormAndTheFoldOpensAndShuts() {
+        viewModel.startAdd()
+        harness.until { viewModel.view.value.form != null }
+        assertFalse(viewModel.view.value.form!!.settingsOpen)
+        viewModel.toggleSettings()
+        assertTrue(viewModel.view.value.form!!.settingsOpen)
+        viewModel.changeBonusRate("2.5")
+        viewModel.changeBonusCategory(id(41))
+        viewModel.changeFee("2%")
+        viewModel.changeFeeCategory(id(43))
+        val form = viewModel.view.value.form!!
+        assertEquals("2.5", form.bonusRate)
+        assertEquals(id(41), form.bonusCategoryId)
+        assertEquals("2%", form.fee)
+        assertEquals(id(43), form.feeCategoryId)
+        viewModel.changeFeeCategory(null)
+        assertNull(viewModel.view.value.form!!.feeCategoryId)
+        viewModel.toggleSettings()
+        assertFalse(viewModel.view.value.form!!.settingsOpen)
+    }
+
+    @Test
+    fun editingASettingClearsTheErrorLikeAnyField() {
+        harness.route("$AccountsRoute/${id(1)}") { harness.json(500, "{}") }
+        edit(rowOf(1))
+        viewModel.changeFee("3")
+        viewModel.save()
+        finished()
+        assertNotEquals(null, viewModel.view.value.error)
+        viewModel.changeFee("4")
+        assertNull(viewModel.view.value.error)
+    }
+
+    @Test
+    fun aNewAccountSendsItsSettings() {
+        harness.route(AccountsRoute) { answer(201, reply(9, "Wallet", "wallet")) }
+        viewModel.startAdd()
+        harness.until { viewModel.view.value.form != null }
+        viewModel.changeName("Wallet")
+        viewModel.changeType("wallet")
+        viewModel.changeBonusRate("2.5")
+        viewModel.changeBonusCategory(id(41))
+        viewModel.changeFee("1.5%")
+        viewModel.changeFeeCategory(id(43))
+        viewModel.save()
+        finished()
+        assertEquals(
+            """{"name":"Wallet","type":"wallet","openingBalance":{"amount":0,"currency":"USD"},"inboundBonusBps":250,"bonusCategoryId":"${id(41)}","feeCategoryId":"${id(43)}","defaultFee":{"basisPoints":150}}""",
+            harness.recorded.single().body,
+        )
+    }
+
+    @Test
+    fun aNewAccountsFixedFeeIsInTheCurrencyChosenForIt() {
+        harness.route(AccountsRoute) { answer(201, reply(9, "Euro", "wallet", currency = "EUR")) }
+        viewModel.startAdd()
+        harness.until { viewModel.view.value.form != null }
+        viewModel.changeName("Euro")
+        viewModel.changeCurrency("EUR")
+        viewModel.changeFee("2")
+        viewModel.save()
+        finished()
+        assertEquals(
+            """{"name":"Euro","type":"bank","openingBalance":{"amount":0,"currency":"EUR"},"defaultFee":{"amount":{"amount":200,"currency":"EUR"}}}""",
+            harness.recorded.single().body,
+        )
+    }
+
+    @Test
+    fun anEditOfTheSettingsSendsOnlyThemWithTheVersion() {
+        val row = withSettings()
+        harness.route("$AccountsRoute/${id(1)}") { answer(200, reply(1, "Checking", version = 2, opening = 10_000)) }
+        edit(row)
+        viewModel.changeBonusRate("3")
+        viewModel.changeFee("5%")
+        viewModel.save()
+        finished()
+        assertEquals("""{"expectedVersion":1,"inboundBonusBps":300,"defaultFee":{"basisPoints":500}}""", harness.recorded.single().body)
+        assertEquals(AccountNotice.Saved("Checking"), viewModel.view.value.notice)
+    }
+
+    @Test
+    fun anEditOfTheBasicsLeavesTheSettingsAlone() {
+        val row = withSettings()
+        harness.route("$AccountsRoute/${id(1)}") { answer(200, reply(1, "Main", version = 2, opening = 10_000)) }
+        edit(row)
+        viewModel.changeName("Main")
+        viewModel.save()
+        finished()
+        assertEquals("""{"expectedVersion":1,"name":"Main"}""", harness.recorded.single().body)
+    }
+
+    @Test
+    fun clearingSettingsSendsExplicitNulls() {
+        val row = withSettings()
+        harness.route("$AccountsRoute/${id(1)}") { answer(200, reply(1, "Checking", version = 2, opening = 10_000)) }
+        edit(row)
+        viewModel.changeBonusRate("")
+        viewModel.changeFee("")
+        viewModel.changeFeeCategory(null)
+        viewModel.save()
+        finished()
+        assertEquals(
+            """{"expectedVersion":1,"inboundBonusBps":null,"bonusCategoryId":null,"feeCategoryId":null,"defaultFee":null}""",
+            harness.recorded.single().body,
+        )
+    }
+
+    @Test
+    fun anEditWhoseSettingsAreUntouchedSendsNothing() {
+        edit(withSettings())
+        viewModel.save()
+        assertTrue(harness.quiet())
+        assertTrue(harness.recorded.isEmpty())
+    }
+
+    @Test
+    fun aSettingThatCannotBeReadSendsNothingAndOpensTheFoldToShowIt() {
+        edit(rowOf(1))
+        assertFalse(viewModel.view.value.form!!.settingsOpen)
+        viewModel.changeBonusRate("abc")
+        viewModel.save()
+        assertTrue(viewModel.view.value.showProblems)
+        assertTrue(viewModel.view.value.form!!.settingsOpen)
+        assertTrue(harness.quiet())
+        assertTrue(harness.recorded.isEmpty())
+    }
+
+    @Test
+    fun aProblemOutsideTheFoldLeavesItAsItWas() {
+        viewModel.startAdd()
+        harness.until { viewModel.view.value.form != null }
+        viewModel.changeName("")
+        viewModel.save()
+        assertTrue(viewModel.view.value.showProblems)
+        assertFalse(viewModel.view.value.form!!.settingsOpen)
+    }
+
+    @Test
+    fun aChangedSettingGetsANewKeyAndAnUnchangedRetryKeepsIt() {
+        harness.route("$AccountsRoute/${id(1)}") { harness.json(500, "{}") }
+        edit(rowOf(1))
+        viewModel.changeFee("2%")
+        viewModel.save()
+        finished()
+        viewModel.save()
+        harness.until { harness.recorded.size == 2 }
+        finished()
+        viewModel.changeFee("3%")
+        viewModel.save()
+        harness.until { harness.recorded.size == 3 }
+        finished()
+        val keys = harness.recorded.map { it.idempotencyKey }
+        assertEquals(keys[0], keys[1])
+        assertNotEquals(keys[1], keys[2])
+    }
+
+    @Test
+    fun aRefusedSettingKeepsTheFormWithWhatWasTypedAndSaysWhy() {
+        harness.route("$AccountsRoute/${id(1)}") { problem(409, "This category is archived.") }
+        edit(rowOf(1))
+        viewModel.changeFeeCategory(id(43))
+        viewModel.save()
+        finished()
+        val view = viewModel.view.value
+        assertEquals(id(43), view.form!!.feeCategoryId)
+        assertEquals(WriteError.Rejected("This category is archived."), view.error)
+        pulled()
+    }
+
+    @Test
+    fun theSavedSettingsAreWhatTheFormOpensWithNextTime() {
+        val saved = Account(
+            id(1), Ledger, "Checking", "bank", "USD", Money(10_000, "USD"), 300, id(42), id(44), DefaultFee(basisPoints = 500), null,
+            Money(10_000, "USD"), null, 2, Stamp, Stamp,
+        )
+        harness.route("$AccountsRoute/${id(1)}") { answer(200, saved) }
+        edit(rowOf(1))
+        viewModel.changeBonusRate("3")
+        viewModel.save()
+        finished()
+        harness.until { rowOf(1).inboundBonusBps == 300L }
+        edit(rowOf(1))
+        val form = viewModel.view.value.form!!
+        assertEquals("3", form.bonusRate)
+        assertEquals(id(42), form.bonusCategoryId)
+        assertEquals("5%", form.fee)
+        assertEquals(id(44), form.feeCategoryId)
+        assertTrue(form.settingsOpen)
     }
 
     // ---- the actions

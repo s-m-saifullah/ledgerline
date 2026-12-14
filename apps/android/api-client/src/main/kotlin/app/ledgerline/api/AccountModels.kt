@@ -1,6 +1,13 @@
 package app.ledgerline.api
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.descriptors.nullable
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 
 /*
  * Accounts (ADR 0043, accounts PRs): the screens read the mirror, but making, editing, archiving and deleting an account go
@@ -38,7 +45,7 @@ data class Account(
 
 /**
  * `POST /ledgers/{ledgerId}/accounts`: the opening balance's currency is the account's currency (USD, or one the ledger has
- * added). The bonus and fee settings are left out until the phone edits them.
+ * added). The bonus and fee settings are left out when they are not set.
  */
 @Serializable
 data class CreateAccount(
@@ -51,15 +58,47 @@ data class CreateAccount(
     val defaultFee: DefaultFee? = null,
 )
 
-/** `PATCH /ledgers/{ledgerId}/accounts/{accountId}`: only what changes is sent (a null is left out); the currency never changes. */
+/** What an edit does to one optional setting: leave it, clear it (an explicit `null`), or set it. */
+sealed interface Change<out T> {
+    data object Unchanged : Change<Nothing>
+
+    data object Clear : Change<Nothing>
+
+    data class Set<T>(val value: T) : Change<T>
+}
+
+/** Writes nothing for [Change.Unchanged] (it is the property's default), `null` for [Change.Clear], the value for [Change.Set]. */
+class ChangeSerializer<T>(private val value: KSerializer<T>) : KSerializer<Change<T>> {
+    override val descriptor: SerialDescriptor = value.descriptor.nullable
+
+    override fun serialize(encoder: Encoder, value: Change<T>) = when (value) {
+        Change.Clear -> encoder.encodeNull()
+        is Change.Set -> encoder.encodeSerializableValue(this.value, value.value)
+        Change.Unchanged -> throw SerializationException("An unchanged setting is left out, never written")
+    }
+
+    override fun deserialize(decoder: Decoder): Change<T> =
+        if (decoder.decodeNotNullMark()) Change.Set(decoder.decodeSerializableValue(value)) else Change.Clear
+}
+
+object LongChangeSerializer : KSerializer<Change<Long>> by ChangeSerializer(Long.serializer())
+
+object TextChangeSerializer : KSerializer<Change<String>> by ChangeSerializer(String.serializer())
+
+object FeeChangeSerializer : KSerializer<Change<DefaultFee>> by ChangeSerializer(DefaultFee.serializer())
+
+/**
+ * `PATCH /ledgers/{ledgerId}/accounts/{accountId}`: only what changes is sent (a null is left out); the currency never changes.
+ * The four transfer settings say more than a null can: [Change.Clear] turns one off, so it is written as an explicit `null`.
+ */
 @Serializable
 data class UpdateAccount(
     val expectedVersion: Int,
     val name: String? = null,
     val type: String? = null,
     val openingBalance: Money? = null,
-    val inboundBonusBps: Long? = null,
-    val bonusCategoryId: String? = null,
-    val feeCategoryId: String? = null,
-    val defaultFee: DefaultFee? = null,
+    @Serializable(with = LongChangeSerializer::class) val inboundBonusBps: Change<Long> = Change.Unchanged,
+    @Serializable(with = TextChangeSerializer::class) val bonusCategoryId: Change<String> = Change.Unchanged,
+    @Serializable(with = TextChangeSerializer::class) val feeCategoryId: Change<String> = Change.Unchanged,
+    @Serializable(with = FeeChangeSerializer::class) val defaultFee: Change<DefaultFee> = Change.Unchanged,
 )
