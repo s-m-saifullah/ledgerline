@@ -1335,6 +1335,51 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
         app.ledgerline.android.ui.editor.EditorContent(editorState(form), null, R.string.editor_title_new, editorActions)
     }
 
+    private val twoCurrencyAccounts = listOf(
+        Choice("a1", "Everyday checking", "USD"), Choice("a2", "Euro account", "EUR"), Choice("a3", "Pound account with a long name", "GBP"),
+    )
+
+    private fun crossShot(
+        name: String,
+        from: String,
+        to: String,
+        form: app.ledgerline.android.ui.editor.EditorForm,
+        stored: app.ledgerline.android.ui.clients.StoredRate = app.ledgerline.android.ui.clients.StoredRate.Looking,
+        errors: Set<app.ledgerline.android.ui.editor.FormError> = emptySet(),
+    ) = fullShot(name) {
+        val cross = app.ledgerline.android.ui.editor.TransferCross(from, to, form.amount, form.received, form.rateTyped, stored)
+        val state = app.ledgerline.android.ui.editor.EditorState(
+            true, form, app.ledgerline.android.ui.editor.EntryMode.entries, twoCurrencyAccounts, twoCurrencyAccounts.filter { it.id != form.accountId },
+            editorCategories, editorTags, errors = errors, cross = cross,
+        )
+        app.ledgerline.android.ui.editor.EditorContent(state, null, R.string.editor_title_new, editorActions)
+    }
+
+    private fun crossForm(from: String, to: String, amount: String, received: String, typed: String = "") =
+        editorForm(app.ledgerline.android.ui.editor.EntryMode.Transfer).copy(accountId = from, toAccountId = to, amount = amount, received = received, rateTyped = typed)
+
+    @Test
+    fun editorTransferDollarsToEuros() = crossShot("editor-transfer-usd-eur", "USD", "EUR", crossForm("a1", "a2", "100.00", "89.15"))
+
+    @Test
+    fun editorTransferEurosToPoundsStoredRate() = crossShot(
+        "editor-transfer-eur-gbp", "EUR", "GBP", crossForm("a2", "a3", "100.00", "86.00"),
+        app.ledgerline.android.ui.clients.StoredRate.Found("1.0800000000", "2026-10-20"),
+    )
+
+    @Test
+    fun editorTransferEurosToPoundsRateByHand() = crossShot(
+        "editor-transfer-eur-gbp-typed", "EUR", "GBP", crossForm("a2", "a3", "100.00", "86.00", "0.93"),
+        app.ledgerline.android.ui.clients.StoredRate.Found("1.0800000000", "2026-10-20"),
+    )
+
+    @Test
+    fun editorTransferEurosToPoundsProblems() = crossShot(
+        "editor-transfer-eur-gbp-problems", "EUR", "GBP", crossForm("a2", "a3", "100.00", ""),
+        app.ledgerline.android.ui.clients.StoredRate.Missing,
+        setOf(app.ledgerline.android.ui.editor.FormError.ReceivedMissing, app.ledgerline.android.ui.editor.FormError.RateMissing),
+    )
+
     @Test
     fun editorTransferTagsOnly() = fullShot("editor-transfer-tags-only") {
         val facts = app.ledgerline.android.ui.editor.TransferFacts(
