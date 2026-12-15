@@ -204,6 +204,14 @@ class BudgetCopyViewModelTest {
     }
 
     @Test
+    fun theNextMonthAlsoStartsWithAClearButton() {
+        harness.route(copyPath) { problem(500, "boom") }
+        copy()
+        model.next()
+        assertEquals(CopyUi(), model.copy.value)
+    }
+
+    @Test
     fun aCopyAnsweredAfterTheMonthChangedLeavesTheNewMonthsButtonAlone() {
         harness.delayMillis = 300
         harness.route(copyPath) { problem(500, "boom") }
