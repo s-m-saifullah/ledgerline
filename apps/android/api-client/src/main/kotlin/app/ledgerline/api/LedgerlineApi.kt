@@ -242,6 +242,14 @@ interface LedgerlineApi {
         @Body body: ExpectedVersion,
     )
 
+    /** Copies one month's budgets into another, skipping categories that already have one; the server answers 201 with what it created. */
+    @POST("api/v1/ledgers/{ledgerId}/budgets/copy")
+    suspend fun copyBudgets(
+        @Path("ledgerId") ledgerId: String,
+        @Header("Idempotency-Key") key: String,
+        @Body body: CopyBudgets,
+    ): BudgetCopyResult
+
     /** Adding a client: one idempotent write; the server answers 201 with the client. */
     @POST("api/v1/ledgers/{ledgerId}/contacts")
     suspend fun createContact(

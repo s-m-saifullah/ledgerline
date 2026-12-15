@@ -1,6 +1,8 @@
 package app.ledgerline.android.online
 
 import app.ledgerline.api.Budget
+import app.ledgerline.api.BudgetCopyResult
+import app.ledgerline.api.CopyBudgets
 import app.ledgerline.api.ExpectedVersion
 import app.ledgerline.api.SetBudget
 import javax.inject.Inject
@@ -17,4 +19,7 @@ class BudgetWrites @Inject constructor(private val writer: OnlineWriter) {
 
     suspend fun remove(ledgerId: String, budgetId: String, key: String, expectedVersion: Int): Written<Unit> =
         writer.write { deleteBudget(ledgerId, budgetId, key, ExpectedVersion(expectedVersion)) }
+
+    /** Copies a month's budgets into another (the web's "Copy from last month"): one idempotent call. */
+    suspend fun copy(ledgerId: String, key: String, body: CopyBudgets): Written<BudgetCopyResult> = writer.write { copyBudgets(ledgerId, key, body) }
 }

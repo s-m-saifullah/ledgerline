@@ -14,6 +14,7 @@ import app.ledgerline.android.online.Online
 import app.ledgerline.android.online.OnlineReader
 import app.ledgerline.api.BudgetLine
 import app.ledgerline.api.BudgetMonth
+import app.ledgerline.api.CopyBudgets
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -40,11 +41,60 @@ class BudgetsViewModel @Inject constructor(
     val month: StateFlow<YearMonth> = read.month
     val budgets: StateFlow<Online<BudgetMonth>> = read.state
 
-    fun previous() = read.previous()
+    fun previous() {
+        forgetCopy()
+        read.previous()
+    }
 
-    fun next() = read.next()
+    fun next() {
+        forgetCopy()
+        read.next()
+    }
 
     fun retry() = read.retry()
+
+    private val _copy = MutableStateFlow(CopyUi())
+
+    /** The Copy from last month button of an empty month. */
+    val copy: StateFlow<CopyUi> = _copy.asStateFlow()
+
+    private val copyKeys = WriteKeys("budcopy")
+
+    /** Another month has its own button: what the last copy said and the key it would send again are forgotten. */
+    private fun forgetCopy() {
+        copyKeys.clear()
+        _copy.value = CopyUi()
+    }
+
+    /**
+     * Copies the budgets of the month before the one on screen into it (the web's Copy from last month): one idempotent call.
+     * The server skips a category that already has a budget, so sending it again never doubles anything. The month is read
+     * again whatever the answer; a copy that created nothing says so, and one that created some needs no words (the figures
+     * appear).
+     */
+    fun copyFromPrevious() {
+        if (_copy.value.copying) return
+        val to = month.value
+        val request = CopyBudgets(to.minusMonths(1).toString(), to.toString())
+        // One copy is pending per month on screen, and another month forgets it, so the key needs no more than that.
+        val key = copyKeys.keyFor("copy")
+        _copy.value = CopyUi(copying = true)
+        viewModelScope.launch {
+            val ledger = reads.mirroredLedger().first()
+            val result = if (ledger == null) Written.Failed else writes.copy(ledger, key, request)
+            // The owner may have moved to another month meanwhile: that month's button is not this answer's to change.
+            if (month.value != to) return@launch
+            if (result is Written.Done) {
+                copyKeys.clear()
+                _copy.value = CopyUi(nothing = result.value.items.isEmpty())
+                read.retry()
+            } else {
+                _copy.value = CopyUi(error = result.toWriteError())
+                // A month that changed elsewhere: show what the server says and read it again.
+                if (result.isStale()) read.retry()
+            }
+        }
+    }
 
     private val _limit = MutableStateFlow<LimitUi?>(null)
     private val keys = WriteKeys("bud")

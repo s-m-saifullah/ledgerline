@@ -831,6 +831,10 @@
     <string name="budgets_no_categories">No expense categories yet</string>
     <string name="budgets_no_target">No monthly target yet</string>
     <string name="budgets_nothing_spent">Nothing spent yet</string>
+    <string name="budgets_copy">Copy from %1$s</string>
+    <string name="budgets_copying">Copying…</string>
+    <string name="budgets_copy_nothing">Nothing to copy from %1$s.</string>
+    <string name="budgets_copy_failed">Couldn\'t copy the budgets. Try again.</string>
     <plurals name="budgets_spent_across">
         <item quantity="one">Spent %1$s across %2$d category</item>
         <item quantity="other">Spent %1$s across %2$d categories</item>

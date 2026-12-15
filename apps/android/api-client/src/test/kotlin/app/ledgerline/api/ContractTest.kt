@@ -55,6 +55,31 @@ class ContractTest {
     }
 
     @Test
+    fun theCopyBudgetsRequestMatches() = assertMatches(
+        SchemaContract.differences(
+            CopyBudgets.serializer().descriptor,
+            SchemaContract.request("/api/v1/ledgers/{ledgerId}/budgets/copy", "post"),
+            request = true,
+        ),
+    )
+
+    @Test
+    fun theBudgetsACopyCreatedMatchTheServersReply() = assertMatches(
+        SchemaContract.differences(
+            BudgetCopyResult.serializer().descriptor,
+            SchemaContract.response("/api/v1/ledgers/{ledgerId}/budgets/copy", "post", "201"),
+        ),
+    )
+
+    @Test
+    fun aCopySendsTheTwoMonthsAndNothingElse() {
+        assertEquals(
+            """{"fromMonth":"2026-11","toMonth":"2026-12"}""",
+            ApiJson.encodeToString(CopyBudgets.serializer(), CopyBudgets("2026-11", "2026-12")),
+        )
+    }
+
+    @Test
     fun categoryReplyMatches() = assertMatches(
         SchemaContract.differences(
             Category.serializer().descriptor,

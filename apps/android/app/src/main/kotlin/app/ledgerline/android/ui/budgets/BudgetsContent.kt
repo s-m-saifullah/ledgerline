@@ -40,11 +40,15 @@ import app.ledgerline.android.ui.design.ProportionBar
 import app.ledgerline.android.ui.design.RetryNote
 import app.ledgerline.android.ui.design.RowHeight
 import app.ledgerline.android.ui.design.ScreenMargin
+import app.ledgerline.android.ui.design.SecondaryButton
 import app.ledgerline.android.ui.design.SectionLabel
 import app.ledgerline.android.ui.design.TitleAndAmount
 import app.ledgerline.android.ui.design.TopBar
+import app.ledgerline.android.ui.design.WriteCopy
+import app.ledgerline.android.ui.design.text
 import app.ledgerline.android.ui.design.limitState
 import app.ledgerline.android.ui.design.tabular
+import app.ledgerline.android.ui.format.monthName
 import app.ledgerline.android.ui.format.shortMonth
 import app.ledgerline.android.ui.home.ListBottomSpace
 import app.ledgerline.android.ui.home.Muted
@@ -79,6 +83,8 @@ internal fun BudgetsContent(
     today: LocalDate = LocalDate.now(),
     limit: LimitUi? = null,
     limitActions: LimitActions? = null,
+    copy: CopyUi = CopyUi(),
+    onCopy: (() -> Unit)? = null,
 ) {
     Column(modifier = modifier) {
         TopBar(stringResource(R.string.budgets_title))
@@ -89,7 +95,7 @@ internal fun BudgetsContent(
                 Online.Loading -> item { LoadingNote(stringResource(R.string.budgets_loading)) }
                 Online.Offline -> item { RetryNote(stringResource(R.string.budgets_offline), onRetry) }
                 Online.Failed -> item { RetryNote(stringResource(R.string.budgets_failed), onRetry) }
-                is Online.Ready -> monthItems(state.value, today, limitActions)
+                is Online.Ready -> monthItems(state.value, today, limitActions, copy, onCopy)
             }
         }
     }
@@ -97,7 +103,7 @@ internal fun BudgetsContent(
     if (limit != null && limitActions != null) LimitSheet(limit, limitActions)
 }
 
-private fun LazyListScope.monthItems(view: BudgetMonth, today: LocalDate, actions: LimitActions?) {
+private fun LazyListScope.monthItems(view: BudgetMonth, today: LocalDate, actions: LimitActions?, copy: CopyUi, onCopy: (() -> Unit)?) {
     if (view.items.isEmpty()) {
         item { Text(stringResource(R.string.budgets_no_categories), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = ScreenMargin)) }
         return
@@ -105,7 +111,7 @@ private fun LazyListScope.monthItems(view: BudgetMonth, today: LocalDate, action
     val targetSet = view.items.any { it.budget != null }
     val groups = splitLines(view.items)
     val total = totalSpent(view.items)
-    item { if (targetSet) LeftHero(view, YearMonth.parse(view.month), today) else NoTargetHero(Money(total, view.items.first().spent.currency), groups.active.size) }
+    item { if (targetSet) LeftHero(view, YearMonth.parse(view.month), today) else NoTargetHero(Money(total, view.items.first().spent.currency), groups.active.size, monthName(YearMonth.parse(view.month).minusMonths(1).toString()), copy, onCopy) }
     if (groups.active.isNotEmpty()) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -168,7 +174,7 @@ private fun LeftHero(view: BudgetMonth, month: YearMonth, today: LocalDate) {
 
 /** No budget is set this month: what was spent so far and across how many categories. */
 @Composable
-private fun NoTargetHero(total: Money, categories: Int) {
+private fun NoTargetHero(total: Money, categories: Int, previousMonth: String, copy: CopyUi, onCopy: (() -> Unit)?) {
     val spent = money(total.amount, total.currency)
     val sentence = pluralStringResource(R.plurals.budgets_spent_across, categories, spent.text, categories)
     val spoken = pluralStringResource(R.plurals.budgets_spent_across, categories, spent.spoken, categories)
@@ -185,9 +191,24 @@ private fun NoTargetHero(total: Money, categories: Int) {
             } else {
                 Muted(stringResource(R.string.budgets_nothing_spent))
             }
+            // The web's empty month offers the one thing to do: copy last month's budgets.
+            if (onCopy != null) {
+                SecondaryButton(
+                    stringResource(if (copy.copying) R.string.budgets_copying else R.string.budgets_copy, previousMonth),
+                    onCopy,
+                    Modifier.fillMaxWidth().padding(top = 8.dp),
+                    enabled = !copy.copying,
+                )
+                when {
+                    copy.error != null -> Text(copy.error.text(CopyCopy), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                    copy.nothing -> Muted(stringResource(R.string.budgets_copy_nothing, previousMonth))
+                }
+            }
         }
     }
 }
+
+private val CopyCopy = WriteCopy(forbidden = R.string.limit_error_forbidden, offline = R.string.write_error_offline, failed = R.string.budgets_copy_failed)
 
 /**
  * One category: its initials, the name, what is left or over (with how much is used) beside what was spent of the

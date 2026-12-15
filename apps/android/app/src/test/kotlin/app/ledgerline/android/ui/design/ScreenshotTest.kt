@@ -260,6 +260,26 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
         BudgetsContent("2026-11", Online.Ready(budgetMonth("2026-11", listOf(budgetLine("Food", null, 0), budgetLine("Fun", null, 4200)))), {}, {}, {})
     }
 
+    private val emptyMonth get() = Online.Ready(budgetMonth("2026-11", listOf(budgetLine("Food", null, 0), budgetLine("Fun", null, 4200))))
+
+    @Test
+    fun budgetsCopyOffered() = shot("budgets-copy", Tab.Budgets) { BudgetsContent("2026-11", emptyMonth, {}, {}, {}, copy = app.ledgerline.android.ui.budgets.CopyUi(), onCopy = {}) }
+
+    @Test
+    fun budgetsCopying() = shot("budgets-copying", Tab.Budgets) {
+        BudgetsContent("2026-11", emptyMonth, {}, {}, {}, copy = app.ledgerline.android.ui.budgets.CopyUi(copying = true), onCopy = {})
+    }
+
+    @Test
+    fun budgetsCopyFoundNothing() = shot("budgets-copy-nothing", Tab.Budgets) {
+        BudgetsContent("2026-11", emptyMonth, {}, {}, {}, copy = app.ledgerline.android.ui.budgets.CopyUi(nothing = true), onCopy = {})
+    }
+
+    @Test
+    fun budgetsCopyFailed() = shot("budgets-copy-failed", Tab.Budgets) {
+        BudgetsContent("2026-11", emptyMonth, {}, {}, {}, copy = app.ledgerline.android.ui.budgets.CopyUi(error = app.ledgerline.android.online.WriteError.Offline), onCopy = {})
+    }
+
     private fun limitShot(name: String, line: app.ledgerline.api.BudgetLine, text: String? = null, error: app.ledgerline.android.online.WriteError? = null, ask: Boolean = false, carry: Boolean? = null) = shot(name, Tab.Budgets) {
         val form = app.ledgerline.android.ui.budgets.LimitForm.forLine(line, "2026-10")!!
         val typed = if (text == null) form else form.copy(text = text)

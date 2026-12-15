@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -35,6 +37,7 @@ class BudgetsContentTest {
         var previous = 0
         var next = 0
         var retry = 0
+        var copy = 0
     }
 
     private fun show(
@@ -42,9 +45,14 @@ class BudgetsContentTest {
         taps: Taps = Taps(),
         month: String = "2026-10",
         private: Boolean = false,
+        copy: CopyUi = CopyUi(),
+        canCopy: Boolean = false,
     ) = compose.setContent {
         CompositionLocalProvider(LocalPrivacy provides private) {
-            BudgetsContent(month, state, { taps.previous++ }, { taps.next++ }, { taps.retry++ }, Modifier.requiredHeight(3000.dp), today)
+            BudgetsContent(
+                month, state, { taps.previous++ }, { taps.next++ }, { taps.retry++ }, Modifier.requiredHeight(3000.dp), today,
+                copy = copy, onCopy = if (canCopy) ({ taps.copy++ }) else null,
+            )
         }
     }
 
@@ -271,5 +279,88 @@ class BudgetsContentTest {
         val title = compose.onNodeWithText("Budgets").getBoundsInRoot()
         val month = compose.onNodeWithText("October 2026").getBoundsInRoot()
         assertTrue("month ${month.top} under title ${title.bottom}", month.top >= title.bottom)
+    }
+
+    // Copy from last month: the empty month's one action (the web's empty state).
+    private val noBudgets = Online.Ready(budgetMonth("2026-10", listOf(budgetLine("Food", null, 400), budgetLine("Fun", null, 0))))
+
+    @Test
+    fun anEmptyMonthOffersToCopyFromTheMonthBeforeAndTheTapIsReported() {
+        val taps = Taps()
+        show(noBudgets, taps, canCopy = true)
+        compose.onNodeWithText("Copy from September").performClick()
+        assertEquals(1, taps.copy)
+    }
+
+    @Test
+    fun theButtonNamesTheMonthBeforeTheOneShown() {
+        show(Online.Ready(budgetMonth("2027-01", listOf(budgetLine("Food", null, 400, month = "2027-01")))), month = "2027-01", canCopy = true)
+        compose.onNodeWithText("Copy from December").assertExists()
+    }
+
+    @Test
+    fun aMonthWithABudgetHasNoCopyButton() {
+        show(budgeted, canCopy = true)
+        compose.onNodeWithText("Copy from September", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun aMonthWithNoExpenseCategoriesHasNoCopyButton() {
+        show(Online.Ready(budgetMonth("2026-10", emptyList())), canCopy = true)
+        compose.onNodeWithText("Copy from September", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun withNoWayToCopyTheButtonIsNotThere() {
+        show(noBudgets)
+        compose.onNodeWithText("Copy from September").assertDoesNotExist()
+    }
+
+    @Test
+    fun whileCopyingTheButtonSaysSoAndDoesNothing() {
+        val taps = Taps()
+        show(noBudgets, taps, copy = CopyUi(copying = true), canCopy = true)
+        compose.onNodeWithText("Copying…").assertIsNotEnabled()
+        compose.onNodeWithText("Copying…").performClick()
+        assertEquals(0, taps.copy)
+        compose.onNodeWithText("Copy from September").assertDoesNotExist()
+    }
+
+    @Test
+    fun aCopyThatFoundNothingSaysSoUnderTheButton() {
+        show(noBudgets, copy = CopyUi(nothing = true), canCopy = true)
+        compose.onNodeWithText("Nothing to copy from September.").assertExists()
+        compose.onNodeWithText("Copy from September").assertIsEnabled()
+    }
+
+    @Test
+    fun aCopyThatDidNotGoThroughSaysWhyInTheWritesWords() {
+        show(noBudgets, copy = CopyUi(error = app.ledgerline.android.online.WriteError.Offline), canCopy = true)
+        compose.onNodeWithText("Needs a connection.").assertExists()
+    }
+
+    @Test
+    fun aViewerIsToldTheyCannotChangeBudgets() {
+        show(noBudgets, copy = CopyUi(error = app.ledgerline.android.online.WriteError.Forbidden), canCopy = true)
+        compose.onNodeWithText("Your account can't change budgets.").assertExists()
+    }
+
+    @Test
+    fun aFailedCopyHasItsOwnSentenceAndTheServersOwnIsShownAsItIs() {
+        show(noBudgets, copy = CopyUi(error = app.ledgerline.android.online.WriteError.Failed), canCopy = true)
+        compose.onNodeWithText("Couldn't copy the budgets. Try again.").assertExists()
+    }
+
+    @Test
+    fun theServersSentenceIsShown() {
+        show(noBudgets, copy = CopyUi(error = app.ledgerline.android.online.WriteError.Rejected("Choose two different months.")), canCopy = true)
+        compose.onNodeWithText("Choose two different months.").assertExists()
+    }
+
+    @Test
+    fun thereIsNoMessageBeforeAnythingHappened() {
+        show(noBudgets, canCopy = true)
+        compose.onNodeWithText("Nothing to copy", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Needs a connection.").assertDoesNotExist()
     }
 }

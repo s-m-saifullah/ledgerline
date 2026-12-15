@@ -15,3 +15,14 @@ data class SetBudget(
     val rollover: Boolean,
     val expectedVersion: Int? = null,
 )
+
+/**
+ * `POST /ledgers/{ledgerId}/budgets/copy`: the budgets of [fromMonth] become the budgets of [toMonth] for each category
+ * that has one there and none yet in the target (an archived category is skipped). Months are "YYYY-MM".
+ */
+@Serializable
+data class CopyBudgets(val fromMonth: String, val toMonth: String)
+
+/** The budgets the copy created; empty when there was nothing to copy. */
+@Serializable
+data class BudgetCopyResult(val items: List<Budget>)
