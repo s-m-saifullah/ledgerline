@@ -133,6 +133,13 @@ class TransferExtrasTest {
     }
 
     @Test
+    fun theBonusIsReadAndWrittenInTheReceivingCurrencysOwnDecimals() {
+        val yen = account("b", currency = "JPY", bonusBps = 1_000, bonusCategory = "bonus")
+        val filled = form(amount = "10.00", received = "1500").withTransferExtras(plain, yen)
+        assertEquals("150", filled.bonusAmount) // 10% of 1500 yen
+    }
+
+    @Test
     fun anAmountNotYetTypedLeavesTheBonusEmpty() {
         val to = account("b", bonusBps = 250, bonusCategory = "bonus")
         assertEquals("", form(amount = "").withTransferExtras(plain, to).bonusAmount)
@@ -178,6 +185,14 @@ class TransferExtrasTest {
         assertEquals(FeeInput.Percent(150), extras(form().copy(feeText = "1.5%")).fee)
         assertEquals(FeeInput.None, extras(form().copy(feeText = "  ")).fee)
         assertEquals(FeeInput.Fixed(2), extras(form().copy(feeText = "2"), from = account("a", currency = "JPY")).fee)
+    }
+
+    @Test
+    fun theAmountSentIsReadInTheSendingCurrencysOwnDecimals() {
+        val yen = account("a", currency = "JPY")
+        assertEquals(1500L, extras(form(amount = "1500").copy(feeText = "2%"), from = yen).sentMinor)
+        assertEquals(30L, extras(form(amount = "1500").copy(feeText = "2%"), from = yen).feeCost)
+        assertNull(extras(form(amount = "15.5"), from = yen).sentMinor)
     }
 
     @Test

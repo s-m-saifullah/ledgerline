@@ -223,6 +223,17 @@ class OverlayTest {
     }
 
     @Test
+    fun aPercentageFeeIsNotTheBasisPointsThemselvesAndTheExtrasCarryNoTags() {
+        val body = """{"fromAccountId":"checking","toAccountId":"cash","amount":{"amount":20000,"currency":"USD"},"date":"2026-10-22","tagIds":["x"],"fee":{"basisPoints":125,"categoryId":"fees"},"bonus":{"amount":{"amount":250,"currency":"USD"},"categoryId":"bonus"}}"""
+        val shown = Overlay.apply(emptyList(), listOf(change("transfer.create", "t9", body)))
+        val fee = shown.getValue(unsentLegId("t9", "fee"))!!
+        assertEquals(-250L, fee.amount)
+        assertEquals(emptyList<String>(), fee.tagIds)
+        assertEquals(emptyList<String>(), shown.getValue(unsentLegId("t9", "bonus"))!!.tagIds)
+        assertEquals(listOf("x"), shown.getValue(unsentLegId("t9", "from"))!!.tagIds)
+    }
+
+    @Test
     fun aNewTransfersBonusShowsAsIncomeInTheReceivingAccountInItsOwnCurrency() {
         val body = """{"fromAccountId":"euros","toAccountId":"pounds","amount":{"amount":10000,"currency":"EUR"},"receivedAmount":{"amount":8915,"currency":"GBP"},"date":"2026-10-22","bonus":{"amount":{"amount":250,"currency":"GBP"},"categoryId":"bonus"}}"""
         val shown = Overlay.apply(emptyList(), listOf(change("transfer.create", "t9", body)))

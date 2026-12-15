@@ -14,6 +14,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import app.ledgerline.android.mirror.AccountRow
@@ -67,10 +68,10 @@ class TransferExtrasContentTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private fun show(form: EditorForm, to: AccountRow? = cash, errors: Set<FormError> = emptySet(), extras: Boolean = true, private: Boolean = false): ExtrasTaps {
+    private fun show(form: EditorForm, to: AccountRow? = cash, errors: Set<FormError> = emptySet(), extras: Boolean = true, private: Boolean = false, centsFirst: Boolean = false): ExtrasTaps {
         val taps = ExtrasTaps(form)
         compose.setContent {
-            CompositionLocalProvider(LocalDayClock provides DayClock(LocalDate.of(2026, 10, 23), false), LocalPrivacy provides private) {
+            CompositionLocalProvider(LocalDayClock provides DayClock(LocalDate.of(2026, 10, 23), false), LocalPrivacy provides private, LocalCentsFirst provides centsFirst) {
                 val now = taps.shown
                 EditorContent(
                     extrasState(now, to, errors, extras = TransferExtras(now, checking, to).takeIf { extras }),
@@ -179,6 +180,59 @@ class TransferExtrasContentTest {
         val taps = show(extrasTransfer(euros).copy(bonusOn = true), to = euros)
         compose.onNode(hasSetTextAction() and hasText("Bonus (EUR)")).performTextReplacement("9")
         assertEquals(true, taps.forms.last().bonusEdited)
+    }
+
+    @Test
+    fun theBonusSwitchTurnsTheBonusOffAgain() {
+        val taps = show(extrasTransfer(euros).copy(bonusOn = true), to = euros)
+        compose.onNodeWithText("Add a bonus").performClick()
+        assertEquals(false, taps.forms.last().bonusOn)
+        compose.onNodeWithText("Bonus (EUR)").assertDoesNotExist()
+    }
+
+    @Test
+    fun aBonusProblemIsNotSaidUntilASaveHasFoundIt() {
+        show(extrasTransfer(euros).copy(bonusOn = true, extrasOpen = true), to = euros)
+        compose.onNodeWithText("Enter the bonus in EUR, or switch it off.").assertDoesNotExist()
+        compose.onNodeWithText("Choose a category for the bonus.").assertDoesNotExist()
+        compose.onNodeWithText("Choose a category for the fee.").assertDoesNotExist()
+    }
+
+    @Test
+    fun aFeeCategoryProblemIsNotSaidUntilASaveHasFoundIt() {
+        show(extrasTransfer().copy(feeText = "2", extrasOpen = true))
+        compose.onNodeWithText("Choose a category for the fee.").assertDoesNotExist()
+    }
+
+    @Test
+    fun aBadPercentageIsToldInThePercentageSentence() {
+        show(extrasTransfer().copy(feeText = "0%"), errors = setOf(FormError.FeeInvalid))
+        compose.onNodeWithText("Enter a percentage from 0.01% to 100%, with up to two decimals.").assertExists()
+    }
+
+    @Test
+    fun aFeeInAWholeNumberCurrencyIsToldInTheWholeAmountSentence() {
+        val yen = row("a1", "Checking", "JPY")
+        val taps = ExtrasTaps(extrasTransfer())
+        compose.setContent {
+            CompositionLocalProvider(LocalDayClock provides DayClock(LocalDate.of(2026, 10, 23), false)) {
+                val now = taps.shown.copy(feeText = "1.5")
+                EditorContent(
+                    extrasState(now, cash, setOf(FormError.FeeInvalid), TransferExtras(now, yen, cash)),
+                    null, app.ledgerline.android.R.string.editor_title_new, taps.actions(), Modifier.requiredHeight(3000.dp),
+                )
+            }
+        }
+        compose.onNodeWithText("Enter a fee as a whole amount like 2, or a percentage like 2%.").assertExists()
+    }
+
+    @Test
+    fun theBonusIsTypedInTheReceivingCurrencysDecimals() {
+        val yen = row("a3", "Yen", "JPY", bonusBps = 250)
+        val taps = show(extrasTransfer(yen).copy(bonusOn = true), to = yen, centsFirst = true)
+        val box = compose.onNode(hasSetTextAction() and hasText("Bonus (JPY)"))
+        "150".forEach { box.performTextInput(it.toString()) }
+        assertEquals("150", taps.forms.last().bonusAmount)
     }
 
     @Test

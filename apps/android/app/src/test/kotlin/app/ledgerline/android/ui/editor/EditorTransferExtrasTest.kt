@@ -224,6 +224,13 @@ class EditorTransferExtrasTest {
         assertTrue(vm.state.value!!.form.extrasOpen)
     }
 
+    @Test
+    fun theFeeIsFiledUnderExpenseCategoriesAndTheBonusUnderIncomeOnes() = runBlocking {
+        val state = newTransfer(1, 5).state.value!!
+        assertEquals(listOf("Bank fees", "Other costs"), state.feeCategories.map { it.label })
+        assertEquals(listOf("Bonus income"), state.bonusCategories.map { it.label })
+    }
+
     // Saving.
     @Test
     fun theUsualFeeAndTheBonusAreSentWithTheTransferInOneCall() = runBlocking {
@@ -378,6 +385,16 @@ class EditorTransferExtrasTest {
         val row = rows().single()
         assertEquals("""{"amount":{"amount":250,"currency":"USD"},"categoryId":"${id(12)}"}""", body(row)["fee"].toString())
         assertEquals("""{"amount":{"amount":400,"currency":"USD"},"categoryId":"${id(11)}"}""", body(row)["bonus"].toString())
+    }
+
+    @Test
+    fun aRejectedPercentageFeeComesBackAsAPercentage() = runBlocking {
+        val values = TransferValues(id(2), id(6), 10_000, "USD", Today, null, null, fee = FeeValues(null, 150, "USD", id(10)))
+        val created = outbox.createTransfer(Ledger, transferBody(values))
+        outbox.settle(Ledger, outbox.takeBatch(Ledger), listOf(rejected(created)))
+        val state = editor().opened(EditorTarget.Fix(created))
+        assertEquals("1.5%", state.form.feeText)
+        assertEquals(id(10), state.form.feeCategoryId)
     }
 
     @Test
