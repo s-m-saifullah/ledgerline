@@ -7,18 +7,23 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.ledgerline.android.R
 import app.ledgerline.android.online.Online
@@ -41,6 +46,7 @@ import app.ledgerline.android.ui.design.SectionLabel
 import app.ledgerline.android.ui.design.SegmentedControl
 import app.ledgerline.android.ui.design.SummaryFigure
 import app.ledgerline.android.ui.design.TopBar
+import app.ledgerline.android.ui.design.TouchTarget
 import app.ledgerline.android.ui.design.tabular
 import app.ledgerline.android.ui.format.DayClock
 import app.ledgerline.android.ui.format.formatClock
@@ -64,12 +70,14 @@ class ClientsListActions(
     val onOpen: (String) -> Unit,
     val onMore: () -> Unit,
     val onRetry: () -> Unit,
+    /** Opens the Add client sheet; the top bar's + shows only when this is set. */
+    val onAdd: (() -> Unit)? = null,
 )
 
 /**
- * Clients (ADR 0046), read-only: a fixed top bar with the search box and the Open, Settled and All chips under it
- * (so a shorter result can never move them), then, scrolling, what the open clients owe together and one grouped
- * card of clients, those who owe the most first. Adding a client stays on the web (ADR 0043).
+ * Clients (ADR 0046): a fixed top bar with Add, the search box and the Open, Settled and All chips under it (and Archived while
+ * someone is archived; so a shorter result can never move them), then, scrolling, what the open clients owe together and one
+ * grouped card of clients, those who owe the most first.
  */
 @Composable
 internal fun ClientsListContent(
@@ -81,7 +89,18 @@ internal fun ClientsListContent(
     today: LocalDate = LocalDate.now(),
 ) {
     Column(modifier) {
-        TopBar(stringResource(R.string.clients_title), onBack = actions.onBack)
+        TopBar(
+            stringResource(R.string.clients_title),
+            onBack = actions.onBack,
+            action = actions.onAdd?.let { add ->
+                {
+                    val label = stringResource(R.string.clients_add)
+                    IconButton(onClick = add, modifier = Modifier.size(TouchTarget).semantics { contentDescription = label }) {
+                        Icon(painterResource(R.drawable.ic_add), contentDescription = null, tint = LocalPalette.current.accent)
+                    }
+                }
+            },
+        )
         val loaded = (state as? Online.Ready)?.value?.items.orEmpty()
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             SearchBox(stringResource(R.string.clients_search), text, actions.onSearch, Modifier.padding(horizontal = ScreenMargin))
@@ -90,6 +109,9 @@ internal fun ClientsListContent(
                 FilterChip(stringResource(R.string.client_filter_open, open), filter == ClientFilter.Open) { actions.onFilter(ClientFilter.Open) }
                 FilterChip(stringResource(R.string.client_filter_settled), filter == ClientFilter.Settled) { actions.onFilter(ClientFilter.Settled) }
                 FilterChip(stringResource(R.string.client_filter_all), filter == ClientFilter.All) { actions.onFilter(ClientFilter.All) }
+                if (showsArchivedChip(filter, loaded)) {
+                    FilterChip(stringResource(R.string.client_filter_archived), filter == ClientFilter.Archived) { actions.onFilter(ClientFilter.Archived) }
+                }
             }
         }
         LazyColumn(contentPadding = PaddingValues(top = CardGap, bottom = ListBottomSpace), verticalArrangement = Arrangement.spacedBy(CardGap)) {
@@ -115,6 +137,7 @@ private fun LazyListScope.clientItems(paged: Paged<Contact>, text: String, filte
                         text.isNotEmpty() -> R.string.clients_empty_none
                         paged.items.isEmpty() -> R.string.clients_empty
                         filter == ClientFilter.Open -> R.string.clients_nobody_owes
+                        filter == ClientFilter.Archived -> R.string.clients_no_archived
                         else -> R.string.clients_no_settled
                     },
                 ),
@@ -232,13 +255,15 @@ class ClientActions(
     /** Edit and delete a service (ADR 0050, slice 5b), offered in an opened service; the default does nothing, for screens that only look. */
     val onEditService: ((Service) -> Unit)? = null,
     val onDeleteService: ((Service) -> Unit)? = null,
+    /** Opens the client's actions sheet (Edit, Archive or Unarchive, Delete); the top bar's more button shows only when this is set. */
+    val onMenu: ((Contact) -> Unit)? = null,
 )
 
 /** A client can be paid when they owe something in some currency (the base total can read zero while a currency has no rate). */
 fun canRecordReceipt(client: Contact): Boolean = client.openBalances.any { it.amount > 0 }
 
 /**
- * One client (ADR 0046), read-only: a top bar with their name, a balance card (what they owe, what is overdue, how
+ * One client (ADR 0046): a top bar with their name and an actions button, a balance card (what they owe, what is overdue, how
  * to reach them), the unpaid services pinned with Overdue marked, then Paid and History as a segmented control
  * (history is batched). An open unpaid service can record a payment (ADR 0050); logging services stays on the web.
  */
@@ -255,7 +280,20 @@ internal fun ClientContent(
 ) {
     Column(modifier) {
         val name = (client as? Online.Ready)?.value?.let { if (it.archivedAt != null) stringResource(R.string.client_archived, it.name) else it.name }
-        TopBar(name ?: stringResource(R.string.clients_title), onBack = actions.onBack)
+        TopBar(
+            name ?: stringResource(R.string.clients_title),
+            onBack = actions.onBack,
+            action = (client as? Online.Ready)?.value?.let { loaded ->
+                actions.onMenu?.let { menu ->
+                    {
+                        val label = stringResource(R.string.client_menu_open)
+                        IconButton(onClick = { menu(loaded) }, modifier = Modifier.size(TouchTarget).semantics { contentDescription = label }) {
+                            Icon(painterResource(R.drawable.ic_more), contentDescription = null, tint = LocalPalette.current.accent)
+                        }
+                    }
+                }
+            },
+        )
         // An archived client takes no new service (as on the web).
         val logService = actions.onLogService?.takeIf { (client as? Online.Ready)?.value?.archivedAt == null }
         LazyColumn(contentPadding = PaddingValues(top = CardGap, bottom = ListBottomSpace), verticalArrangement = Arrangement.spacedBy(CardGap)) {

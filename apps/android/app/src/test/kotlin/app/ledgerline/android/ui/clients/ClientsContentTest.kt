@@ -48,6 +48,7 @@ class ClientsContentTest {
         val filters = mutableListOf<ClientFilter>()
         var back = 0
         var more = 0
+        var adds = 0
     }
 
     private val ada = contact("Ada Archer", owed = 5000, oldest = "2026-10-11")
@@ -62,12 +63,13 @@ class ClientsContentTest {
         taps: Taps = Taps(),
         hasMore: Boolean = false,
         private: Boolean = false,
+        adding: Boolean = false,
         state: Online<Paged<Contact>> = Online.Ready(Paged(rows, hasMore = hasMore)),
     ) = compose.setContent {
         CompositionLocalProvider(LocalPrivacy provides private) {
             ClientsListContent(
                 text, filter, state,
-                ClientsListActions({ taps.back++ }, {}, { taps.filters += it }, { taps.opened += it }, { taps.more++ }, {}),
+                ClientsListActions({ taps.back++ }, {}, { taps.filters += it }, { taps.opened += it }, { taps.more++ }, {}, onAdd = if (adding) ({ taps.adds++ }) else null),
                 Modifier.requiredHeight(3000.dp),
                 today,
             )
@@ -188,7 +190,7 @@ class ClientsContentTest {
     @Test
     fun noClientsAtAllSaysSo() {
         list(rows = emptyList())
-        compose.onNodeWithText("No clients yet. Add them on the web.").assertExists()
+        compose.onNodeWithText("No clients yet.").assertExists()
     }
 
     @Test
@@ -255,6 +257,7 @@ class ClientsContentTest {
         var receipts = 0
         var logs = 0
         var back = 0
+        val menus = mutableListOf<String>()
     }
 
     private fun page(vararg services: Service) = Online.Ready(Paged(services.toList(), hasMore = false))
@@ -271,6 +274,7 @@ class ClientsContentTest {
         receipts: Boolean = false,
         logging: Boolean = false,
         changing: Boolean = false,
+        menu: Boolean = false,
         clock: DayClock = DayClock(LocalDate.of(2026, 10, 23), is24Hour = false),
     ) = compose.setContent {
         CompositionLocalProvider(LocalPrivacy provides private, LocalDayClock provides clock) {
@@ -282,6 +286,7 @@ class ClientsContentTest {
                     onLogService = if (logging) ({ taps.logs++ }) else null,
                     onEditService = if (changing) ({ taps.edits += it.id }) else null,
                     onDeleteService = if (changing) ({ taps.deletes += it.id }) else null,
+                    onMenu = if (menu) ({ taps.menus += it.name }) else null,
                 ),
                 Modifier.requiredHeight(4000.dp),
             )
@@ -721,5 +726,70 @@ class ClientsContentTest {
     fun theClientScreenHidesEveryAmountInPrivacyMode() {
         client(private = true, history = Online.Ready(Paged(batchEvents(), hasMore = false)), tab = ClientTab.History)
         for (text in listOf("$72.00", "$20.00", "$144.00", "$288.00", "$10.00")) compose.onNodeWithText(text, substring = true).assertDoesNotExist()
+    }
+
+    // ---- adding, the Archived chip and the client's actions button
+
+    @Test
+    fun theListsTopBarHasAnAddButtonOnlyWhenAddingIsOffered() {
+        val taps = Taps()
+        list(taps = taps, adding = true)
+        compose.onNodeWithContentDescription("Add client").performClick()
+        assertEquals(1, taps.adds)
+    }
+
+    @Test
+    fun withoutAnAddActionThereIsNoAddButton() {
+        list()
+        compose.onNodeWithContentDescription("Add client").assertDoesNotExist()
+    }
+
+    @Test
+    fun theArchivedChipShowsWhileSomeoneLoadedIsArchivedAndSelectsItsFilter() {
+        val taps = Taps()
+        list(taps = taps)
+        compose.onNodeWithText("Archived").performClick()
+        assertEquals(listOf(ClientFilter.Archived), taps.filters)
+    }
+
+    @Test
+    fun withNobodyArchivedThereIsNoArchivedChip() {
+        list(rows = listOf(ada, bo, dee))
+        compose.onNodeWithText("Archived").assertDoesNotExist()
+    }
+
+    @Test
+    fun theArchivedChipStaysWhileItIsTheChosenOneEvenWhenNothingMatches() {
+        list(rows = listOf(ada), filter = ClientFilter.Archived)
+        compose.onNodeWithText("Archived").assertExists()
+        compose.onNodeWithText("No archived clients.").assertExists()
+    }
+
+    @Test
+    fun theArchivedChipListsTheArchivedClientsWhateverTheyOwe() {
+        list(filter = ClientFilter.Archived)
+        compose.onNodeWithText("Eve Early (archived)").assertExists()
+        compose.onNodeWithText("Ada Archer").assertDoesNotExist()
+        compose.onNodeWithText("No archived clients.").assertDoesNotExist()
+    }
+
+    @Test
+    fun aClientsTopBarHasAnActionsButtonWhenOffered() {
+        val taps = ClientTaps()
+        client(taps = taps, menu = true)
+        compose.onNodeWithContentDescription("Client actions").performClick()
+        assertEquals(listOf("Vapor Vault"), taps.menus)
+    }
+
+    @Test
+    fun withoutAnActionsCallbackThereIsNoActionsButton() {
+        client()
+        compose.onNodeWithContentDescription("Client actions").assertDoesNotExist()
+    }
+
+    @Test
+    fun whileTheClientIsStillLoadingThereIsNoActionsButton() {
+        client(read = Online.Loading, menu = true)
+        compose.onNodeWithContentDescription("Client actions").assertDoesNotExist()
     }
 }

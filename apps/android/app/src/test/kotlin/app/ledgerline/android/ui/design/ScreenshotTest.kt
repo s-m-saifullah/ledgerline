@@ -562,7 +562,18 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
             contact("Overseas Print Shop", owed = 98000, oldest = "2026-10-01", balances = listOf(Money(80000, "EUR"), Money(18000, "USD")), unconverted = listOf("EUR")),
             contact("Willow Lane Studio with a long name", owed = 123456789, oldest = "2026-07-04", archived = true),
         )
-        ClientsListContent("", ClientFilter.Open, Online.Ready(Paged(rows, hasMore = true)), ClientsListActions({}, {}, {}, {}, {}, {}))
+        ClientsListContent("", ClientFilter.Open, Online.Ready(Paged(rows, hasMore = true)), ClientsListActions({}, {}, {}, {}, {}, {}, onAdd = {}))
+    }
+
+    @Test
+    fun clientsArchivedChip() = shot("clients-archived", Tab.More) {
+        val rows = listOf(northwind, contact("Willow Lane Studio with a long name", owed = 123456789, oldest = "2026-07-04", archived = true), contact("Old Harbor", archived = true))
+        ClientsListContent("", ClientFilter.Archived, Online.Ready(Paged(rows, hasMore = false)), ClientsListActions({}, {}, {}, {}, {}, {}, onAdd = {}))
+    }
+
+    @Test
+    fun clientsNoneArchived() = shot("clients-none-archived", Tab.More) {
+        ClientsListContent("", ClientFilter.Archived, Online.Ready(Paged(listOf(northwind), hasMore = false)), ClientsListActions({}, {}, {}, {}, {}, {}, onAdd = {}))
     }
 
     @Test
@@ -587,8 +598,72 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
             mapOf("website-audit" to Online.Ready(listOf(auditPayment))),
             today = "2026-10-23",
             tab = ClientTab.Paid,
-            actions = ClientActions({}, {}, {}, {}, {}, {}, {}, {}, {}, onRecordPayment = {}, onRecordReceipt = {}, onLogService = {}, onEditService = {}, onDeleteService = {}),
+            actions = ClientActions({}, {}, {}, {}, {}, {}, {}, {}, {}, onRecordPayment = {}, onRecordReceipt = {}, onLogService = {}, onEditService = {}, onDeleteService = {}, onMenu = {}),
         )
+    }
+
+    private val clientFormActions = app.ledgerline.android.ui.clients.ClientFormActions({}, {}, {})
+
+    @Test
+    fun clientFormAdd() = sheetShot("client-form-add") {
+        app.ledgerline.android.ui.clients.ClientFormSheetContent(app.ledgerline.android.ui.clients.ClientFormUi(app.ledgerline.android.ui.clients.ClientForm()), clientFormActions)
+    }
+
+    @Test
+    fun clientFormAddFilled() = sheetShot("client-form-add-filled") {
+        val form = app.ledgerline.android.ui.clients.ClientForm("Willow Lane Studio", "accounts@willow.example.com", "555-0102", "Prefers invoices by email, paid within two weeks. Ask for the purchase order number first.")
+        app.ledgerline.android.ui.clients.ClientFormSheetContent(app.ledgerline.android.ui.clients.ClientFormUi(form), clientFormActions)
+    }
+
+    @Test
+    fun clientFormEdit() = sheetShot("client-form-edit") {
+        app.ledgerline.android.ui.clients.ClientFormSheetContent(
+            app.ledgerline.android.ui.clients.ClientFormUi(app.ledgerline.android.ui.clients.clientFormFor(northwind)), clientFormActions,
+        )
+    }
+
+    @Test
+    fun clientFormWithProblems() = sheetShot("client-form-problems") {
+        app.ledgerline.android.ui.clients.ClientFormSheetContent(
+            app.ledgerline.android.ui.clients.ClientFormUi(app.ledgerline.android.ui.clients.ClientForm(email = "ana@"), showProblems = true), clientFormActions,
+        )
+    }
+
+    @Test
+    fun clientFormWithAnError() = sheetShot("client-form-error") {
+        app.ledgerline.android.ui.clients.ClientFormSheetContent(
+            app.ledgerline.android.ui.clients.ClientFormUi(
+                app.ledgerline.android.ui.clients.ClientForm(name = "Willow Lane Studio"), error = app.ledgerline.android.online.WriteError.Offline,
+            ),
+            clientFormActions,
+        )
+    }
+
+    private val clientMenuActions = app.ledgerline.android.ui.clients.ClientMenuActions({}, {}, {})
+
+    @Test
+    fun clientActions() = sheetShot("client-actions") { app.ledgerline.android.ui.clients.ClientActionsContent(northwind, clientMenuActions) }
+
+    @Test
+    fun clientActionsForAnArchivedClient() = sheetShot("client-actions-archived") {
+        app.ledgerline.android.ui.clients.ClientActionsContent(contact("Willow Lane Studio", archived = true), clientMenuActions)
+    }
+
+    @Test
+    fun clientArchiveQuestion() = fullShot("client-archive-question") {
+        QuestionCard(androidx.compose.ui.res.stringResource(R.string.client_archive_title), androidx.compose.ui.res.stringResource(R.string.client_archive_confirm), {}, {}) {
+            androidx.compose.material3.Text("Northwind Design", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+            androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.client_archive_body))
+        }
+    }
+
+    @Test
+    fun clientDeleteQuestionWithARefusal() = fullShot("client-delete-refused") {
+        QuestionCard(androidx.compose.ui.res.stringResource(R.string.client_delete_title), androidx.compose.ui.res.stringResource(R.string.client_delete_confirm), {}, {}, danger = true) {
+            androidx.compose.material3.Text("Northwind Design", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+            androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.client_delete_body))
+            androidx.compose.material3.Text("This client has a loan record. Archive the client instead.", color = androidx.compose.material3.MaterialTheme.colorScheme.error)
+        }
     }
 
     @Test
