@@ -380,4 +380,44 @@ class OutboxStoreTest {
         assertEquals(2, all.size)
         assertNull(body(all.last())["tagIds"])
     }
+
+    private val fee = """"fee":{"amount":{"amount":150,"currency":"USD"},"categoryId":"fees"}"""
+    private val bonus = """"bonus":{"amount":{"amount":250,"currency":"USD"},"categoryId":"bonus"}"""
+
+    @Test
+    fun editingAnUnsentTransferThatLeavesOutTheFeeAndTheBonusKeepsThemBothTheFormHides() = runBlocking {
+        val id = outbox.createTransfer(ledger, transferBody(""""note":"a"""", fee, bonus))
+        outbox.updateTransfer(ledger, id, transferBody(moved))
+        val row = rows().single()
+        assertEquals("create", row.action)
+        assertEquals(ApiJson.parseToJsonElement("""{"amount":{"amount":150,"currency":"USD"},"categoryId":"fees"}"""), body(row)["fee"])
+        assertEquals(ApiJson.parseToJsonElement("""{"amount":{"amount":250,"currency":"USD"},"categoryId":"bonus"}"""), body(row)["bonus"])
+        assertEquals("moved", body(row)["note"]?.toString()?.trim('"'))
+    }
+
+    @Test
+    fun aFeeInTheNewBodyOfAnUnsentTransferWinsOverTheOneItHad() = runBlocking {
+        val id = outbox.createTransfer(ledger, transferBody(fee))
+        outbox.updateTransfer(ledger, id, transferBody(moved, """"fee":{"basisPoints":100,"categoryId":"other"}"""))
+        assertEquals(ApiJson.parseToJsonElement("""{"basisPoints":100,"categoryId":"other"}"""), body(rows().single())["fee"])
+    }
+
+    @Test
+    fun aTransferWithNoFeeOrBonusGainsNoneFromAnEdit() = runBlocking {
+        val id = outbox.createTransfer(ledger, transferBody(""""note":"a""""))
+        outbox.updateTransfer(ledger, id, transferBody(moved))
+        assertNull(body(rows().single())["fee"])
+        assertNull(body(rows().single())["bonus"])
+    }
+
+    @Test
+    fun aTransferAlreadyBeingSentGetsAnUpdateThatCarriesNoFeeOrBonus() = runBlocking {
+        val id = outbox.createTransfer(ledger, transferBody(fee, bonus))
+        outbox.takeBatch(ledger)
+        outbox.updateTransfer(ledger, id, transferBody(moved))
+        val last = rows().last()
+        assertEquals("update", last.action)
+        assertNull(body(last)["fee"])
+        assertNull(body(last)["bonus"])
+    }
 }

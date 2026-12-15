@@ -1406,6 +1406,60 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
         app.ledgerline.android.ui.editor.EditorContent(state, null, R.string.editor_title_transfer, editorActions)
     }
 
+    private fun extrasAccount(id: String, name: String, currency: String, bonusBps: Long? = null) = app.ledgerline.android.mirror.AccountRow(
+        "l", id, 1, "", "", null, name, "bank", currency, 0, currency, bonusBps, null, null, null, null, null, null, null,
+    )
+
+    private fun extrasShot(
+        name: String,
+        form: app.ledgerline.android.ui.editor.EditorForm,
+        to: app.ledgerline.android.mirror.AccountRow,
+        errors: Set<app.ledgerline.android.ui.editor.FormError> = emptySet(),
+    ) = fullShot(name) {
+        val from = extrasAccount("a1", "Everyday checking", "USD")
+        val cross = if (to.currency != from.currency) {
+            app.ledgerline.android.ui.editor.TransferCross(from.currency, to.currency, form.amount, form.received, form.rateTyped, app.ledgerline.android.ui.clients.StoredRate.Looking)
+        } else {
+            null
+        }
+        val state = app.ledgerline.android.ui.editor.EditorState(
+            true, form, app.ledgerline.android.ui.editor.EntryMode.entries, twoCurrencyAccounts, twoCurrencyAccounts.filter { it.id != form.accountId },
+            editorCategories, editorTags, errors = errors, cross = cross,
+            extras = app.ledgerline.android.ui.editor.TransferExtras(form, from, to),
+            feeCategories = listOf(Choice("x1", "Bank fees")), bonusCategories = listOf(Choice("i1", "Bonus income")),
+        )
+        app.ledgerline.android.ui.editor.EditorContent(state, null, R.string.editor_title_new, editorActions)
+    }
+
+    @Test
+    fun editorTransferWithAFeeAndABonus() = extrasShot(
+        "editor-transfer-fee-bonus",
+        crossForm("a1", "a2", "100.00", "89.15").copy(
+            feeText = "1.5%", feeCategoryId = "x1", bonusOn = true, bonusAmount = "8.92", bonusCategoryId = "i1", extrasOpen = true,
+        ),
+        extrasAccount("a2", "Euro account", "EUR", bonusBps = 1_000),
+    )
+
+    @Test
+    fun editorTransferWithAUsualFeeAndTheCategoriesShut() = extrasShot(
+        "editor-transfer-fee-shut",
+        editorForm(app.ledgerline.android.ui.editor.EntryMode.Transfer).copy(accountId = "a1", toAccountId = "a2", amount = "195.07", feeText = "2"),
+        extrasAccount("a2", "Euro account", "USD"),
+    )
+
+    @Test
+    fun editorTransferFeeAndBonusProblems() = extrasShot(
+        "editor-transfer-fee-problems",
+        editorForm(app.ledgerline.android.ui.editor.EntryMode.Transfer).copy(
+            accountId = "a1", toAccountId = "a2", amount = "0.10", feeText = "1%", bonusOn = true, extrasOpen = true,
+        ),
+        extrasAccount("a2", "Euro account", "USD"),
+        setOf(
+            app.ledgerline.android.ui.editor.FormError.FeeTooSmall, app.ledgerline.android.ui.editor.FormError.FeeCategoryMissing,
+            app.ledgerline.android.ui.editor.FormError.BonusInvalid, app.ledgerline.android.ui.editor.FormError.BonusCategoryMissing,
+        ),
+    )
+
     @Test
     fun editorReadOnly() = fullShot("editor-readonly") {
         val state = editorState(editorForm(), isNew = false, readOnly = app.ledgerline.android.ui.editor.ReadOnly.Linked)

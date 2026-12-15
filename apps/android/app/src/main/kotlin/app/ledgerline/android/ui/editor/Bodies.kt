@@ -42,6 +42,9 @@ data class TransferValues(
     val receivedCurrency: String? = null,
     /** A rate typed by hand, as the API stores it; only when neither account is in the base currency. */
     val fxRate: String? = null,
+    /** A new transfer's bonus and fee (the server makes one entry of each); never part of an edit. */
+    val bonus: BonusValues? = null,
+    val fee: FeeValues? = null,
 )
 
 private fun money(amount: Long, currency: String) = buildJsonObject {
@@ -114,6 +117,18 @@ fun transferBody(values: TransferValues, includeTags: Boolean = values.tagIds.is
     put("amount", money(values.amount, values.currency))
     if (values.receivedAmount != null && values.receivedCurrency != null) put("receivedAmount", money(values.receivedAmount, values.receivedCurrency))
     values.fxRate?.let { put("fxRate", it) }
+    values.bonus?.let { bonus ->
+        put("bonus", buildJsonObject { put("amount", money(bonus.amount, bonus.currency)); put("categoryId", bonus.categoryId) })
+    }
+    values.fee?.let { fee ->
+        put(
+            "fee",
+            buildJsonObject {
+                if (fee.amount != null) put("amount", money(fee.amount, fee.currency)) else put("basisPoints", fee.basisPoints!!)
+                put("categoryId", fee.categoryId)
+            },
+        )
+    }
     put("date", values.date)
     put("time", text(values.time))
     put("note", text(values.note))

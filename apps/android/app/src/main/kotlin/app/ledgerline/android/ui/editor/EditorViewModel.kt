@@ -28,6 +28,7 @@ import app.ledgerline.android.ui.clients.RateAnswer
 import app.ledgerline.android.ui.clients.RateFollower
 import app.ledgerline.android.ui.clients.RateKey
 import app.ledgerline.android.ui.clients.storedFor
+import app.ledgerline.android.ui.accounts.percentText
 import app.ledgerline.android.ui.design.Choice
 import app.ledgerline.api.ApiJson
 import app.ledgerline.api.CreateCategory
@@ -42,9 +43,11 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import java.time.ZoneId
 import javax.inject.Inject
 
@@ -229,9 +232,8 @@ class EditorViewModel @Inject constructor(
                     }
                     // A rate the owner typed went into the body as the stored inverse; it comes back the way it was typed.
                     val typedRate = ApiJson.parseToJsonElement(row.body).jsonObject["fxRate"]?.jsonPrimitive?.contentOrNull?.let { invertRate(it) }.orEmpty()
-                    stateFor(
-                        transferForm(from, to, typedRate), isNew = row.action == "create", tags = tagChoices(from.tagIds),
-                    )
+                    val form = transferForm(from, to, typedRate).let { if (row.action == "create") it.withSentExtras(row.body, from, to) else it }
+                    stateFor(form, isNew = row.action == "create", tags = tagChoices(from.tagIds))
                 }
             }
         }
@@ -384,6 +386,8 @@ class EditorViewModel @Inject constructor(
                 if (cross.rateTypedIssue) errors += FormError.RateInvalid
                 if (cross.rateMissing) errors += FormError.RateMissing
             }
+            // A new transfer's fee and bonus (the web's rules): what is typed must be sendable, with a category each.
+            now.extras?.let { errors += it.problems }
         }
         if (errors.isNotEmpty() || minor == null || account == null) {
             _state.value = now.copy(errors = errors)
@@ -391,7 +395,7 @@ class EditorViewModel @Inject constructor(
         }
         _state.value = now.copy(saving = true, errors = emptySet())
         viewModelScope.launch {
-            val saved = succeeded { write(form, account, currency, minor, split?.values, now.cross) }
+            val saved = succeeded { write(form, account, currency, minor, split?.values, now.cross, now.extras) }
             finish(if (saved) {
                 // A split has no category of its own: the one used last stays the default.
                 memory.remember(account.id, form.mode.kind(), if (form.splitLines == null) form.categoryId else memory.category(form.mode.kind()))
@@ -425,12 +429,12 @@ class EditorViewModel @Inject constructor(
     }
 
     /** A corrected rejected change replaces it in one step: if the new one cannot be queued, the rejected one stays. */
-    private suspend fun write(form: EditorForm, account: AccountRow, currency: String, minor: Long, splits: List<SplitValues>?, cross: TransferCross?) {
+    private suspend fun write(form: EditorForm, account: AccountRow, currency: String, minor: Long, splits: List<SplitValues>?, cross: TransferCross?, extras: TransferExtras?) {
         val fix = fixRow
-        if (fix == null) queue(form, account, currency, minor, splits, cross, null) else outbox.replaceRejected(fix.id) { queue(form, account, currency, minor, splits, cross, fix) }
+        if (fix == null) queue(form, account, currency, minor, splits, cross, extras, null) else outbox.replaceRejected(fix.id) { queue(form, account, currency, minor, splits, cross, extras, fix) }
     }
 
-    private suspend fun queue(form: EditorForm, account: AccountRow, currency: String, minor: Long, splits: List<SplitValues>?, cross: TransferCross?, fix: OutboxRow?) {
+    private suspend fun queue(form: EditorForm, account: AccountRow, currency: String, minor: Long, splits: List<SplitValues>?, cross: TransferCross?, extras: TransferExtras?, fix: OutboxRow?) {
         val isTransfer = form.mode == EntryMode.Transfer
         val creating = target is EditorTarget.New || fix?.action == "create"
         val payee = form.payee.trim().ifEmpty { null }
@@ -441,6 +445,8 @@ class EditorViewModel @Inject constructor(
             val values = TransferValues(
                 account.id, form.toAccountId!!, minor, currency, form.date, form.time, note, form.tagIds,
                 receivedAmount = cross?.receivedMinor, receivedCurrency = cross?.to, fxRate = cross?.manualRate ?: carried,
+                // Only a new transfer has them (the edit form has no fields for them); an unsent one keeps them in the outbox.
+                bonus = extras?.bonusValues(), fee = extras?.feeValues(),
             )
             if (creating) {
                 outbox.createTransfer(ledgerId, transferBody(values))
@@ -492,7 +498,12 @@ class EditorViewModel @Inject constructor(
             editingEntry -> listOf(EntryMode.Expense, EntryMode.Income)
             else -> listOf(form.mode)
         }
-        val toCurrency = accounts.find { it.id == form.toAccountId }?.currency
+        val fromRow = accounts.find { it.id == form.accountId }
+        val toRow = accounts.find { it.id == form.toAccountId }
+        // A new transfer's fee and bonus are filled in from its two accounts (the web's rules); an edit has none.
+        val newTransfer = isNew && readOnly == null && form.mode == EntryMode.Transfer
+        val shown = if (newTransfer) form.withTransferExtras(fromRow, toRow) else form
+        val toCurrency = toRow?.currency
         val cross = if (readOnly == null && fromCurrency != null && toCurrency != null && fromCurrency != toCurrency) {
             val stored = rateAnswer.storedFor(RateKey(fromCurrency, form.date))
             // The server keeps a saved transfer's rate while the sent currency stays the same.
@@ -502,8 +513,10 @@ class EditorViewModel @Inject constructor(
             null
         }
         return EditorState(
-            isNew, form, modes, accountChoices, toChoices, categoryChoices, tags, readOnly, canDelete, knownTags = knownTags, cross = cross,
-            hasBonus = transferHasBonus, hasFee = transferHasFee,
+            isNew, shown, modes, accountChoices, toChoices, categoryChoices, tags, readOnly, canDelete, knownTags = knownTags, cross = cross,
+            hasBonus = transferHasBonus, hasFee = transferHasFee, extras = TransferExtras(shown, fromRow, toRow).takeIf { newTransfer },
+            feeCategories = if (newTransfer) categoryChoices(categories, "expense", shown.feeCategoryId) else emptyList(),
+            bonusCategories = if (newTransfer) categoryChoices(categories, "income", shown.bonusCategoryId) else emptyList(),
         )
     }
 
@@ -543,6 +556,29 @@ class EditorViewModel @Inject constructor(
         note = from.note.orEmpty(),
         tagIds = from.tagIds,
     )
+
+    /** A rejected new transfer comes back with the fee and the bonus it was sent with, not what its accounts would fill in now. */
+    private fun EditorForm.withSentExtras(sentBody: String, from: ShownEntry, to: ShownEntry): EditorForm {
+        val sent = ApiJson.parseToJsonElement(sentBody).jsonObject
+        val fee = sent["fee"] as? JsonObject
+        val bonus = sent["bonus"] as? JsonObject
+        val feeMoney = fee?.get("amount") as? JsonObject
+        val bonusMoney = bonus?.get("amount") as? JsonObject
+        return copy(
+            feeFor = from.accountId,
+            feeText = when {
+                feeMoney != null -> amountText(feeMoney.getValue("amount").jsonPrimitive.long, feeMoney.getValue("currency").jsonPrimitive.content)
+                fee != null -> "${percentText(fee.getValue("basisPoints").jsonPrimitive.long)}%"
+                else -> ""
+            },
+            feeCategoryId = fee?.get("categoryId")?.jsonPrimitive?.contentOrNull,
+            bonusFor = to.accountId,
+            bonusEdited = true,
+            bonusOn = bonus != null,
+            bonusAmount = bonusMoney?.let { amountText(it.getValue("amount").jsonPrimitive.long, it.getValue("currency").jsonPrimitive.content) }.orEmpty(),
+            bonusCategoryId = bonus?.get("categoryId")?.jsonPrimitive?.contentOrNull,
+        )
+    }
 
     /** What the form would send if nothing were changed: the received amount where the currencies differ, and a rate only when it comes from a change not yet sent. */
     private fun transferValues(from: ShownEntry, to: ShownEntry): TransferValues {

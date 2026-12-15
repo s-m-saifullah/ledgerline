@@ -103,6 +103,34 @@ class BodiesTest {
     }
 
     @Test
+    fun aNewTransfersBonusAndFixedFeeFollowTheRateAndGoBeforeTheDate() {
+        val values = TransferValues(
+            "a1", "a2", 10_000, "EUR", "2026-10-22", null, null, receivedAmount = 8_915, receivedCurrency = "GBP", fxRate = "1.1111111111",
+            bonus = BonusValues(250, "GBP", "inc1"), fee = FeeValues(150, null, "EUR", "exp1"),
+        )
+        assertEquals(
+            """{"fromAccountId":"a1","toAccountId":"a2","amount":{"amount":10000,"currency":"EUR"},"receivedAmount":{"amount":8915,"currency":"GBP"},"fxRate":"1.1111111111","bonus":{"amount":{"amount":250,"currency":"GBP"},"categoryId":"inc1"},"fee":{"amount":{"amount":150,"currency":"EUR"},"categoryId":"exp1"},"date":"2026-10-22","time":null,"note":null}""",
+            transferBody(values).toString(),
+        )
+    }
+
+    @Test
+    fun aPercentageFeeIsSentAsBasisPointsNotAsAnAmount() {
+        val values = TransferValues("a1", "a2", 5_000, "USD", "2026-10-22", null, null, fee = FeeValues(null, 150, "USD", "exp1"))
+        assertEquals(
+            """{"fromAccountId":"a1","toAccountId":"a2","amount":{"amount":5000,"currency":"USD"},"fee":{"basisPoints":150,"categoryId":"exp1"},"date":"2026-10-22","time":null,"note":null}""",
+            transferBody(values).toString(),
+        )
+    }
+
+    @Test
+    fun aTransferWithNoBonusOrFeeSendsNeither() {
+        val body = transferBody(TransferValues("a1", "a2", 5_000, "USD", "2026-10-22", null, null)).toString()
+        assertTrue(!body.contains("bonus"))
+        assertTrue(!body.contains("fee"))
+    }
+
+    @Test
     fun anUpdateLeavesTheTagsOutToKeepThemOrSendsAnEmptyListToClearThem() {
         val values = TransferValues("a1", "a2", 5_000, "USD", "2026-10-22", null, null, tagIds = listOf("t1"))
         assertTrue(!transferBody(values, includeTags = false).toString().contains("tagIds"))

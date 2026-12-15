@@ -291,6 +291,7 @@ private fun EditorBody(state: EditorState, newCategory: NewCategory?, actions: E
             TransferCrossFields(state, cross, actions)
             GroupedListCard { row { whenRow() } }
         }
+        state.extras?.let { TransferExtrasCard(state, it, actions) { which -> picker = which } }
         form.splitLines?.let { lines ->
             val total = (parseAmount(form.amount, currency) as? AmountInput.Valid)?.minor
             // What is wrong with a line is said only after a save has failed, never while the owner is still typing.
@@ -346,6 +347,14 @@ private fun EditorBody(state: EditorState, newCategory: NewCategory?, actions: E
                         onNew = actions.toggleNewCategory,
                     )
                 }
+                Picker.FeeCategory -> PickerContent(
+                    stringResource(R.string.transfer_fee_category), state.feeCategories, form.feeCategoryId,
+                    { id -> actions.update { it.copy(feeCategoryId = id) }; close() }, close,
+                )
+                Picker.BonusCategory -> PickerContent(
+                    stringResource(R.string.transfer_bonus_category), state.bonusCategories, form.bonusCategoryId,
+                    { id -> actions.update { it.copy(bonusCategoryId = id) }; close() }, close,
+                )
                 Picker.Tag -> TagPickerContent(state, form, actions, tagCreation, close)
                 Picker.SplitCategory -> PickerContent(
                     stringResource(R.string.editor_category), state.categories, form.splitLines?.getOrNull(splitIndex)?.categoryId,

@@ -507,6 +507,22 @@
     <string name="editor_delete_fee">Also delete its fee transaction</string>
     <string name="editor_transfer_fee_note">Its fee is a separate expense: edit it from the list.</string>
     <string name="editor_transfer_bonus_note">Its bonus is separate income: edit it from the list.</string>
+    <string name="transfer_fee">Fee (optional)</string>
+    <string name="transfer_fee_hint" formatted="false">2 or 2%</string>
+    <string name="transfer_fee_help" formatted="false">A fixed amount, or a % of what you send.</string>
+    <string name="transfer_fee_preview">Fee %1$s · %2$s leaves %3$s</string>
+    <string name="transfer_fee_amount_first">Enter the amount to see the fee.</string>
+    <string name="transfer_bonus_switch">Add a bonus</string>
+    <string name="transfer_bonus_rate">%1$s%% of what arrives</string>
+    <string name="transfer_bonus_amount">Bonus (%1$s)</string>
+    <string name="transfer_more_fee">More fee categories</string>
+    <string name="transfer_more_fee_bonus">More fee and bonus categories</string>
+    <string name="transfer_fee_category">Fee category</string>
+    <string name="transfer_bonus_category">Bonus category</string>
+    <string name="transfer_error_fee_tiny">That fee comes to less than the smallest unit.</string>
+    <string name="transfer_error_fee_category">Choose a category for the fee.</string>
+    <string name="transfer_error_bonus_category">Choose a category for the bonus.</string>
+    <string name="transfer_error_bonus">Enter the bonus in %1$s, or switch it off.</string>
     <string name="editor_delete_body">It is removed from this phone now, and from your ledger when the change is sent.</string>
     <string name="editor_no_to_accounts">No other account to send to.</string>
     <string name="editor_error_amount_missing">Enter an amount.</string>

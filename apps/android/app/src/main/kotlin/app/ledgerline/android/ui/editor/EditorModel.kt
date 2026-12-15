@@ -55,6 +55,10 @@ enum class FormError {
     ReceivedMissing, ReceivedInvalid, ReceivedTooPrecise, ReceivedZero, ReceivedTooLarge,
     /** A rate typed that cannot be stored, or none stored for the date and none typed. */
     RateInvalid, RateMissing,
+    /** A new transfer's fee: not an amount or a percentage, a percentage that comes to less than the smallest unit, or no category. */
+    FeeInvalid, FeeTooSmall, FeeCategoryMissing,
+    /** A new transfer's bonus switched on: no valid amount, or no category. */
+    BonusInvalid, BonusCategoryMissing,
 }
 
 /**
@@ -113,6 +117,19 @@ data class EditorForm(
     /** The delete question's two switches, on when the transfer has a bonus or a fee entry (the web's defaults). */
     val alsoDeleteBonus: Boolean = true,
     val alsoDeleteFee: Boolean = true,
+    /** A new transfer's fee as typed ("2" or "2%"), filled from the sending account until the owner types (see [withTransferExtras]). */
+    val feeText: String = "",
+    val feeCategoryId: String? = null,
+    /** The sending account the fee was last filled in for, so choosing another refills it and nothing else does. */
+    val feeFor: String? = null,
+    /** The bonus: on by default when the receiving account has a rate, its amount follows what arrives until the owner types one. */
+    val bonusOn: Boolean = false,
+    val bonusAmount: String = "",
+    val bonusCategoryId: String? = null,
+    val bonusFor: String? = null,
+    val bonusEdited: Boolean = false,
+    /** The fold with the fee and bonus categories; it opens by itself while one is needed and missing. */
+    val extrasOpen: Boolean = false,
 )
 
 /** Split on: two lines, the first in the entry's category. Nothing changes when it is on already. */
@@ -170,6 +187,11 @@ data class EditorState(
     /** A saved transfer has a bonus entry or a fee entry of its own (the form says so, and the delete question offers them). */
     val hasBonus: Boolean = false,
     val hasFee: Boolean = false,
+    /** A new transfer's fee and bonus; null for everything else (an edit leaves both alone, as on the web). */
+    val extras: TransferExtras? = null,
+    /** The categories the fee (expenses) and the bonus (income) can be filed under, for a new transfer. */
+    val feeCategories: List<Choice> = emptyList(),
+    val bonusCategories: List<Choice> = emptyList(),
 )
 
 /** The inline "New category" box under the Category field (the web's quick add). Null in the view model while it is closed. */
