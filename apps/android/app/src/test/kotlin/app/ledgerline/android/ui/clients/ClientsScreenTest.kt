@@ -157,9 +157,15 @@ class ClientsScreenTest {
         compose.onNodeWithContentDescription("Client actions").performClick()
         compose.onNodeWithText("Edit client").performClick()
         waitFor("Phone")
+        // The actions sheet gave way to the form.
+        compose.onAllNodesWithText("Archive client").assertCountEquals(0)
+        val reads = { harness.recorded.count { it.method == "GET" && it.target == "$Contacts/northwind" } }
+        val before = reads()
         box("Phone").performTextReplacement("556")
         compose.onNode(hasText("Save") and hasClickAction()).performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Phone").fetchSemanticsNodes().isEmpty() }
+        // The client is read again after the write.
+        harness.until { reads() > before }
         assertEquals(
             """{"name":"Northwind Design","phone":"556","email":null,"note":null,"expectedVersion":3}""",
             writes().single().body,
@@ -174,9 +180,11 @@ class ClientsScreenTest {
         compose.onNodeWithText("Archive client").performClick()
         waitFor("Archive this client?")
         assertTrue(writes().isEmpty())
+        val before = harness.recorded.count { it.method == "GET" && it.target == "$Contacts/northwind" }
         compose.onNode(hasText("Archive") and hasClickAction()).performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Archive this client?").fetchSemanticsNodes().isEmpty() }
         assertEquals("""{"expectedVersion":3}""", writes().single().body)
+        harness.until { harness.recorded.count { it.method == "GET" && it.target == "$Contacts/northwind" } > before }
     }
 
     @Test
