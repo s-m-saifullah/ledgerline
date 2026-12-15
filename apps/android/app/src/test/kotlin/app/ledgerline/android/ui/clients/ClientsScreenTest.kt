@@ -94,17 +94,20 @@ class ClientsScreenTest {
         val writer = harness.writer()
         val reads = database.reads()
         val store = FakePaymentChoicesStore()
+        // The view models are made here, not inside the composition (lint: ViewModelConstructorInComposable).
+        val clients = ClientsViewModel(reader, reads).also { it.searchDelayMillis = 0 }
+        val payment = RecordPaymentViewModel(reads, PaymentWrites(writer), sync, store, RateReads(reader))
+        val receipt = RecordReceiptViewModel(reads, ReceiptWrites(writer, reader), sync, store, RateReads(reader))
+        val logService = LogServiceViewModel(reads, ServiceWrites(writer))
+        val deleteService = DeleteServiceViewModel(reads, ServiceWrites(writer))
+        val clientForm = ClientFormViewModel(reads, ContactWrites(writer), sync)
+        val clientActions = ClientActionsViewModel(reads, ContactWrites(writer))
         compose.setContent {
             Box(Modifier.requiredHeight(3000.dp)) {
                 ClientsScreen(
                     refreshing = false, onRefresh = {}, onBack = {},
-                    model = ClientsViewModel(reader, reads).also { it.searchDelayMillis = 0 },
-                    payment = RecordPaymentViewModel(reads, PaymentWrites(writer), sync, store, RateReads(reader)),
-                    receipt = RecordReceiptViewModel(reads, ReceiptWrites(writer, reader), sync, store, RateReads(reader)),
-                    logService = LogServiceViewModel(reads, ServiceWrites(writer)),
-                    deleteService = DeleteServiceViewModel(reads, ServiceWrites(writer)),
-                    clientForm = ClientFormViewModel(reads, ContactWrites(writer), sync),
-                    clientActions = ClientActionsViewModel(reads, ContactWrites(writer)),
+                    model = clients, payment = payment, receipt = receipt, logService = logService, deleteService = deleteService,
+                    clientForm = clientForm, clientActions = clientActions,
                 )
             }
         }
