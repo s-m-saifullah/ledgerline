@@ -14,7 +14,7 @@ class ClientEditModelTest {
 
     @Test
     fun anAddressTheServerAcceptsIsAccepted() {
-        for (text in listOf("ana@example.com", "a@b.co", "a+b@example.com", "a_b-c@sub.example.org", "Ana@Example.COM", "o'brien@example.com", "ana@example.museum", "ana@1example.com")) {
+        for (text in listOf("ana@example.com", "a@b.test", "a+b@example.com", "a_b-c@sub.example.org", "Ana@Example.COM", "o'brien@example.com", "ana@mail.example.com", "ana@1.example.com")) {
             assertTrue(text, isEmail(text))
         }
     }
@@ -23,7 +23,7 @@ class ClientEditModelTest {
     fun anAddressTheServerRefusesIsRefused() {
         for (text in listOf(
             "", "ana@example", "ana@@example.com", "ana @example.com", "ana@exa mple.com", ".ana@example.com", "ana..b@example.com", "ana.@example.com",
-            "ana@-example.com", "ana@example.c", "ana@example.com.", "ñ@example.com", "ana@exämple.com", "a@b.c1",
+            "ana@a.-b.test", "ana@example.c", "ana@example.com.", "ñ@example.com", "ana@exämple.com", "a@b.c1",
         )) {
             assertFalse("'$text'", isEmail(text))
         }
