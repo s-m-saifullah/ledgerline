@@ -318,6 +318,45 @@ class EditorTransferCurrenciesTest {
     }
 
     @Test
+    fun typingMoreDoesNotAskForTheRateAgain() = runBlocking {
+        harness.routeRates(mapOf(Today to "1.08"))
+        val vm = newTransfer(3, 4, amount = "100", received = "86")
+        vm.waitForStored()
+        // What the first look-up caused has been taken; from here nothing more may arrive.
+        while (!harness.quiet()) Unit
+        val asked = harness.rateLookups().size
+        vm.update { it.copy(amount = "120") }
+        vm.update { it.copy(received = "103", note = "x") }
+        assertTrue(harness.quiet())
+        assertEquals(asked, harness.rateLookups().size)
+    }
+
+    @Test
+    fun theRateLineDoesNotShowTheOldDaysRateWhileTheNewDaysIsOnItsWay() = runBlocking {
+        harness.routeRates(mapOf(Today to "1.08", "2026-10-20" to "1.05"))
+        val vm = newTransfer(3, 4, amount = "100", received = "86")
+        vm.waitForStored()
+        harness.delayMillis = 400
+        vm.update { it.copy(date = "2026-10-20") }
+        assertEquals(StoredRate.Looking, vm.stored())
+        harness.until { (vm.stored() as? StoredRate.Found)?.rate == "1.05" }
+    }
+
+    @Test
+    fun aCorrectedTransferOpenedAgainLooksItsRateUpAgain() = runBlocking {
+        harness.routeRates(mapOf(Today to "1.08"))
+        val values = TransferValues(id(3), id(4), 10_000, "EUR", Today, null, null, receivedAmount = 8_600, receivedCurrency = "GBP")
+        val created = outbox.createTransfer(Ledger, transferBody(values))
+        outbox.settle(Ledger, outbox.takeBatch(Ledger), listOf(rejected(created)))
+        val vm = editor()
+        vm.opened(EditorTarget.Fix(created))
+        harness.until { vm.stored() is StoredRate.Found }
+        vm.opened(EditorTarget.Fix(created))
+        harness.until { vm.stored() is StoredRate.Found }
+        assertEquals(2, harness.rateLookups().size)
+    }
+
+    @Test
     fun changingTheDateLooksTheRateUpAgainForTheNewDay() = runBlocking {
         harness.routeRates(mapOf(Today to "1.08", "2026-10-20" to "1.05"))
         val vm = newTransfer(3, 4, amount = "100", received = "86")

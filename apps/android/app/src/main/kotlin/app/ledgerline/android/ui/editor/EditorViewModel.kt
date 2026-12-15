@@ -126,7 +126,6 @@ class EditorViewModel @Inject constructor(
         current = null
         currentTo = null
         fixRow = null
-        follower.stop()
         followed = null
         rateAnswer = null
         this.target = target
@@ -265,7 +264,7 @@ class EditorViewModel @Inject constructor(
         follower.follow(ledgerId, key) { answer ->
             rateAnswer = answer
             // Only the rate line changes; what is being typed is read again, so nothing typed meanwhile is lost.
-            _state.value = _state.value?.let { latest -> latest.copy(cross = latest.cross?.copy(stored = answer.storedFor(RateKey(latest.cross.from, latest.form.date)))) }
+            _state.value = _state.value?.let { latest -> latest.copy(cross = latest.cross?.copy(stored = answer.stored)) }
         }
     }
 
@@ -382,7 +381,8 @@ class EditorViewModel @Inject constructor(
             // Two currencies: what arrives is needed, and a rate has to be there where neither side is dollars (the web's rules).
             now.cross?.let { cross ->
                 cross.receivedIssue?.let { errors += it.receivedProblem() }
-                if (cross.rateTypedIssue) errors += FormError.RateInvalid else if (cross.rateMissing) errors += FormError.RateMissing
+                if (cross.rateTypedIssue) errors += FormError.RateInvalid
+                if (cross.rateMissing) errors += FormError.RateMissing
             }
         }
         if (errors.isNotEmpty() || minor == null || account == null) {

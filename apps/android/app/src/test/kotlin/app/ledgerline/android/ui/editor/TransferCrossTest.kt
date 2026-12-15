@@ -86,6 +86,11 @@ class TransferCrossTest {
     }
 
     @Test
+    fun noRateIsInUseWhereNoneIsNeededWhateverTheLedgerHolds() {
+        assertNull(cross(from = "USD", to = "EUR", stored = StoredRate.Found("1.2", "2026-10-20")).rateInUse)
+    }
+
+    @Test
     fun theRateIsMissingOnlyWhenTheLedgerHasNoneAndNoneWasTyped() {
         assertTrue(cross(from = "EUR", to = "GBP", stored = StoredRate.Missing).rateMissing)
         assertFalse(cross(from = "EUR", to = "GBP", typed = "0.9", stored = StoredRate.Missing).rateMissing)
@@ -112,6 +117,11 @@ class TransferCrossTest {
     @Test
     fun whenTheReceiverIsInDollarsTheTwoAmountsFixTheRateOfTheSentCurrency() {
         assertEquals("1 USD = 0.8915 EUR", cross(from = "EUR", to = "USD", sent = "89.15", received = "100.00").rate()!!.sentence)
+    }
+
+    @Test
+    fun noRateIsShownForTwoAccountsInDollars() {
+        assertNull(cross(from = "USD", to = "USD", sent = "100.00", received = "100.00").rate())
     }
 
     @Test
