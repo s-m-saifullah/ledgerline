@@ -556,6 +556,48 @@ class ContractTest {
     )
 
     @Test
+    fun addingAClientMatchesTheContract() {
+        val path = "/api/v1/ledgers/{ledgerId}/contacts"
+        assertMatches(SchemaContract.differences(CreateContact.serializer().descriptor, SchemaContract.request(path, "post"), request = true))
+        assertMatches(SchemaContract.differences(Contact.serializer().descriptor, SchemaContract.response(path, "post", "201")))
+    }
+
+    @Test
+    fun editingAClientMatchesTheContract() {
+        val path = "/api/v1/ledgers/{ledgerId}/contacts/{contactId}"
+        assertMatches(SchemaContract.differences(UpdateContact.serializer().descriptor, SchemaContract.request(path, "patch"), request = true))
+        assertMatches(SchemaContract.differences(Contact.serializer().descriptor, SchemaContract.response(path, "patch", "200")))
+    }
+
+    @Test
+    fun archivingUnarchivingAndDeletingAClientMatchTheContract() {
+        val base = "/api/v1/ledgers/{ledgerId}/contacts/{contactId}"
+        for ((path, method) in listOf("$base/archive" to "post", "$base/unarchive" to "post", base to "delete")) {
+            assertMatches(SchemaContract.differences(ExpectedVersion.serializer().descriptor, SchemaContract.request(path, method), request = true))
+        }
+        for (action in listOf("archive", "unarchive")) {
+            assertMatches(SchemaContract.differences(Contact.serializer().descriptor, SchemaContract.response("$base/$action", "post", "200")))
+        }
+    }
+
+    @Test
+    fun aNewClientSendsOnlyWhatItHasAndNoOrigin() {
+        assertEquals("""{"name":"Ana"}""", ApiJson.encodeToString(CreateContact.serializer(), CreateContact("Ana")))
+        assertEquals(
+            """{"name":"Ana","phone":"555","email":"ana@example.com","note":"Invoices monthly"}""",
+            ApiJson.encodeToString(CreateContact.serializer(), CreateContact("Ana", "555", "ana@example.com", "Invoices monthly")),
+        )
+    }
+
+    @Test
+    fun aClientEditSendsEveryDetailAndAClearedOneIsAnExplicitNull() {
+        assertEquals(
+            """{"name":"Ana","phone":null,"email":"ana@example.com","note":null,"expectedVersion":4}""",
+            ApiJson.encodeToString(UpdateContact.serializer(), UpdateContact("Ana", null, "ana@example.com", null, 4)),
+        )
+    }
+
+    @Test
     fun servicesMatch() = assertMatches(
         SchemaContract.differences(
             ServiceList.serializer().descriptor,

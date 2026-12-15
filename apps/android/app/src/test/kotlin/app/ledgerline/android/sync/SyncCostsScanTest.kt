@@ -61,6 +61,7 @@ class SyncCostsScanTest {
             assertTrue("$path reads again for a count above zero", !Regex("""> 0\) model\.retry\(\)""").containsMatchIn(source))
             assertTrue("$path asks the view model whether the count is news", Regex("""model\.rereadFor\(""").containsMatchIn(source))
         }
-        assertEquals(4, Regex("""model\.rereadFor\(""").findAll(text("ui/clients/ClientsScreen.kt")).count())
+        // Payment, receipt, log service, delete service, and the client form and the client actions.
+        assertEquals(6, Regex("""model\.rereadFor\(""").findAll(text("ui/clients/ClientsScreen.kt")).count())
     }
 }

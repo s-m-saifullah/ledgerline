@@ -11,6 +11,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.ledgerline.android.online.Online
 import app.ledgerline.android.ui.design.AutoLoadMore
+import app.ledgerline.android.ui.design.LedgerSheet
 import app.ledgerline.android.ui.design.OnLeaving
 import java.time.LocalDate
 
@@ -30,6 +31,8 @@ fun ClientsScreen(
     receipt: RecordReceiptViewModel = hiltViewModel(),
     logService: LogServiceViewModel = hiltViewModel(),
     deleteService: DeleteServiceViewModel = hiltViewModel(),
+    clientForm: ClientFormViewModel = hiltViewModel(),
+    clientActions: ClientActionsViewModel = hiltViewModel(),
 ) {
     val selected by model.selected.collectAsStateWithLifecycle()
     OnLeaving {
@@ -38,6 +41,9 @@ fun ClientsScreen(
         receipt.close()
         logService.close()
         deleteService.dismiss()
+        clientForm.close()
+        clientActions.closeMenu()
+        clientActions.dismiss()
     }
     // A payment went through, or the service turned out to have changed: read the client, its services and payments again.
     val reread by payment.reread.collectAsStateWithLifecycle()
@@ -48,6 +54,27 @@ fun ClientsScreen(
     LaunchedEffect(logged) { model.rereadFor("service", logged) }
     val deleted by deleteService.reread.collectAsStateWithLifecycle()
     LaunchedEffect(deleted) { model.rereadFor("delete", deleted) }
+    // A client was added, edited, archived or unarchived: read the list and the client again.
+    val formReread by clientForm.reread.collectAsStateWithLifecycle()
+    LaunchedEffect(formReread) { model.rereadFor("client form", formReread) }
+    val actionsReread by clientActions.reread.collectAsStateWithLifecycle()
+    LaunchedEffect(actionsReread) { model.rereadFor("client actions", actionsReread) }
+    // A client was just added: open it, so the next step (Log service) is one tap away; a client that owes nothing would be hidden by the Open chip.
+    val added by clientForm.went.collectAsStateWithLifecycle()
+    LaunchedEffect(added) {
+        added?.let { id ->
+            model.open(id)
+            clientForm.wentHandled()
+        }
+    }
+    // A client was just deleted: leave its screen.
+    val gone by clientActions.deleted.collectAsStateWithLifecycle()
+    LaunchedEffect(gone) {
+        if (gone != null) {
+            model.close()
+            clientActions.deletedHandled()
+        }
+    }
     BackHandler { if (selected != null) model.close() else onBack() }
     PullToRefreshBox(
         isRefreshing = refreshing,
@@ -66,7 +93,7 @@ fun ClientsScreen(
                 text,
                 filter,
                 clients,
-                ClientsListActions(onBack, model::search, model::filter, model::open, model::loadMoreClients, model::retry),
+                ClientsListActions(onBack, model::search, model::filter, model::open, model::loadMoreClients, model::retry, onAdd = clientForm::openAdd),
             )
         } else {
             val client by model.client.collectAsStateWithLifecycle()
@@ -98,6 +125,7 @@ fun ClientsScreen(
                     onLogService = { (client as? Online.Ready)?.value?.let(logService::open) },
                     onEditService = { service -> (client as? Online.Ready)?.value?.let { logService.openEdit(it, service) } },
                     onDeleteService = deleteService::ask,
+                    onMenu = clientActions::openMenu,
                 ),
             )
         }
@@ -125,4 +153,24 @@ fun ClientsScreen(
     }
     val deleteQuestion by deleteService.question.collectAsStateWithLifecycle()
     deleteQuestion?.let { ui -> DeleteServiceQuestion(ui, DeleteServiceActions(confirm = deleteService::confirm, dismiss = deleteService::dismiss)) }
+    val clientSheet by clientForm.sheet.collectAsStateWithLifecycle()
+    clientSheet?.let { ui -> ClientFormSheet(ui, ClientFormActions(edit = clientForm::edit, save = clientForm::save, close = clientForm::close)) }
+    val menu by clientActions.menu.collectAsStateWithLifecycle()
+    menu?.let { client ->
+        LedgerSheet(clientActions::closeMenu) {
+            ClientActionsContent(
+                client,
+                ClientMenuActions(
+                    edit = { target ->
+                        clientActions.closeMenu()
+                        clientForm.openEdit(target)
+                    },
+                    ask = clientActions::ask,
+                    close = clientActions::closeMenu,
+                ),
+            )
+        }
+    }
+    val question by clientActions.question.collectAsStateWithLifecycle()
+    question?.let { ask -> ClientQuestion(ask, ClientQuestionActions(confirm = clientActions::confirm, dismiss = clientActions::dismiss)) }
 }
