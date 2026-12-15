@@ -120,18 +120,8 @@ fun transferBody(values: TransferValues, includeTags: Boolean = values.tagIds.is
     if (includeTags) put("tagIds", ids(values.tagIds))
 }
 
-/**
- * `PATCH /transfers/{id}` for a transfer the phone does not edit (it has a fee, a bonus or two currencies) when only its
- * tags change: every field as it is, the received amount when the currencies differ, and the new tags. The server's
- * update leaves a fee and a bonus alone and keeps the saved rate unless one is sent, so nothing else moves.
- */
-fun transferTagsBody(from: ShownEntry, to: ShownEntry, tagIds: List<String>): JsonObject = buildJsonObject {
-    put("fromAccountId", from.accountId)
-    put("toAccountId", to.accountId)
-    put("amount", money(-from.amount, from.currency))
-    if (to.currency != from.currency || to.amount != -from.amount) put("receivedAmount", money(to.amount, to.currency))
-    put("date", from.date)
-    put("time", text(from.time))
-    put("note", text(from.note))
-    put("tagIds", ids(tagIds))
+/** The body of `DELETE /transfers/{id}` through the push: the bonus and the fee go with it only when asked. */
+fun transferDeleteBody(deleteBonus: Boolean, deleteFee: Boolean): JsonObject = buildJsonObject {
+    if (deleteBonus) put("deleteBonus", true)
+    if (deleteFee) put("deleteFee", true)
 }

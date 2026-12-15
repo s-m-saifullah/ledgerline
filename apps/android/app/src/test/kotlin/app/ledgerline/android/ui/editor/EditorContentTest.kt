@@ -538,9 +538,9 @@ class EditorContentTest {
     }
 
     @Test
-    fun aTransferThatIsOnlyTaggedShowsTheTagStepToo() {
+    fun aSavedTransferShowsTheTagStepToo() {
         var creation by mutableStateOf(TagCreation())
-        show(tagsOnly(facts(tagIds = emptyList()), tagIds = emptyList()).copy(tags = emptyList()), taps = Taps(form(EntryMode.Transfer).copy(accountId = "a1", toAccountId = "a2", amount = "7.00")), tagCreation = { creation })
+        show(savedTransfer().copy(tags = emptyList()), taps = Taps(form(EntryMode.Transfer).copy(accountId = "a1", toAccountId = "a2", amount = "7.00")), tagCreation = { creation })
         compose.onNodeWithText("+ Tag").performClick()
         tagBox().performTextReplacement("Holiday")
         compose.onNodeWithText("Create tag “Holiday”").performClick()
@@ -556,8 +556,8 @@ class EditorContentTest {
     }
 
     @Test
-    fun aTransferThatIsOnlyTaggedCanMakeATagToo() {
-        val taps = show(tagsOnly(facts(tagIds = emptyList()), tagIds = emptyList()).copy(tags = emptyList()), taps = Taps(form(EntryMode.Transfer).copy(accountId = "a1", toAccountId = "a2", amount = "7.00")))
+    fun aSavedTransferCanMakeATagToo() {
+        val taps = show(savedTransfer().copy(tags = emptyList()), taps = Taps(form(EntryMode.Transfer).copy(accountId = "a1", toAccountId = "a2", amount = "7.00")))
         compose.onNodeWithText("+ Tag").performClick()
         tagBox().performTextReplacement("Holiday")
         compose.onNodeWithText("Create tag “Holiday”").performClick()
@@ -635,90 +635,87 @@ class EditorContentTest {
         assertEquals(root.right.value - 16f, row.right.value, 0.5f)
     }
 
-    private fun facts(received: Long = 700, receivedCurrency: String = "USD", note: String = "", tagIds: List<String> = emptyList(), time: String? = null) =
-        TransferFacts("Checking", "Cash", 700, "USD", received, receivedCurrency, "2026-10-20", time, note, tagIds)
-
-    private fun tagsOnly(facts: TransferFacts = facts(), tagIds: List<String> = facts.tagIds) =
-        state(form(EntryMode.Transfer).copy(accountId = "a1", toAccountId = "a2", amount = "7.00", tagIds = tagIds), isNew = false, readOnly = ReadOnly.TransferExtras)
-            .copy(facts = facts)
+    // A saved transfer is edited in the same form as a new one; its fee and bonus are separate entries.
+    private fun savedTransfer(hasFee: Boolean = false, hasBonus: Boolean = false) =
+        state(form(EntryMode.Transfer).copy(accountId = "a1", toAccountId = "a2", amount = "7.00"), isNew = false)
+            .copy(hasFee = hasFee, hasBonus = hasBonus)
 
     @Test
-    fun aTransferThatIsOnlyTaggedShowsItsFactsAsTextAndNoFormFields() {
-        show(tagsOnly(facts(note = "rent")))
-        for (label in listOf("From", "Checking", "To", "Cash", "Amount", "When", "Note", "rent")) compose.onNodeWithText(label).assertExists()
-        compose.onNodeWithText("7.00", substring = true).assertExists()
-        compose.onNodeWithText("Received").assertDoesNotExist()
-        for (label in listOf("Payee", "Category", "Pending", "Account")) compose.onNodeWithText(label).assertDoesNotExist()
-        compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
-        compose.onNodeWithContentDescription("Delete").assertDoesNotExist()
-        compose.onNodeWithText("Only tags can be changed here", substring = true).assertExists()
+    fun aSavedTransferIsAFormWithADeleteButtonAndNoFactsText() {
+        show(savedTransfer())
+        compose.onNodeWithContentDescription("Delete").assertExists()
+        compose.onNode(hasSetTextAction() and hasContentDescription("Amount")).assertExists()
+        compose.onNodeWithText("Only tags can be changed here", substring = true).assertDoesNotExist()
     }
 
     @Test
-    fun aTransferOfTwoCurrenciesShowsWhatWasSentAndWhatArrived() {
-        show(tagsOnly(facts(received = 150_000, receivedCurrency = "JPY")))
-        compose.onNodeWithText("Amount").assertExists()
-        compose.onNodeWithText("Received").assertExists()
-        compose.onNodeWithText("7.00", substring = true).assertExists()
-        compose.onNodeWithText("150,000", substring = true).assertExists()
+    fun aTransferWithAFeeOrABonusSaysTheyAreEditedFromTheList() {
+        show(savedTransfer(hasFee = true))
+        compose.onNodeWithText("Its fee is a separate expense: edit it from the list.").assertExists()
+        compose.onNodeWithText("Its bonus is separate income: edit it from the list.").assertDoesNotExist()
     }
 
     @Test
-    fun aTransferThatIsOnlyTaggedShowsNoNoteRowWhenThereIsNoNote() {
-        show(tagsOnly())
-        compose.onNodeWithText("Note").assertDoesNotExist()
+    fun aTransferWithABonusSaysSo() {
+        show(savedTransfer(hasBonus = true))
+        compose.onNodeWithText("Its bonus is separate income: edit it from the list.").assertExists()
+        compose.onNodeWithText("Its fee is a separate expense: edit it from the list.").assertDoesNotExist()
     }
 
     @Test
-    fun theAmountsOfATransferThatIsOnlyTaggedAreMaskedInPrivacyMode() {
-        compose.setContent {
-            CompositionLocalProvider(
-                LocalDayClock provides DayClock(LocalDate.of(2026, 10, 23), false),
-                app.ledgerline.android.ui.privacy.LocalPrivacy provides true,
-            ) {
-                EditorContent(tagsOnly(facts(received = 150_000, receivedCurrency = "JPY")), null, app.ledgerline.android.R.string.editor_title_new, Taps().actions(), Modifier.requiredHeight(3000.dp))
-            }
-        }
-        compose.onNodeWithText("7.00", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("150,000", substring = true).assertDoesNotExist()
-        compose.onAllNodesWithText(app.ledgerline.android.ui.privacy.AmountMask).assertCountEquals(2)
+    fun anEntryNeverSaysItsFeeOrBonusAreEditedFromTheList() {
+        show(state(isNew = false).copy(hasFee = true, hasBonus = true))
+        compose.onNodeWithText("edit it from the list.", substring = true).assertDoesNotExist()
     }
 
     @Test
-    fun theTagsOfATransferThatIsOnlyTaggedCanBeRemovedAndAddedAndSaveIsOffUntilTheyChange() {
-        val taps = show(tagsOnly(facts(tagIds = listOf("t1")), tagIds = listOf("t1")).copy(tags = tags), taps = Taps(form(EntryMode.Transfer).copy(accountId = "a1", toAccountId = "a2", amount = "7.00", tagIds = listOf("t1"))))
-        compose.onNode(hasText("Save") and hasClickAction()).assertIsNotEnabled()
-        compose.onNodeWithText("+ Tag").performClick()
-        compose.onNodeWithText("trip").performClick()
-        assertEquals(listOf("t1", "t2"), taps.forms.single().tagIds)
-        compose.onNode(hasText("Save") and hasClickAction()).assertIsEnabled()
-        compose.onNode(hasText("Save") and hasClickAction()).performClick()
-        assertEquals(listOf("save"), taps.log)
+    fun aTransferWithNeitherSaysNothingAboutThem() {
+        show(savedTransfer())
+        compose.onNodeWithText("edit it from the list.", substring = true).assertDoesNotExist()
     }
 
     @Test
-    fun removingTheLastChangeBringsSaveOffAgain() {
-        val taps = show(tagsOnly(facts(tagIds = listOf("t1")), tagIds = listOf("t1")).copy(tags = tags), taps = Taps(form(EntryMode.Transfer).copy(accountId = "a1", toAccountId = "a2", amount = "7.00", tagIds = listOf("t1", "t2"))))
-        compose.onNode(hasText("Save") and hasClickAction()).assertIsEnabled()
-        compose.onNodeWithContentDescription("Remove tag trip").performClick()
-        assertEquals(listOf("t1"), taps.forms.single().tagIds)
-        compose.onNode(hasText("Save") and hasClickAction()).assertIsNotEnabled()
+    fun theDeleteQuestionOffersTheFeeAndTheBonusSwitchedOnAndReportsAChange() {
+        val taps = show(savedTransfer(hasFee = true, hasBonus = true))
+        compose.onNodeWithContentDescription("Delete").performClick()
+        compose.onNodeWithText("Also delete its bonus transaction").assertIsOn()
+        compose.onNodeWithText("Also delete its fee transaction").assertIsOn()
+        compose.onNodeWithText("Also delete its fee transaction").performClick()
+        assertEquals(listOf(true, false), taps.forms.last().let { listOf(it.alsoDeleteBonus, it.alsoDeleteFee) })
+        compose.onNodeWithText("Also delete its bonus transaction").performClick()
+        assertEquals(listOf(false, false), taps.forms.last().let { listOf(it.alsoDeleteBonus, it.alsoDeleteFee) })
+        compose.onNode(hasText("Delete") and hasClickAction()).performClick()
+        assertEquals(listOf("delete"), taps.log)
     }
 
     @Test
-    fun theSameTagsInAnotherOrderAreNotAChange() {
-        show(
-            tagsOnly(facts(tagIds = listOf("t1", "t2")), tagIds = listOf("t2", "t1")).copy(tags = tags),
-            taps = Taps(form(EntryMode.Transfer).copy(accountId = "a1", toAccountId = "a2", amount = "7.00", tagIds = listOf("t2", "t1"))),
-        )
-        compose.onNode(hasText("Save") and hasClickAction()).assertIsNotEnabled()
+    fun theDeleteQuestionOffersOnlyWhatTheTransferHas() {
+        show(savedTransfer(hasFee = true))
+        compose.onNodeWithContentDescription("Delete").performClick()
+        compose.onNodeWithText("Also delete its fee transaction").assertExists()
+        compose.onNodeWithText("Also delete its bonus transaction").assertDoesNotExist()
     }
 
     @Test
-    fun theTimeOfATransferThatIsOnlyTaggedShowsWithItsDate() {
-        show(tagsOnly(facts(time = "08:30")))
-        compose.onNode(hasText("Oct 20, 2026, 8:30", substring = true)).assertExists()
-        compose.onNode(hasText("PM", substring = true) or hasText("AM", substring = true)).assertExists()
+    fun theDeleteQuestionOfATransferWithNeitherOffersNoSwitch() {
+        show(savedTransfer())
+        compose.onNodeWithContentDescription("Delete").performClick()
+        compose.onNodeWithText("Also delete its", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun anEntryDeleteQuestionNeverOffersTheSwitches() {
+        show(state(isNew = false).copy(hasFee = true, hasBonus = true))
+        compose.onNodeWithContentDescription("Delete").performClick()
+        compose.onNodeWithText("Also delete its", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun theSavedRateOfAnEditIsSaidWhereTheLedgerHoldsNoneForTheDate() {
+        val saved = poundState(app.ledgerline.android.ui.clients.StoredRate.Missing).let { it.copy(cross = it.cross!!.copy(saved = "1.08"), form = it.form) }
+        show(saved)
+        compose.onNodeWithText("About $108.00 · 1 USD = 0.925926 EUR (this transfer's saved rate)").assertExists()
+        compose.onNodeWithText("No EUR rate is stored", substring = true).assertDoesNotExist()
     }
 
     // ---- split across categories

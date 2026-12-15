@@ -461,7 +461,6 @@
     <string name="editor_account">Account</string>
     <string name="editor_from">From</string>
     <string name="editor_to">To</string>
-    <string name="editor_received">Received</string>
     <string name="editor_category">Category</string>
     <string name="editor_choose_category">Choose a category</string>
     <string name="editor_error_category">Choose a category.</string>
@@ -504,6 +503,10 @@
     <string name="editor_delete">Delete</string>
     <string name="editor_delete_entry_title">Delete this transaction?</string>
     <string name="editor_delete_transfer_title">Delete this transfer?</string>
+    <string name="editor_delete_bonus">Also delete its bonus transaction</string>
+    <string name="editor_delete_fee">Also delete its fee transaction</string>
+    <string name="editor_transfer_fee_note">Its fee is a separate expense: edit it from the list.</string>
+    <string name="editor_transfer_bonus_note">Its bonus is separate income: edit it from the list.</string>
     <string name="editor_delete_body">It is removed from this phone now, and from your ledger when the change is sent.</string>
     <string name="editor_no_to_accounts">No other account to send to.</string>
     <string name="editor_error_amount_missing">Enter an amount.</string>
@@ -515,7 +518,6 @@
     <string name="editor_error_to">Choose the account the money goes to.</string>
     <string name="editor_error_same">Choose two different accounts.</string>
     <string name="editor_readonly_linked">This transaction belongs to a client payment, a loan, a tip, a transfer fee or a bonus, so it is edited on the web.</string>
-    <string name="editor_readonly_transfer">Only tags can be changed here. The rest of this transfer is edited on the web.</string>
     <string name="editor_readonly_gone">This is no longer on your phone. It may have been deleted on another device.</string>
     <plurals name="unsent_count">
         <item quantity="one">%d change not sent yet</item>
@@ -867,6 +869,7 @@
     <string name="payment_rate_looking">Looking up the exchange rate…</string>
     <string name="payment_rate_unavailable">Couldn\'t look up the exchange rate.</string>
     <string name="payment_rate_missing">No %1$s rate is stored for this date yet. Set one to save this payment.</string>
+    <string name="transfer_rate_source_saved">this transfer\'s saved rate</string>
     <string name="transfer_rate_missing">No %1$s rate is stored for this date yet. Set one to save this transfer.</string>
     <string name="payment_rate_set">Set the rate yourself</string>
     <string name="payment_rate_use_stored">Use the stored rate</string>

@@ -66,6 +66,9 @@ interface RateSource {
     val rateInUse: String?
     val rateMissing: Boolean
 
+    /** The rate shown is the one the transfer was saved with, because the ledger holds none for the date and none was typed. */
+    val usingSaved: Boolean get() = false
+
     /** What the amount the rate applies to is worth in the base currency (minor units), or null while it cannot be told. */
     fun baseValue(): Long?
 }

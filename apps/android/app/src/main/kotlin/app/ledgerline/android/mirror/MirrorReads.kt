@@ -223,9 +223,13 @@ interface MirrorReads {
     @Query("SELECT * FROM transactions WHERE ledgerId = :ledgerId AND deletedAt IS NULL AND transferId IN (:transferIds)")
     suspend fun liveByTransfer(ledgerId: String, transferIds: List<String>): List<TransactionRow>
 
-    /** Live bonus and fee entries of a transfer: such a transfer is edited on the web. */
-    @Query("SELECT COUNT(*) FROM transactions WHERE ledgerId = :ledgerId AND deletedAt IS NULL AND (relatedTransferId = :transferId OR feeTransferId = :transferId)")
-    suspend fun transferExtras(ledgerId: String, transferId: String): Int
+    /** Whether the transfer has a live bonus entry: the form says so, and the delete question offers it. */
+    @Query("SELECT COUNT(*) > 0 FROM transactions WHERE ledgerId = :ledgerId AND deletedAt IS NULL AND relatedTransferId = :transferId")
+    suspend fun transferHasBonus(ledgerId: String, transferId: String): Boolean
+
+    /** Whether the transfer has a live fee entry. */
+    @Query("SELECT COUNT(*) > 0 FROM transactions WHERE ledgerId = :ledgerId AND deletedAt IS NULL AND feeTransferId = :transferId")
+    suspend fun transferHasFee(ledgerId: String, transferId: String): Boolean
 
     /** The live lines of the entries [ids], in the order the entry lists them. */
     @Query("SELECT * FROM transaction_splits WHERE ledgerId = :ledgerId AND deletedAt IS NULL AND transactionId IN (:ids) ORDER BY position, id")

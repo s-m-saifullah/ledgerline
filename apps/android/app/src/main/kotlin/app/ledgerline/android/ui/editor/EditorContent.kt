@@ -113,28 +113,27 @@ class EditorActions(
 @Composable
 internal fun EditorContent(state: EditorState?, newCategory: NewCategory?, title: Int, actions: EditorActions, modifier: Modifier = Modifier, tagCreation: TagCreation = TagCreation()) {
     Column(modifier.fillMaxSize()) {
-        EditorTopBar(stringResource(title), canDelete = state != null && state.canDelete && state.readOnly == null, transfer = state?.form?.mode == EntryMode.Transfer, actions)
+        EditorTopBar(stringResource(title), state, actions)
         Box(Modifier.weight(1f)) {
             when {
                 state == null -> Unit
-                state.facts != null -> TransferTagsOnly(state, state.facts, actions, tagCreation)
                 state.readOnly != null -> EmptyState(stringResource(state.readOnly.text()), stringResource(R.string.back) to actions.close)
                 else -> EditorBody(state, newCategory, actions, tagCreation)
             }
         }
-        if (state != null && (state.readOnly == null || state.facts != null)) SaveBar(state, actions)
+        if (state != null && state.readOnly == null) SaveBar(state, actions)
     }
 }
 
 private fun ReadOnly.text() = when (this) {
     ReadOnly.Linked -> R.string.editor_readonly_linked
-    ReadOnly.TransferExtras -> R.string.editor_readonly_transfer
     ReadOnly.Gone -> R.string.editor_readonly_gone
 }
 
 @Composable
-private fun EditorTopBar(title: String, canDelete: Boolean, transfer: Boolean, actions: EditorActions) {
+private fun EditorTopBar(title: String, state: EditorState?, actions: EditorActions) {
     var confirming by rememberSaveable { mutableStateOf(false) }
+    val canDelete = state != null && state.canDelete && state.readOnly == null
     FormTopBar(
         title,
         actions.close,
@@ -149,18 +148,28 @@ private fun EditorTopBar(title: String, canDelete: Boolean, transfer: Boolean, a
             null
         },
     )
-    if (confirming) DeleteQuestion(transfer, onDismiss = { confirming = false }, onConfirm = { confirming = false; actions.delete() })
+    if (confirming && state != null) DeleteQuestion(state, actions, onDismiss = { confirming = false }, onConfirm = { confirming = false; actions.delete() })
 }
 
+/** The web's question: a transfer's bonus and fee are separate entries, so each can go with it or stay (both go by default). */
 @Composable
-private fun DeleteQuestion(transfer: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+private fun DeleteQuestion(state: EditorState, actions: EditorActions, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val transfer = state.form.mode == EntryMode.Transfer
     Question(
         title = stringResource(if (transfer) R.string.editor_delete_transfer_title else R.string.editor_delete_entry_title),
         confirm = stringResource(R.string.editor_delete),
         onConfirm = onConfirm,
         onDismiss = onDismiss,
         danger = true,
-    ) { Text(stringResource(R.string.editor_delete_body)) }
+    ) {
+        Text(stringResource(R.string.editor_delete_body))
+        if (transfer && state.hasBonus) {
+            SwitchRow(stringResource(R.string.editor_delete_bonus), null, state.form.alsoDeleteBonus) { on -> actions.update { it.copy(alsoDeleteBonus = on) } }
+        }
+        if (transfer && state.hasFee) {
+            SwitchRow(stringResource(R.string.editor_delete_fee), null, state.form.alsoDeleteFee) { on -> actions.update { it.copy(alsoDeleteFee = on) } }
+        }
+    }
 }
 
 @Composable
@@ -176,9 +185,7 @@ private fun SaveBar(state: EditorState, actions: EditorActions) {
             if (FormError.CouldNotSave in state.errors) {
                 Text(stringResource(R.string.write_error_failed), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
             }
-            // A transfer that is only tagged has nothing to save until its tags change.
-            val changed = state.facts == null || state.form.tagIds.toSet() != state.facts.tagIds.toSet()
-            PrimaryButton(stringResource(R.string.editor_save), actions.save, Modifier.fillMaxWidth(), enabled = !state.saving && changed)
+            PrimaryButton(stringResource(R.string.editor_save), actions.save, Modifier.fillMaxWidth(), enabled = !state.saving)
         }
     }
 }
@@ -314,6 +321,9 @@ private fun EditorBody(state: EditorState, newCategory: NewCategory?, actions: E
             row { InputRow(stringResource(R.string.editor_note), form.note, onChange = { text -> actions.update { it.copy(note = text) } }, singleLine = false) }
             if (!isTransfer) row { PendingRow(form.pending) { on -> actions.update { it.copy(pending = on) } } }
         }
+        // A saved transfer's fee and bonus are separate entries: an edit leaves them alone (the web says so too).
+        if (isTransfer && state.hasFee) TransferNote(stringResource(R.string.editor_transfer_fee_note))
+        if (isTransfer && state.hasBonus) TransferNote(stringResource(R.string.editor_transfer_bonus_note))
     }
     picker?.let { which ->
         val close = { picker = null }
@@ -405,63 +415,14 @@ private fun TagPickerContent(state: EditorState, form: EditorForm, actions: Edit
     )
 }
 
+/** One short line under the form, as the web's help text. */
+@Composable
+private fun TransferNote(text: String) {
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = LocalPalette.current.muted, modifier = Modifier.padding(horizontal = ScreenMargin))
+}
+
 /** The words for a refused tag write, shared by the editor's Create tag and the Tags screen. */
 internal val TagWriteCopy = WriteCopy(forbidden = R.string.tag_error_forbidden, offline = R.string.write_error_offline)
-
-/**
- * A transfer with a fee, a bonus or two currencies: its facts as plain text and its tags, which are all the phone changes
- * (the web edits the rest). Save sends the whole transfer as it is, with the new tags.
- */
-@Composable
-private fun TransferTagsOnly(state: EditorState, facts: TransferFacts, actions: EditorActions, tagCreation: TagCreation) {
-    val form = state.form
-    var picking by rememberSaveable { mutableStateOf(false) }
-    val is24Hour = dayClock().is24Hour
-    val sent = money(facts.sent, facts.sentCurrency)
-    val received = money(facts.received, facts.receivedCurrency)
-    val differs = facts.receivedCurrency != facts.sentCurrency || facts.received != facts.sent
-    // The time keeps its AM or PM on its line.
-    val whenText = formatEntryDate(facts.date) + (facts.time?.let { ", " + formatClock(it, is24Hour).replace(' ', '\u00A0') } ?: "")
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        GroupedListCard {
-            row { FactRow(stringResource(R.string.editor_from), facts.fromAccount) }
-            row { FactRow(stringResource(R.string.editor_to), facts.toAccount) }
-            row { FactRow(stringResource(R.string.editor_amount), sent.text, Modifier.spokenWhenPrivate(sent.spoken)) }
-            if (differs) row { FactRow(stringResource(R.string.editor_received), received.text, Modifier.spokenWhenPrivate(received.spoken)) }
-            row { FactRow(stringResource(R.string.editor_when), whenText) }
-            if (facts.note.isNotBlank()) row { FactRow(stringResource(R.string.editor_note), facts.note) }
-        }
-        Text(
-            stringResource(R.string.editor_readonly_transfer),
-            style = MaterialTheme.typography.bodySmall,
-            color = LocalPalette.current.muted,
-            modifier = Modifier.padding(horizontal = ScreenMargin),
-        )
-        GroupedListCard {
-            row { TagsRow(state.tags, form.tagIds, onRemove = { id -> actions.update { it.copy(tagIds = it.tagIds - id) } }, onAdd = { picking = true }) }
-        }
-    }
-    if (picking) {
-        val close = { picking = false }
-        LedgerSheet(close) { TagPickerContent(state, form, actions, tagCreation, close) }
-    }
-}
-
-/** A label and its value, as text. */
-@Composable
-private fun FactRow(label: String, value: String, valueModifier: Modifier = Modifier) {
-    Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = RowHeight).padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = LocalPalette.current.muted)
-        Text(value, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End, modifier = valueModifier.weight(1f))
-    }
-}
 
 private fun List<Choice>.labelOf(id: String?) = find { it.id == id }?.label.orEmpty()
 

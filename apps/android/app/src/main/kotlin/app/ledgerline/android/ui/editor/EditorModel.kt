@@ -46,7 +46,7 @@ sealed interface EditorTarget {
 }
 
 /** Why an entry cannot be edited on the phone (it is shown, and edited on the web). */
-enum class ReadOnly { Linked, TransferExtras, Gone }
+enum class ReadOnly { Linked, Gone }
 
 enum class FormError {
     AmountMissing, AmountInvalid, AmountTooPrecise, AmountZero, AmountTooLarge,
@@ -110,6 +110,9 @@ data class EditorForm(
     val received: String = "",
     /** A transfer whose accounts are both outside the base currency: the rate typed by hand, base currency first. */
     val rateTyped: String = "",
+    /** The delete question's two switches, on when the transfer has a bonus or a fee entry (the web's defaults). */
+    val alsoDeleteBonus: Boolean = true,
+    val alsoDeleteFee: Boolean = true,
 )
 
 /** Split on: two lines, the first in the entry's category. Nothing changes when it is on already. */
@@ -144,21 +147,6 @@ fun EditorForm.swapped(crossCurrency: Boolean = false) = copy(
     rateTyped = "",
 )
 
-/** A transfer the phone shows but does not edit (it has a fee, a bonus or two currencies), as plain facts. */
-data class TransferFacts(
-    val fromAccount: String,
-    val toAccount: String,
-    val sent: Long,
-    val sentCurrency: String,
-    val received: Long,
-    val receivedCurrency: String,
-    val date: String,
-    val time: String?,
-    val note: String,
-    /** The tags the transfer has now (what the form's tags are compared with). */
-    val tagIds: List<String>,
-)
-
 data class EditorState(
     val isNew: Boolean,
     val form: EditorForm,
@@ -170,8 +158,6 @@ data class EditorState(
     val tags: List<Choice>,
     val readOnly: ReadOnly? = null,
     val canDelete: Boolean = false,
-    /** Set with [ReadOnly.TransferExtras]: the transfer's facts, of which only the tags can be changed. */
-    val facts: TransferFacts? = null,
     val errors: Set<FormError> = emptySet(),
     val saving: Boolean = false,
     val done: Boolean = false,
@@ -181,6 +167,9 @@ data class EditorState(
     val knownTags: List<Choice> = emptyList(),
     /** A transfer between two currencies: what the form adds for it; null for everything else. */
     val cross: TransferCross? = null,
+    /** A saved transfer has a bonus entry or a fee entry of its own (the form says so, and the delete question offers them). */
+    val hasBonus: Boolean = false,
+    val hasFee: Boolean = false,
 )
 
 /** The inline "New category" box under the Category field (the web's quick add). Null in the view model while it is closed. */
