@@ -14,7 +14,7 @@ import app.ledgerline.android.ui.design.ScreenMargin
 import app.ledgerline.android.ui.design.SheetTitle
 
 /** What a picker sheet chooses (ADR 0046): the editor's Account, To, Category and tag pickers all look the same. */
-enum class Picker { Account, To, Category, Tag, SplitCategory }
+enum class Picker { Account, To, Category, Tag, SplitCategory, FeeCategory, BonusCategory }
 
 /** The "New category" name box inside the category picker; Cancel goes back to the list. */
 @Composable

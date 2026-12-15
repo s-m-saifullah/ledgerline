@@ -197,12 +197,15 @@ class OutboxStore @Inject constructor(
     /**
      * A transfer's new body replaces the pending one, and it leaves its tags out when they did not change since the
      * change it replaces (the form compares with what the phone shows, which already holds that change). Those tags
-     * stay, or an edit of a transfer not yet sent would drop the tags it was made or last changed with.
+     * stay, or an edit of a transfer not yet sent would drop the tags it was made or last changed with. The same goes for
+     * the fee and the bonus a new transfer was made with: the edit form has no fields for them (as on the web), so
+     * without this an edit would silently drop them.
      */
-    private fun withTagsKept(changes: JsonObject, pending: JsonObject): JsonObject {
-        val tags = pending["tagIds"]
-        return if ("tagIds" in changes || tags == null) changes else JsonObject(changes + ("tagIds" to tags))
-    }
+    private fun withTagsKept(changes: JsonObject, pending: JsonObject): JsonObject =
+        KeptOnEdit.fold(changes) { body, name ->
+            val kept = pending[name]
+            if (name in body || kept == null) body else JsonObject(body + (name to kept))
+        }
 
     private suspend fun delete(ledgerId: String, kind: String, entityId: String, body: JsonObject) {
         database.withTransaction {
@@ -261,6 +264,8 @@ class OutboxStore @Inject constructor(
     }
 
     private fun now() = clock.now().truncatedTo(ChronoUnit.MILLIS).toString()
+
+    private val KeptOnEdit = listOf("tagIds", "fee", "bonus")
 
     private fun parse(body: String): JsonObject = ApiJson.parseToJsonElement(body).jsonObject
 

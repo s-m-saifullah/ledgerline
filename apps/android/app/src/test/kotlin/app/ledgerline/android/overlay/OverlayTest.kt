@@ -190,6 +190,66 @@ class OverlayTest {
         assertEquals(null, without.getValue(unsentLegId("t9", "from"))!!.fxRate)
     }
 
+    private val withExtras = """{"fromAccountId":"checking","toAccountId":"cash","amount":{"amount":10000,"currency":"USD"},"date":"2026-10-22","time":"09:30",%s}"""
+
+    @Test
+    fun aNewTransfersFixedFeeShowsAsAnExpenseInTheSendingAccountThatIsMarkedUnsentAndLinked() {
+        val shown = Overlay.apply(
+            emptyList(),
+            listOf(change("transfer.create", "t9", withExtras.format(""""fee":{"amount":{"amount":150,"currency":"USD"},"categoryId":"fees"}"""))),
+        )
+        val fee = shown.getValue(unsentLegId("t9", "fee"))!!
+        assertEquals("expense", fee.kind)
+        assertEquals("checking", fee.accountId)
+        assertEquals("fees", fee.categoryId)
+        assertEquals(-150L, fee.amount)
+        assertEquals("USD", fee.currency)
+        assertEquals("2026-10-22", fee.date)
+        assertEquals("09:30", fee.time)
+        assertEquals("cleared", fee.status)
+        assertNull(fee.transferId)
+        assertTrue(fee.unsent)
+        assertTrue(fee.linked)
+        assertEquals(3, shown.size)
+    }
+
+    @Test
+    fun aPercentageFeeIsWorkedOutFromTheAmountSentLikeTheServerDoes() {
+        val shown = Overlay.apply(
+            emptyList(),
+            listOf(change("transfer.create", "t9", withExtras.format(""""fee":{"basisPoints":125,"categoryId":"fees"}"""))),
+        )
+        assertEquals(-125L, shown.getValue(unsentLegId("t9", "fee"))!!.amount)
+    }
+
+    @Test
+    fun aNewTransfersBonusShowsAsIncomeInTheReceivingAccountInItsOwnCurrency() {
+        val body = """{"fromAccountId":"euros","toAccountId":"pounds","amount":{"amount":10000,"currency":"EUR"},"receivedAmount":{"amount":8915,"currency":"GBP"},"date":"2026-10-22","bonus":{"amount":{"amount":250,"currency":"GBP"},"categoryId":"bonus"}}"""
+        val shown = Overlay.apply(emptyList(), listOf(change("transfer.create", "t9", body)))
+        val bonus = shown.getValue(unsentLegId("t9", "bonus"))!!
+        assertEquals("income", bonus.kind)
+        assertEquals("pounds", bonus.accountId)
+        assertEquals("bonus", bonus.categoryId)
+        assertEquals(250L, bonus.amount)
+        assertEquals("GBP", bonus.currency)
+        assertNull(bonus.transferId)
+        assertTrue(bonus.linked)
+        assertTrue(bonus.unsent)
+    }
+
+    @Test
+    fun aTransferWithNeitherShowsOnlyItsTwoLegs() {
+        val shown = Overlay.apply(emptyList(), listOf(change("transfer.create", "t9", withExtras.format(""""note":null"""))))
+        assertEquals(setOf(unsentLegId("t9", "from"), unsentLegId("t9", "to")), shown.keys)
+    }
+
+    @Test
+    fun theFeeAndTheBonusMoveTheirAccountsBalancesUntilTheTransferIsSent() {
+        val body = """{"fromAccountId":"checking","toAccountId":"cash","amount":{"amount":10000,"currency":"USD"},"date":"2026-10-22","fee":{"amount":{"amount":150,"currency":"USD"},"categoryId":"fees"},"bonus":{"amount":{"amount":250,"currency":"USD"},"categoryId":"bonus"}}"""
+        val shown = Overlay.apply(emptyList(), listOf(change("transfer.create", "t9", body)))
+        assertEquals(mapOf("checking" to -10_150L, "cash" to 10_250L), balanceChanges(emptyList(), shown))
+    }
+
     private fun savedLegs(rate: String? = "1.08") = listOf(
         mirrored("a", account = "euros", amount = -10_000, transferId = "t9", kind = "transfer").copy(currency = "EUR", fxRate = rate),
         mirrored("b", account = "pounds", amount = 8_600, transferId = "t9", kind = "transfer").copy(currency = "GBP"),

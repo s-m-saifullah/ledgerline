@@ -176,7 +176,35 @@ object Overlay {
                 amount = arrived?.getValue("amount")?.jsonPrimitive?.long ?: amount,
                 currency = arrived?.text("currency") ?: leg.currency,
             ),
-        )
+        ) + feeAndBonus(change, body, leg, amount)
+    }
+
+    /**
+     * The fee and the bonus a new transfer asks for: the server makes each one a separate entry (an expense in the sending
+     * account, an income in the receiving one), so until it has, the phone shows them as entries of their own, read-only like
+     * the ones it will pull, and the two balances are right meanwhile. A percentage fee is worked out from the amount sent as
+     * the server works it out.
+     */
+    private fun feeAndBonus(change: OutboxRow, body: JsonObject, template: ShownEntry, sent: Long): List<ShownEntry> {
+        val alone = template.copy(kind = "expense", transferId = null, linked = true, tagIds = emptyList(), note = null)
+        val fee = (body["fee"] as? JsonObject)?.let { fee ->
+            val money = fee["amount"] as? JsonObject
+            val cost = money?.getValue("amount")?.jsonPrimitive?.long ?: fee["basisPoints"]?.jsonPrimitive?.long?.let { feeFromBps(sent, it) }
+            cost?.let {
+                alone.copy(
+                    id = unsentLegId(change.entityId, "fee"), accountId = body.text("fromAccountId")!!, categoryId = fee.text("categoryId"),
+                    amount = -it,
+                )
+            }
+        }
+        val bonus = (body["bonus"] as? JsonObject)?.let { bonus ->
+            val money = bonus.getValue("amount").jsonObject
+            alone.copy(
+                id = unsentLegId(change.entityId, "bonus"), accountId = body.text("toAccountId")!!, categoryId = bonus.text("categoryId"),
+                kind = "income", amount = money.getValue("amount").jsonPrimitive.long, currency = money.text("currency")!!,
+            )
+        }
+        return listOfNotNull(fee, bonus)
     }
 
     /** A transfer update carries every field (the received amount too, when the currencies differ); the outgoing leg is the negative one. */
