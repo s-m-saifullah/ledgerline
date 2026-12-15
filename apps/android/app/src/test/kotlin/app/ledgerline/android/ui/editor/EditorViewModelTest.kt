@@ -722,6 +722,15 @@ class EditorViewModelTest {
     }
 
     @Test
+    fun theFeeAndBonusOfOneTransferAreNotRememberedForTheNextEditor() = runBlocking {
+        val vm = editor()
+        assertEquals(true, vm.opened(EditorTarget.Transfer("t2")).hasFee)
+        assertEquals(false, vm.opened(EditorTarget.New()).hasFee)
+        assertEquals(true, vm.opened(EditorTarget.Transfer("t6")).hasBonus)
+        assertEquals(false, vm.opened(EditorTarget.Entry(id(10))).hasBonus)
+    }
+
+    @Test
     fun aTransferWithABonusOpensInTheFormToo() = runBlocking {
         val state = editor().opened(EditorTarget.Transfer("t6"))
         assertNull(state.readOnly)
@@ -816,6 +825,7 @@ class EditorViewModelTest {
         val fixing = editor()
         val state = fixing.opened(EditorTarget.Fix(batch.single().id))
         assertNull(state.readOnly)
+        assertEquals(true, state.hasFee)
         assertEquals(listOf(id(30), id(31)), state.form.tagIds)
         fixing.update { it.copy(amount = "9") }
         fixing.save()

@@ -201,6 +201,7 @@ class OverlayTest {
     fun aTransferEditThatSendsARateReplacesTheSavedOneAndOneThatDoesNotKeepsIt() {
         val typed = Overlay.apply(savedLegs(), listOf(change("transfer.update", "t9", "{$editBody,\"fxRate\":\"1.1\"}")))
         assertEquals("1.1", typed.getValue("a")!!.fxRate)
+        assertEquals(null, typed.getValue("b")!!.fxRate)
         val kept = Overlay.apply(savedLegs(), listOf(change("transfer.update", "t9", "{$editBody}")))
         assertEquals("1.08", kept.getValue("a")!!.fxRate)
         assertEquals(null, kept.getValue("b")!!.fxRate)

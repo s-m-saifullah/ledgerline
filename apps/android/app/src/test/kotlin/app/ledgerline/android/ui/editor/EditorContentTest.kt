@@ -663,6 +663,12 @@ class EditorContentTest {
     }
 
     @Test
+    fun anEntryNeverSaysItsFeeOrBonusAreEditedFromTheList() {
+        show(state(isNew = false).copy(hasFee = true, hasBonus = true))
+        compose.onNodeWithText("edit it from the list.", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun aTransferWithNeitherSaysNothingAboutThem() {
         show(savedTransfer())
         compose.onNodeWithText("edit it from the list.", substring = true).assertDoesNotExist()
@@ -676,6 +682,8 @@ class EditorContentTest {
         compose.onNodeWithText("Also delete its fee transaction").assertIsOn()
         compose.onNodeWithText("Also delete its fee transaction").performClick()
         assertEquals(listOf(true, false), taps.forms.last().let { listOf(it.alsoDeleteBonus, it.alsoDeleteFee) })
+        compose.onNodeWithText("Also delete its bonus transaction").performClick()
+        assertEquals(listOf(false, false), taps.forms.last().let { listOf(it.alsoDeleteBonus, it.alsoDeleteFee) })
         compose.onNode(hasText("Delete") and hasClickAction()).performClick()
         assertEquals(listOf("delete"), taps.log)
     }
