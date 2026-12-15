@@ -13,6 +13,7 @@ import app.ledgerline.android.mirror.syncCategory
 import app.ledgerline.android.mirror.tag
 import app.ledgerline.android.mirror.toRows
 import app.ledgerline.android.online.CategoryWrites
+import app.ledgerline.android.online.RateReads
 import app.ledgerline.android.online.TagWrites
 import app.ledgerline.android.online.WriteError
 import app.ledgerline.android.outbox.FakeServer
@@ -119,6 +120,7 @@ class NewTagInEditorTest {
         return EditorViewModel(
             database.reads(), database.dao(), LedgerView(database.reads(), database.dao(), database.outbox()), outbox, sync, memory,
             FakeWallClock(Instant.parse("2026-10-22T15:00:00Z")), CategoryWrites(harness.writer(), MirrorStore(database)), writes,
+            RateReads(harness.reader()),
         )
     }
 

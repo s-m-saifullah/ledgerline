@@ -15,6 +15,25 @@ class EditorModelTest {
     }
 
     @Test
+    fun swappingATransferBetweenTwoCurrenciesKeepsEachFigureWithItsCurrencyAndDropsTheRate() {
+        val typed = form.copy(amount = "100.00", received = "89.15", rateTyped = "1.1")
+        val swapped = typed.swapped(crossCurrency = true)
+        assertEquals("89.15", swapped.amount)
+        assertEquals("100.00", swapped.received)
+        assertEquals("", swapped.rateTyped)
+        assertEquals("a2", swapped.accountId)
+        assertEquals("a1", swapped.toAccountId)
+    }
+
+    @Test
+    fun swappingATransferInOneCurrencyLeavesTheAmountAndDropsAStaleRate() {
+        val swapped = form.copy(received = "7", rateTyped = "1.1").swapped()
+        assertEquals("5", swapped.amount)
+        assertEquals("7", swapped.received)
+        assertEquals("", swapped.rateTyped)
+    }
+
+    @Test
     fun swappingTwiceIsWhereItStarted() {
         assertEquals(form, form.swapped().swapped())
     }

@@ -505,7 +505,7 @@
     <string name="editor_delete_entry_title">Delete this transaction?</string>
     <string name="editor_delete_transfer_title">Delete this transfer?</string>
     <string name="editor_delete_body">It is removed from this phone now, and from your ledger when the change is sent.</string>
-    <string name="editor_no_to_accounts">No other account in this currency.</string>
+    <string name="editor_no_to_accounts">No other account to send to.</string>
     <string name="editor_error_amount_missing">Enter an amount.</string>
     <string name="editor_error_amount_invalid">Enter a number, like 12.50.</string>
     <string name="editor_error_amount_precise">This currency does not have that many decimals.</string>
@@ -867,6 +867,7 @@
     <string name="payment_rate_looking">Looking up the exchange rate…</string>
     <string name="payment_rate_unavailable">Couldn\'t look up the exchange rate.</string>
     <string name="payment_rate_missing">No %1$s rate is stored for this date yet. Set one to save this payment.</string>
+    <string name="transfer_rate_missing">No %1$s rate is stored for this date yet. Set one to save this transfer.</string>
     <string name="payment_rate_set">Set the rate yourself</string>
     <string name="payment_rate_use_stored">Use the stored rate</string>
     <string name="payment_rate_field">1 %1$s is worth (%2$s)</string>

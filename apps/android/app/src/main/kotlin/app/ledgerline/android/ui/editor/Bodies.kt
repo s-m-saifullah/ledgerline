@@ -37,6 +37,11 @@ data class TransferValues(
     val time: String?,
     val note: String?,
     val tagIds: List<String> = emptyList(),
+    /** When the accounts differ in currency: what arrives, in the receiving account's currency. */
+    val receivedAmount: Long? = null,
+    val receivedCurrency: String? = null,
+    /** A rate typed by hand, as the API stores it; only when neither account is in the base currency. */
+    val fxRate: String? = null,
 )
 
 private fun money(amount: Long, currency: String) = buildJsonObject {
@@ -107,6 +112,8 @@ fun transferBody(values: TransferValues, includeTags: Boolean = values.tagIds.is
     put("fromAccountId", values.fromAccountId)
     put("toAccountId", values.toAccountId)
     put("amount", money(values.amount, values.currency))
+    if (values.receivedAmount != null && values.receivedCurrency != null) put("receivedAmount", money(values.receivedAmount, values.receivedCurrency))
+    values.fxRate?.let { put("fxRate", it) }
     put("date", values.date)
     put("time", text(values.time))
     put("note", text(values.note))

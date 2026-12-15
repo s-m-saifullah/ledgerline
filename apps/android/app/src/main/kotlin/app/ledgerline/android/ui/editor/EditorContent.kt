@@ -37,6 +37,7 @@ import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -56,7 +57,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.ledgerline.android.R
+import app.ledgerline.android.ui.clients.AccountRate
 import app.ledgerline.android.ui.clients.BaseCurrency
+import app.ledgerline.android.ui.clients.ReceivedAmount
 import app.ledgerline.android.ui.design.ChipShape
 import app.ledgerline.android.ui.design.Choice
 import app.ledgerline.android.ui.design.DatePickerStep
@@ -225,6 +228,16 @@ private fun EditorBody(state: EditorState, newCategory: NewCategory?, actions: E
                 modifier = Modifier.fillMaxWidth().focusRequester(amountFocus),
             )
         }
+        val cross = state.cross.takeIf { isTransfer }
+        val whenRow: @Composable () -> Unit = {
+            WhenRow(
+                form.date,
+                form.time,
+                onDate = { pickingDate = true },
+                onTime = { pickingTime = true },
+                onClearTime = { actions.update { it.copy(time = null) } },
+            )
+        }
         GroupedListCard {
             if (isTransfer) {
                 row {
@@ -233,7 +246,7 @@ private fun EditorBody(state: EditorState, newCategory: NewCategory?, actions: E
                         if (FormError.AccountMissing in state.errors) stringResource(R.string.editor_error_account) else null,
                     ) { picker = Picker.Account }
                 }
-                row { SwapRow(enabled = form.toAccountId != null) { actions.update { it.swapped() } } }
+                row { SwapRow(enabled = form.toAccountId != null) { actions.update { it.swapped(crossCurrency = cross != null) } } }
                 row {
                     PickRow(
                         stringResource(R.string.editor_to), state.toAccounts.labelOf(form.toAccountId), stringResource(R.string.editor_choose),
@@ -264,15 +277,12 @@ private fun EditorBody(state: EditorState, newCategory: NewCategory?, actions: E
                 }
                 row { SwitchRow(stringResource(R.string.editor_split), null, form.splitLines != null) { on -> actions.update { if (on) it.splitOn() else it.splitOff() } } }
             }
-            row {
-                WhenRow(
-                    form.date,
-                    form.time,
-                    onDate = { pickingDate = true },
-                    onTime = { pickingTime = true },
-                    onClearTime = { actions.update { it.copy(time = null) } },
-                )
-            }
+            // Between two currencies, what arrives and its rate come right under the accounts; the date follows them.
+            if (cross == null) row { whenRow() }
+        }
+        if (cross != null) {
+            TransferCrossFields(state, cross, actions)
+            GroupedListCard { row { whenRow() } }
         }
         form.splitLines?.let { lines ->
             val total = (parseAmount(form.amount, currency) as? AmountInput.Valid)?.minor
@@ -336,6 +346,26 @@ private fun EditorBody(state: EditorState, newCategory: NewCategory?, actions: E
     }
     if (pickingDate) DatePickerStep(form.date, onPick = { date -> actions.update { it.copy(date = date) } }, onClose = { pickingDate = false })
     if (pickingTime) TimePickerStep(form.time, onPick = { time -> actions.update { it.copy(time = time) } }, onClose = { pickingTime = false })
+}
+
+/** The problems the amount received can have; they show under its field once a save has failed, as the amount sent's do. */
+private val ReceivedProblems = setOf(FormError.ReceivedMissing, FormError.ReceivedInvalid, FormError.ReceivedTooPrecise, FormError.ReceivedZero, FormError.ReceivedTooLarge)
+
+/**
+ * What a transfer between two currencies adds: the amount that arrives (with the rate the two amounts fix when one side is
+ * dollars) and, when neither side is, the stored rate with a way to set it by hand. The same pieces as the payment sheets.
+ */
+@Composable
+private fun TransferCrossFields(state: EditorState, cross: TransferCross, actions: EditorActions) {
+    val form = state.form
+    val shownIssue = cross.receivedIssue.takeIf { state.errors.any { it in ReceivedProblems } }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ReceivedAmount(form.received, cross.to, cross.rate(), shownIssue) { text -> actions.update { it.copy(received = text) } }
+        // The rate box belongs to its two accounts: another choice starts it afresh.
+        key(form.accountId, form.toAccountId) {
+            AccountRate(cross, form.date, R.string.transfer_rate_missing) { text -> actions.update { it.copy(rateTyped = text) } }
+        }
+    }
 }
 
 /**

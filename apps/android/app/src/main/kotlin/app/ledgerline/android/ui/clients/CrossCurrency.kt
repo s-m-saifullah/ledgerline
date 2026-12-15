@@ -51,6 +51,26 @@ data class CrossRate(val foreign: String, val rate: String) {
 }
 
 /**
+ * What the rate line and the rate box (`AccountRate`) read, so a payment sheet and the transfer form show the rate the
+ * same way: the currency the rate is for, whether one is needed (neither side is the base currency), what was typed, what
+ * the ledger stores and what follows from them.
+ */
+interface RateSource {
+    /** The currency the rate is for: base units per unit of it. */
+    val rateCurrency: String
+    val needsRate: Boolean
+    val rateTyped: String
+    val stored: StoredRate
+    val manualRate: String?
+    val rateTypedIssue: Boolean
+    val rateInUse: String?
+    val rateMissing: Boolean
+
+    /** What the amount the rate applies to is worth in the base currency (minor units), or null while it cannot be told. */
+    fun baseValue(): Long?
+}
+
+/**
  * What an account in another currency adds to a payment (the web's `needsReceived`): the amount that arrived in the
  * account's currency, and an optional tip in that same currency. The money settled stays in the service's currency.
  */
@@ -60,10 +80,12 @@ data class CrossCurrency(
     val received: String,
     val tip: String,
     /** The rate typed by hand, base currency first ("122.5" for 1 USD = 122.5 GBP); blank means use the stored one. */
-    val rateTyped: String = "",
+    override val rateTyped: String = "",
     /** What the ledger holds for the account's currency on the payment's date. */
-    val stored: StoredRate = StoredRate.Looking,
-) {
+    override val stored: StoredRate = StoredRate.Looking,
+) : RateSource {
+    override val rateCurrency: String get() = accountCurrency
+
     private val receivedInput: AmountInput get() = parseAmount(received, accountCurrency)
     private val tipInput: AmountInput get() = parseAmount(tip, accountCurrency)
 
@@ -80,22 +102,22 @@ data class CrossCurrency(
     val tipIssue: AmountIssue? get() = if (tip.isBlank()) null else tipInput.issue()
 
     /** Neither side is the base currency, so the entry's value in it comes from a rate (the web's `rateSettable`). */
-    val needsRate: Boolean get() = needsRate(itemCurrency, accountCurrency)
+    override val needsRate: Boolean get() = needsRate(itemCurrency, accountCurrency)
 
     /** The rate typed by hand as it is stored (base units per unit of the account's currency), or null. */
-    val manualRate: String? get() = if (needsRate) rateFromTyped(rateTyped) else null
+    override val manualRate: String? get() = if (needsRate) rateFromTyped(rateTyped) else null
 
     /** Something was typed for the rate that cannot be stored; saving waits until it is fixed or cleared. */
-    val rateTypedIssue: Boolean get() = needsRate && rateTyped.isNotBlank() && manualRate == null
+    override val rateTypedIssue: Boolean get() = needsRate && rateTyped.isNotBlank() && manualRate == null
 
     /** The rate the entry would be valued at: the one typed, else the stored one; null when there is none to use. */
-    val rateInUse: String? get() = if (!needsRate) null else manualRate ?: (stored as? StoredRate.Found)?.rate
+    override val rateInUse: String? get() = if (!needsRate) null else manualRate ?: (stored as? StoredRate.Found)?.rate
 
     /** The ledger holds no rate for this date and none was typed: the server would refuse, so the phone does not ask. */
-    val rateMissing: Boolean get() = needsRate && rateTyped.isBlank() && stored is StoredRate.Missing
+    override val rateMissing: Boolean get() = needsRate && rateTyped.isBlank() && stored is StoredRate.Missing
 
     /** What arrived, worth this much in the base currency (minor units) at [rateInUse], or null while either is not there. */
-    fun baseValue(): Long? {
+    override fun baseValue(): Long? {
         val rate = rateInUse ?: return null
         val arrived = receivedMinor ?: return null
         return try {

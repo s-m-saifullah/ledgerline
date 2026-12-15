@@ -159,9 +159,16 @@ object Overlay {
             transferId = change.entityId,
             unsent = true,
         )
+        // What arrives is in the receiving account's own currency when the two accounts differ.
+        val arrived = body["receivedAmount"] as? JsonObject
         return listOf(
             leg.copy(id = unsentLegId(change.entityId, "from"), accountId = body.text("fromAccountId")!!, amount = -amount),
-            leg.copy(id = unsentLegId(change.entityId, "to"), accountId = body.text("toAccountId")!!, amount = amount),
+            leg.copy(
+                id = unsentLegId(change.entityId, "to"),
+                accountId = body.text("toAccountId")!!,
+                amount = arrived?.getValue("amount")?.jsonPrimitive?.long ?: amount,
+                currency = arrived?.text("currency") ?: leg.currency,
+            ),
         )
     }
 

@@ -54,9 +54,10 @@ private fun state(
     saving: Boolean = false,
     tags: List<Choice> = app.ledgerline.android.ui.editor.tags,
     toAccounts: List<Choice> = accounts.filter { it.id != form.accountId },
+    cross: TransferCross? = null,
 ) = EditorState(
     isNew, form, if (isNew) EntryMode.entries else listOf(form.mode), accounts, toAccounts, categories, tags,
-    readOnly = readOnly, canDelete = !isNew, errors = errors, saving = saving,
+    readOnly = readOnly, canDelete = !isNew, errors = errors, saving = saving, cross = cross,
 )
 
 /** What the editor's controls report, as a log and the forms they asked for. */
@@ -185,9 +186,136 @@ class EditorContentTest {
     }
 
     @Test
-    fun aTransferWithNoOtherAccountInTheCurrencySaysSo() {
+    fun aTransferWithNoOtherAccountSaysSo() {
         show(state(form(EntryMode.Transfer), toAccounts = emptyList()))
-        compose.onNodeWithText("No other account in this currency.").assertExists()
+        compose.onNodeWithText("No other account to send to.").assertExists()
+    }
+
+    private val euroTransfer = form(EntryMode.Transfer).copy(toAccountId = "a3", amount = "50")
+    private val withEuros = toAccountsWithEuros()
+
+    private fun toAccountsWithEuros() = listOf(Choice("a2", "Cash", "USD"), Choice("a3", "Euros", "EUR"), Choice("a4", "Pounds", "GBP"))
+
+    private fun crossState(
+        form: EditorForm = euroTransfer,
+        cross: TransferCross? = TransferCross("USD", "EUR", form.amount, form.received, form.rateTyped),
+        errors: Set<FormError> = emptySet(),
+    ) = state(form, errors = errors, toAccounts = withEuros, cross = cross)
+
+    @Test
+    fun aTransferBetweenTwoCurrenciesAsksForWhatArrivesInTheReceivingCurrency() {
+        val taps = show(crossState())
+        compose.onNodeWithText("Amount received (EUR)").assertExists()
+        compose.onNode(hasSetTextAction() and hasText("Amount received (EUR)")).performTextReplacement("45.5")
+        assertEquals("45.5", taps.forms.last().received)
+    }
+
+    @Test
+    fun theDateRowIsShownOnceAndAfterWhatArrives() {
+        show(crossState())
+        compose.onAllNodesWithText("When").assertCountEquals(1)
+    }
+
+    @Test
+    fun noProblemIsSaidUnderWhatArrivesBeforeASaveHasFailed() {
+        show(crossState())
+        compose.onNodeWithText("Enter an amount.").assertDoesNotExist()
+    }
+
+    @Test
+    fun theRateBoxStartsAfreshWhenEitherAccountIsChosenAgain() {
+        val taps = show(poundState(app.ledgerline.android.ui.clients.StoredRate.Found("1.08", "2026-10-20")))
+        compose.onNodeWithText("Set the rate yourself").performClick()
+        compose.onNodeWithText("Use the stored rate").assertExists()
+        compose.runOnIdle { taps.shown = taps.shown.copy(toAccountId = "a5") }
+        compose.onNodeWithText("Set the rate yourself").assertExists()
+        compose.onNodeWithText("Use the stored rate").assertDoesNotExist()
+    }
+
+    @Test
+    fun aTransferInOneCurrencyAsksForNoReceivedAmountOrRate() {
+        show(state(form(EntryMode.Transfer).copy(toAccountId = "a2")))
+        compose.onNodeWithText("Amount received (USD)").assertDoesNotExist()
+        compose.onNodeWithText("Set the rate yourself").assertDoesNotExist()
+    }
+
+    @Test
+    fun anExpenseNeverShowsTheReceivedAmount() {
+        show(state(cross = TransferCross("USD", "EUR", "5", "")))
+        compose.onNodeWithText("Amount received (EUR)").assertDoesNotExist()
+    }
+
+    @Test
+    fun bothAmountsFixTheRateShownUnderWhatArrives() {
+        show(crossState(euroTransfer.copy(amount = "100.00", received = "89.15")))
+        compose.onNodeWithText("1 USD = 0.8915 EUR").assertExists()
+    }
+
+    @Test
+    fun noRateLineShowsBeforeWhatArrivedIsTyped() {
+        show(crossState())
+        compose.onAllNodesWithText("1 USD =", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun aProblemWithWhatArrivedIsSaidUnderIt() {
+        show(crossState(errors = setOf(FormError.ReceivedMissing)))
+        compose.onNodeWithText("Enter an amount.").assertExists()
+    }
+
+    @Test
+    fun whereOneSideIsDollarsThereIsNoWayToSetTheRate() {
+        show(crossState(euroTransfer.copy(amount = "100.00", received = "89.15")))
+        compose.onNodeWithText("Set the rate yourself").assertDoesNotExist()
+    }
+
+    private val poundTransfer = form(EntryMode.Transfer).copy(toAccountId = "a4", amount = "100.00", received = "86.00")
+
+    private fun poundState(stored: app.ledgerline.android.ui.clients.StoredRate, typed: String = "", errors: Set<FormError> = emptySet()) =
+        crossState(poundTransfer.copy(rateTyped = typed), TransferCross("EUR", "GBP", "100.00", "86.00", typed, stored), errors)
+
+    @Test
+    fun whereNeitherSideIsDollarsTheStoredRateShowsWithWhereItCameFromAndTheRateCanBeSetByHand() {
+        show(poundState(app.ledgerline.android.ui.clients.StoredRate.Found("1.08", "2026-10-20")))
+        compose.onNodeWithText("About $108.00 · 1 USD = 0.925926 EUR (rate from Oct 20, 2026)").assertExists()
+        compose.onNodeWithText("Set the rate yourself").assertExists()
+    }
+
+    @Test
+    fun settingTheRateByHandReportsWhatWasTypedAndUsingTheStoredOneClearsIt() {
+        val taps = show(poundState(app.ledgerline.android.ui.clients.StoredRate.Found("1.08", "2026-10-20")))
+        compose.onNodeWithText("Set the rate yourself").performClick()
+        compose.onNode(hasSetTextAction() and hasContentDescription("1 USD is worth (EUR)")).performTextReplacement("0.9")
+        assertEquals("0.9", taps.forms.last().rateTyped)
+        compose.onNodeWithText("Use the stored rate").performClick()
+        assertEquals("", taps.forms.last().rateTyped)
+    }
+
+    @Test
+    fun aMissingRateSaysSoForThisTransferAndWhatIsWrongWithATypedOneIsSaid() {
+        show(poundState(app.ledgerline.android.ui.clients.StoredRate.Missing, errors = setOf(FormError.RateMissing)))
+        compose.onNodeWithText("No EUR rate is stored for this date yet. Set one to save this transfer.").assertExists()
+    }
+
+    @Test
+    fun aRateThatCannotBeStoredIsSaidUnderTheRateBox() {
+        show(poundState(app.ledgerline.android.ui.clients.StoredRate.Found("1.08", null), typed = "abc"))
+        compose.onNodeWithText("Enter a positive amount such as 122.5.").assertExists()
+    }
+
+    @Test
+    fun theSwapKeepsEachFigureWithItsCurrencyWhenTheCurrenciesDiffer() {
+        val taps = show(crossState(euroTransfer.copy(amount = "100.00", received = "89.15", rateTyped = "")))
+        compose.onNodeWithContentDescription("Swap accounts").performClick()
+        val swapped = taps.forms.last()
+        assertEquals(listOf("89.15", "100.00", "a3", "a1"), listOf(swapped.amount, swapped.received, swapped.accountId, swapped.toAccountId))
+    }
+
+    @Test
+    fun theSwapOfAnOneCurrencyTransferLeavesTheAmountAlone() {
+        val taps = show(state(form(EntryMode.Transfer).copy(toAccountId = "a2", amount = "30")))
+        compose.onNodeWithContentDescription("Swap accounts").performClick()
+        assertEquals("30", taps.forms.last().amount)
     }
 
     @Test

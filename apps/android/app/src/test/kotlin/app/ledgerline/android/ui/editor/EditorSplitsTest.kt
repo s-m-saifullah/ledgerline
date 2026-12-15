@@ -79,6 +79,7 @@ class EditorSplitsTest {
     private lateinit var sync: SyncCoordinator
     private lateinit var writes: app.ledgerline.android.online.CategoryWrites
     private lateinit var tagWrites: app.ledgerline.android.online.TagWrites
+    private lateinit var rates: app.ledgerline.android.online.RateReads
     private val memory = FakeFormMemory()
     private val ledger = "ledger-a"
     private val clock = FakeWallClock(Instant.parse("2026-10-22T15:00:00Z"))
@@ -92,6 +93,7 @@ class EditorSplitsTest {
         database = memoryDatabase()
         outbox = outboxFor(database, clock)
         val session = SessionManager(FakeTokenProtector(), FakeClock())
+        rates = app.ledgerline.android.online.RateReads(app.ledgerline.android.online.OnlineReader(app.ledgerline.android.testing.FakeServerAddressStore(null), app.ledgerline.android.session.ClientsProvider(session), session))
         val writer = app.ledgerline.android.online.OnlineWriter(app.ledgerline.android.testing.FakeServerAddressStore(null), app.ledgerline.android.session.ClientsProvider(session), session)
         writes = app.ledgerline.android.online.CategoryWrites(writer, MirrorStore(database))
         tagWrites = app.ledgerline.android.online.TagWrites(writer, MirrorStore(database))
@@ -137,7 +139,7 @@ class EditorSplitsTest {
     private fun restarted(from: androidx.lifecycle.SavedStateHandle = handle) = androidx.lifecycle.SavedStateHandle(from.keys().associateWith { from.get<Any>(it) })
 
     private fun editor(saved: androidx.lifecycle.SavedStateHandle = androidx.lifecycle.SavedStateHandle()) =
-        EditorViewModel(database.reads(), database.dao(), LedgerView(database.reads(), database.dao(), database.outbox()), outbox, sync, memory, clock, writes, tagWrites, saved)
+        EditorViewModel(database.reads(), database.dao(), LedgerView(database.reads(), database.dao(), database.outbox()), outbox, sync, memory, clock, writes, tagWrites, rates, saved)
 
     private var sessions = 0
 

@@ -164,6 +164,18 @@ class OverlayTest {
     }
 
     @Test
+    fun aNewTransferBetweenTwoCurrenciesShowsWhatArrivesOnTheReceivingLeg() {
+        val shown = Overlay.apply(
+            emptyList(),
+            listOf(change("transfer.create", "t9", """{"fromAccountId":"euros","toAccountId":"pounds","amount":{"amount":10000,"currency":"EUR"},"receivedAmount":{"amount":8915,"currency":"GBP"},"date":"2026-10-22"}""")),
+        )
+        val from = shown.getValue(unsentLegId("t9", "from"))!!
+        val to = shown.getValue(unsentLegId("t9", "to"))!!
+        assertEquals(Triple("euros", -10_000L, "EUR"), Triple(from.accountId, from.amount, from.currency))
+        assertEquals(Triple("pounds", 8_915L, "GBP"), Triple(to.accountId, to.amount, to.currency))
+    }
+
+    @Test
     fun aTransferEditMovesBothLegsAndADeleteHidesThem() {
         val legs = listOf(
             mirrored("a", account = "checking", amount = -100, transferId = "t9", kind = "transfer"),
