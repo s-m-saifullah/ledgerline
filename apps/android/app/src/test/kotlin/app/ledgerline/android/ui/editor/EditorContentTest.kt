@@ -211,6 +211,28 @@ class EditorContentTest {
     }
 
     @Test
+    fun theDateRowIsShownOnceAndAfterWhatArrives() {
+        show(crossState())
+        compose.onAllNodesWithText("When").assertCountEquals(1)
+    }
+
+    @Test
+    fun noProblemIsSaidUnderWhatArrivesBeforeASaveHasFailed() {
+        show(crossState())
+        compose.onNodeWithText("Enter an amount.").assertDoesNotExist()
+    }
+
+    @Test
+    fun theRateBoxStartsAfreshWhenEitherAccountIsChosenAgain() {
+        val taps = show(poundState(app.ledgerline.android.ui.clients.StoredRate.Found("1.08", "2026-10-20")))
+        compose.onNodeWithText("Set the rate yourself").performClick()
+        compose.onNodeWithText("Use the stored rate").assertExists()
+        compose.runOnIdle { taps.shown = taps.shown.copy(toAccountId = "a5") }
+        compose.onNodeWithText("Set the rate yourself").assertExists()
+        compose.onNodeWithText("Use the stored rate").assertDoesNotExist()
+    }
+
+    @Test
     fun aTransferInOneCurrencyAsksForNoReceivedAmountOrRate() {
         show(state(form(EntryMode.Transfer).copy(toAccountId = "a2")))
         compose.onNodeWithText("Amount received (USD)").assertDoesNotExist()

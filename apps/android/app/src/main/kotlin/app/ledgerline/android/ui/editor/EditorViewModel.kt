@@ -251,7 +251,7 @@ class EditorViewModel @Inject constructor(
         }
         if (form.accountId != before.accountId && form.toAccountId == form.accountId) form = form.copy(toAccountId = null)
         // A rate typed by hand belonged to the old accounts.
-        if ((form.accountId != before.accountId || form.toAccountId != before.toAccountId) && form.rateTyped == before.rateTyped) form = form.copy(rateTyped = "")
+        if (form.accountId != before.accountId || form.toAccountId != before.toAccountId) form = form.copy(rateTyped = "")
         val next = stateFor(form, now.isNew, now.tags, now.readOnly, now.canDelete, now.facts).copy(errors = emptySet(), session = now.session)
         _state.value = next
         followRate(next)
@@ -514,7 +514,7 @@ class EditorViewModel @Inject constructor(
             else -> listOf(form.mode)
         }
         val toCurrency = accounts.find { it.id == form.toAccountId }?.currency
-        val cross = if (readOnly == null && form.mode == EntryMode.Transfer && fromCurrency != null && toCurrency != null && fromCurrency != toCurrency) {
+        val cross = if (readOnly == null && fromCurrency != null && toCurrency != null && fromCurrency != toCurrency) {
             val stored = rateAnswer.storedFor(RateKey(fromCurrency, form.date))
             TransferCross(fromCurrency, toCurrency, form.amount, form.received, form.rateTyped, stored)
         } else {

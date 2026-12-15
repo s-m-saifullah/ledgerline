@@ -67,7 +67,6 @@ data class TransferCross(
     fun rate(): CrossRate? {
         val sentNow = sentMinor ?: return null
         val receivedNow = receivedMinor ?: return null
-        if (sentNow <= 0 || receivedNow <= 0) return null
         return when {
             from == BaseCurrency && to != BaseCurrency -> CrossRate(to, deriveRate(sentNow, receivedNow, to, BaseCurrency))
             to == BaseCurrency && from != BaseCurrency -> CrossRate(from, deriveRate(receivedNow, sentNow, from, BaseCurrency))

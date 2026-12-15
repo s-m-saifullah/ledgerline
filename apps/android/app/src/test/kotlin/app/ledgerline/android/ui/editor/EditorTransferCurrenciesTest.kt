@@ -371,6 +371,38 @@ class EditorTransferCurrenciesTest {
         assertEquals(listOf(5_000L to "USD", 4_550L to "EUR"), state.facts!!.let { listOf(it.sent to it.sentCurrency, it.received to it.receivedCurrency) })
     }
 
+    @Test
+    fun aTransferThatIsOnlyShownAsFactsAsksForNoRateAndLooksNothingUp() = runBlocking {
+        harness.routeRates(mapOf(Today to "1.08"))
+        val vm = newTransfer(3, 4, amount = "100", received = "86", typedRate = "0.9")
+        vm.waitForStored()
+        vm.save()
+        vm.saved()
+        val transferId = rows().single().entityId
+        // What the first editor asked has been answered; from here nothing more may arrive.
+        while (!harness.quiet()) Unit
+        val before = harness.rateLookups().size
+        val shown = editor().opened(EditorTarget.Transfer(transferId))
+        assertEquals(ReadOnly.TransferExtras, shown.readOnly)
+        assertNull(shown.cross)
+        assertTrue(harness.quiet())
+        assertEquals(before, harness.rateLookups().size)
+    }
+
+    @Test
+    fun anEditorOpenedAgainOnTheSameTwoAccountsAndDateLooksTheRateUpAgain() = runBlocking {
+        harness.routeRates(mapOf(Today to "1.08"))
+        val vm = newTransfer(3, 4, amount = "100", received = "86")
+        vm.waitForStored()
+        vm.opened(EditorTarget.New())
+        vm.update { it.copy(mode = EntryMode.Transfer, accountId = id(3), amount = "100") }
+        vm.update { it.copy(toAccountId = id(4)) }
+        assertEquals(StoredRate.Looking, vm.stored())
+        vm.waitForStored()
+        assertEquals(StoredRate.Found("1.08", "2026-11-07"), vm.stored())
+        assertEquals(2, harness.rateLookups().size)
+    }
+
     // A rejected one, corrected.
     @Test
     fun aRejectedTransferBetweenTwoCurrenciesComesBackToBeCorrectedWithWhatArrivedAndTheRate() = runBlocking {
@@ -385,6 +417,8 @@ class EditorTransferCurrenciesTest {
         assertEquals("86.00", state.form.received)
         assertEquals("0.9", state.form.rateTyped)
         assertNotNull(state.cross)
+        // The rate is looked up as the corrected transfer opens, as it is for a new one.
+        harness.until { vm.stored() is StoredRate.Found }
         vm.update { it.copy(received = "87.00") }
         vm.save()
         assertTrue(vm.saved().done)
@@ -403,6 +437,16 @@ class EditorTransferCurrenciesTest {
         val state = editor().opened(EditorTarget.Fix(created))
         assertEquals("45.00", state.form.received)
         assertEquals("", state.form.rateTyped)
+    }
+
+    @Test
+    fun aRejectedTransferInOneCurrencyComesBackWithNoAmountReceived() = runBlocking {
+        val values = TransferValues(id(1), id(2), 5_000, "USD", Today, null, null)
+        val created = outbox.createTransfer(Ledger, transferBody(values))
+        outbox.settle(Ledger, outbox.takeBatch(Ledger), listOf(rejected(created)))
+        val state = editor().opened(EditorTarget.Fix(created))
+        assertEquals("", state.form.received)
+        assertNull(state.cross)
     }
 
     // Android ending the app.
