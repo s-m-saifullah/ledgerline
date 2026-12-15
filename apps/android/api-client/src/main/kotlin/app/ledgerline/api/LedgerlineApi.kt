@@ -242,6 +242,48 @@ interface LedgerlineApi {
         @Body body: ExpectedVersion,
     )
 
+    /** Adding a client: one idempotent write; the server answers 201 with the client. */
+    @POST("api/v1/ledgers/{ledgerId}/contacts")
+    suspend fun createContact(
+        @Path("ledgerId") ledgerId: String,
+        @Header("Idempotency-Key") key: String,
+        @Body body: CreateContact,
+    ): Contact
+
+    /** Editing a client: one idempotent write with the version the phone held; the server answers 200 with the client. */
+    @PATCH("api/v1/ledgers/{ledgerId}/contacts/{contactId}")
+    suspend fun updateContact(
+        @Path("ledgerId") ledgerId: String,
+        @Path("contactId") contactId: String,
+        @Header("Idempotency-Key") key: String,
+        @Body body: UpdateContact,
+    ): Contact
+
+    @POST("api/v1/ledgers/{ledgerId}/contacts/{contactId}/archive")
+    suspend fun archiveContact(
+        @Path("ledgerId") ledgerId: String,
+        @Path("contactId") contactId: String,
+        @Header("Idempotency-Key") key: String,
+        @Body body: ExpectedVersion,
+    ): Contact
+
+    @POST("api/v1/ledgers/{ledgerId}/contacts/{contactId}/unarchive")
+    suspend fun unarchiveContact(
+        @Path("ledgerId") ledgerId: String,
+        @Path("contactId") contactId: String,
+        @Header("Idempotency-Key") key: String,
+        @Body body: ExpectedVersion,
+    ): Contact
+
+    /** Deleting a client (a soft delete); the server answers 204, and refuses (409) while the client has services or a loan record. */
+    @HTTP(method = "DELETE", path = "api/v1/ledgers/{ledgerId}/contacts/{contactId}", hasBody = true)
+    suspend fun deleteContact(
+        @Path("ledgerId") ledgerId: String,
+        @Path("contactId") contactId: String,
+        @Header("Idempotency-Key") key: String,
+        @Body body: ExpectedVersion,
+    )
+
     /** Logging a service for a client (ADR 0050, slice 5): one idempotent write; the server answers 201 with the service. */
     @POST("api/v1/ledgers/{ledgerId}/receivables")
     suspend fun createService(

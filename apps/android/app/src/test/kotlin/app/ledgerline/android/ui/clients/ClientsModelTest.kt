@@ -32,6 +32,27 @@ class ClientsModelTest {
     }
 
     @Test
+    fun archivedShowsOnlyTheArchivedClientsWhateverTheyOwe() {
+        val owing = contact("Fay", owed = 900, archived = true)
+        assertEquals(listOf("Fay", "Eve"), visibleClients(all + owing, ClientFilter.Archived).map { it.name })
+        assertEquals(emptyList<String>(), visibleClients(listOf(ada, settled), ClientFilter.Archived).map { it.name })
+    }
+
+    @Test
+    fun theArchivedChipShowsWhileSomeoneLoadedIsArchived() {
+        assertTrue(showsArchivedChip(ClientFilter.Open, all))
+        assertFalse(showsArchivedChip(ClientFilter.Open, listOf(ada, settled)))
+        assertFalse(showsArchivedChip(ClientFilter.Open, emptyList()))
+    }
+
+    @Test
+    fun theArchivedChipStaysWhileItIsTheChosenOneEvenWithNoArchivedClientLoaded() {
+        // A search that finds no archived client, or the last one unarchived, must not make the chip jump away.
+        assertTrue(showsArchivedChip(ClientFilter.Archived, listOf(ada)))
+        assertTrue(showsArchivedChip(ClientFilter.Archived, emptyList()))
+    }
+
+    @Test
     fun theOrderIgnoresCapitalLettersForEqualDebts() {
         val list = listOf(contact("Zed", owed = 100), contact("amy", owed = 100))
         assertEquals(listOf("amy", "Zed"), visibleClients(list, ClientFilter.Open).map { it.name })

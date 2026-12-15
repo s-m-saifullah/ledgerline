@@ -33,6 +33,7 @@ internal fun contact(
     balances: List<Money>? = null,
     unconverted: List<String> = emptyList(),
     paid: Long = 0,
+    version: Int = 1,
 ) = Contact(
     name = name,
     phone = phone,
@@ -43,7 +44,7 @@ internal fun contact(
     origin = origin,
     id = id,
     ledgerId = "ledger-a",
-    version = 1,
+    version = version,
     archivedAt = if (archived) Stamp else null,
     openBalance = usd(owed),
     openBalances = balances ?: if (owed > 0) listOf(usd(owed)) else emptyList(),

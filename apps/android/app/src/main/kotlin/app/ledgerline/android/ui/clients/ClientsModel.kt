@@ -14,8 +14,8 @@ import java.time.temporal.ChronoUnit
  * history's lines are batched. The screens only draw the answers.
  */
 
-/** Open: clients who are not archived and owe something. Settled: clients who owe nothing. All: everyone. */
-enum class ClientFilter { Open, Settled, All }
+/** Open: clients who are not archived and owe something. Settled: clients who owe nothing. All: everyone. Archived: the archived ones. */
+enum class ClientFilter { Open, Settled, All, Archived }
 
 /** A client owes when something on their open balance is above zero. */
 fun owes(client: Contact): Boolean = client.openBalance.amount > 0
@@ -24,7 +24,11 @@ fun matches(client: Contact, filter: ClientFilter): Boolean = when (filter) {
     ClientFilter.Open -> client.archivedAt == null && owes(client)
     ClientFilter.Settled -> !owes(client)
     ClientFilter.All -> true
+    ClientFilter.Archived -> client.archivedAt != null
 }
+
+/** The Archived chip shows while someone loaded is archived, and while it is the chosen one (so a search never makes it jump away). */
+fun showsArchivedChip(chosen: ClientFilter, loaded: List<Contact>): Boolean = chosen == ClientFilter.Archived || loaded.any { it.archivedAt != null }
 
 /** The clients [filter] shows, those who owe the most first and then by name. */
 fun visibleClients(clients: List<Contact>, filter: ClientFilter): List<Contact> =

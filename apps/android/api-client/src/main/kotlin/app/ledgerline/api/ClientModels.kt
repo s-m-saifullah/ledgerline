@@ -33,6 +33,33 @@ data class Contact(
     val paidThisMonth: PaidThisMonth,
 )
 
+/**
+ * `POST /ledgers/{ledgerId}/contacts`: a client. The [origin] is left out, which means a client (a person added for loans is made
+ * on the Loans screen). A detail that is empty is left out and saved as nothing.
+ */
+@Serializable
+data class CreateContact(
+    val name: String,
+    val phone: String? = null,
+    val email: String? = null,
+    val note: String? = null,
+    val origin: String? = null,
+)
+
+/**
+ * `PATCH /ledgers/{ledgerId}/contacts/{contactId}`: unlike an account's edit, the server takes every detail again, so the three
+ * optional ones have no defaults and an empty one is written as an explicit `null` (which clears it). [expectedVersion] is the
+ * version the phone held.
+ */
+@Serializable
+data class UpdateContact(
+    val name: String,
+    val phone: String?,
+    val email: String?,
+    val note: String?,
+    val expectedVersion: Int,
+)
+
 /** What a client paid in one month: [base] in the base currency as saved with each payment, [amounts] per service currency. */
 @Serializable
 data class PaidThisMonth(val base: Money, val amounts: List<Money>)

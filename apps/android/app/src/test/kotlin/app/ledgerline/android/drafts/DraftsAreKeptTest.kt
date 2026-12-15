@@ -20,6 +20,7 @@ class DraftsAreKeptTest {
         "ui/clients/RecordPaymentViewModel.kt",
         "ui/clients/RecordReceiptViewModel.kt",
         "ui/clients/LogServiceViewModel.kt",
+        "ui/clients/ClientFormViewModel.kt",
         "ui/loans/RecordLoanViewModel.kt",
     )
 
