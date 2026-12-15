@@ -1,5 +1,6 @@
 package app.ledgerline.android.ui.clients
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,14 +44,19 @@ import app.ledgerline.android.ui.privacy.spokenWhenPrivate
 
 /** What arrived in the account (its own currency's decimals), with the rate sentence under it once both amounts are valid. */
 @Composable
-internal fun ReceivedAmount(cross: CrossCurrency, rate: CrossRate?, shownIssue: AmountIssue?, onChange: (String) -> Unit) {
+internal fun ReceivedAmount(cross: CrossCurrency, rate: CrossRate?, shownIssue: AmountIssue?, onChange: (String) -> Unit) =
+    ReceivedAmount(cross.received, cross.accountCurrency, rate, shownIssue, onChange)
+
+/** The same for any screen that has an amount arriving in [currency] (the transfer form uses it too). */
+@Composable
+internal fun ReceivedAmount(value: String, currency: String, rate: CrossRate?, shownIssue: AmountIssue?, onChange: (String) -> Unit) {
     val inset = Modifier.padding(horizontal = ScreenMargin)
     AmountField(
-        value = cross.received,
+        value = value,
         onValueChange = onChange,
-        digits = currencyDigits(cross.accountCurrency),
+        digits = currencyDigits(currency),
         centsFirst = LocalCentsFirst.current,
-        label = stringResource(R.string.payment_received, cross.accountCurrency),
+        label = stringResource(R.string.payment_received, currency),
         modifier = Modifier.fillMaxWidth().then(inset),
         isError = shownIssue != null,
         supportingText = shownIssue?.let { stringResource(it.messageRes()) },
@@ -82,10 +88,10 @@ internal fun TipAmount(cross: CrossCurrency, invalid: Boolean, onChange: (String
  * drops it. Opening the field shows the rate in use, which is not a change until the person types.
  */
 @Composable
-internal fun AccountRate(cross: CrossCurrency, date: String, onTyped: (String) -> Unit) {
+internal fun AccountRate(cross: RateSource, date: String, @StringRes missingRes: Int = R.string.payment_rate_missing, onTyped: (String) -> Unit) {
     if (!cross.needsRate) return
     val inset = Modifier.padding(horizontal = ScreenMargin)
-    val account = cross.accountCurrency
+    val account = cross.rateCurrency
     var editing by remember(account) { mutableStateOf(cross.rateTyped.isNotEmpty()) }
     var text by remember(account) { mutableStateOf(cross.rateTyped) }
     val rate = cross.rateInUse
@@ -107,7 +113,7 @@ internal fun AccountRate(cross: CrossCurrency, date: String, onTyped: (String) -
                 stringResource(R.string.payment_rate_about, about.text) + " · " + sentence
             } ?: sentence
         }
-        missing -> stringResource(R.string.payment_rate_missing, account)
+        missing -> stringResource(missingRes, account)
         stored == StoredRate.Unavailable -> stringResource(R.string.payment_rate_unavailable)
         else -> stringResource(R.string.payment_rate_looking)
     }

@@ -76,6 +76,7 @@ class EditorViewModelTest {
     private lateinit var sync: SyncCoordinator
     private lateinit var writes: app.ledgerline.android.online.CategoryWrites
     private lateinit var tagWrites: app.ledgerline.android.online.TagWrites
+    private lateinit var rates: app.ledgerline.android.online.RateReads
     private val memory = FakeFormMemory()
     private val ledger = "ledger-a"
     private val clock = FakeWallClock(Instant.parse("2026-10-22T15:00:00Z"))
@@ -89,6 +90,7 @@ class EditorViewModelTest {
         database = memoryDatabase()
         outbox = outboxFor(database, clock)
         val session = SessionManager(FakeTokenProtector(), FakeClock())
+        rates = app.ledgerline.android.online.RateReads(app.ledgerline.android.online.OnlineReader(app.ledgerline.android.testing.FakeServerAddressStore(null), app.ledgerline.android.session.ClientsProvider(session), session))
         writes = app.ledgerline.android.online.CategoryWrites(
             app.ledgerline.android.online.OnlineWriter(app.ledgerline.android.testing.FakeServerAddressStore(null), app.ledgerline.android.session.ClientsProvider(session), session),
             MirrorStore(database),
@@ -143,7 +145,7 @@ class EditorViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun editor(saved: androidx.lifecycle.SavedStateHandle = androidx.lifecycle.SavedStateHandle()) = EditorViewModel(database.reads(), database.dao(), LedgerView(database.reads(), database.dao(), database.outbox()), outbox, sync, memory, clock, writes, tagWrites, saved)
+    private fun editor(saved: androidx.lifecycle.SavedStateHandle = androidx.lifecycle.SavedStateHandle()) = EditorViewModel(database.reads(), database.dao(), LedgerView(database.reads(), database.dao(), database.outbox()), outbox, sync, memory, clock, writes, tagWrites, rates, saved)
 
     private var sessions = 0
 
@@ -412,11 +414,11 @@ class EditorViewModelTest {
     }
 
     @Test
-    fun aNewTransferOffersOnlyOtherAccountsInTheSameCurrency() = runBlocking {
+    fun aNewTransferOffersEveryOtherUsableAccountAndOneInTheSameCurrencyNeedsNoMore() = runBlocking {
         val vm = editor()
         vm.opened(EditorTarget.New())
         vm.update { it.copy(mode = EntryMode.Transfer, accountId = id(1), amount = "50", note = "rent") }
-        assertEquals(listOf("Cash"), vm.state.value!!.toAccounts.map { it.label })
+        assertEquals(listOf("Cash", "Yen"), vm.state.value!!.toAccounts.map { it.label })
         vm.save()
         assertEquals(setOf(FormError.ToAccountMissing), vm.saved().errors)
         vm.update { it.copy(toAccountId = id(2)) }

@@ -51,6 +51,10 @@ enum class ReadOnly { Linked, TransferExtras, Gone }
 enum class FormError {
     AmountMissing, AmountInvalid, AmountTooPrecise, AmountZero, AmountTooLarge,
     AccountMissing, ToAccountMissing, SameAccount, CategoryMissing, SplitsInvalid, CouldNotSave,
+    /** A transfer between two currencies: the amount received (the same five problems as the amount sent). */
+    ReceivedMissing, ReceivedInvalid, ReceivedTooPrecise, ReceivedZero, ReceivedTooLarge,
+    /** A rate typed that cannot be stored, or none stored for the date and none typed. */
+    RateInvalid, RateMissing,
 }
 
 /**
@@ -102,6 +106,10 @@ data class EditorForm(
     val pending: Boolean = false,
     /** The lines of a split entry, or null when it has one category. [categoryId] is kept while split is on, for when it is switched off. */
     val splitLines: List<SplitLine>? = null,
+    /** A transfer between two currencies: the amount that arrives, typed in the receiving account's currency. */
+    val received: String = "",
+    /** A transfer whose accounts are both outside the base currency: the rate typed by hand, base currency first. */
+    val rateTyped: String = "",
 )
 
 /** Split on: two lines, the first in the entry's category. Nothing changes when it is on already. */
@@ -126,8 +134,15 @@ fun EditorForm.removeLine(index: Int): EditorForm =
 fun EditorForm.setLine(index: Int, change: (SplitLine) -> SplitLine): EditorForm =
     splitLines?.let { lines -> copy(splitLines = lines.mapIndexed { i, line -> if (i == index) change(line) else line }) } ?: this
 
-/** The form with From and To exchanged: a transfer's swap button. */
-fun EditorForm.swapped() = copy(accountId = toAccountId, toAccountId = accountId)
+/** The form with From and To exchanged: a transfer's swap button. Between two currencies the two amounts change places too. */
+fun EditorForm.swapped(crossCurrency: Boolean = false) = copy(
+    accountId = toAccountId,
+    toAccountId = accountId,
+    // Each figure stays with its own currency; a rate typed by hand belonged to the old way round.
+    amount = if (crossCurrency) received else amount,
+    received = if (crossCurrency) amount else received,
+    rateTyped = "",
+)
 
 /** A transfer the phone shows but does not edit (it has a fee, a bonus or two currencies), as plain facts. */
 data class TransferFacts(
@@ -164,6 +179,8 @@ data class EditorState(
     val session: String = "",
     /** Every tag of the ledger, archived ones too, to tell whether a typed name is taken. */
     val knownTags: List<Choice> = emptyList(),
+    /** A transfer between two currencies: what the form adds for it; null for everything else. */
+    val cross: TransferCross? = null,
 )
 
 /** The inline "New category" box under the Category field (the web's quick add). Null in the view model while it is closed. */

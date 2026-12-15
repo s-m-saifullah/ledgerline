@@ -9,6 +9,7 @@ import app.ledgerline.android.mirror.CategoryRow
 import app.ledgerline.android.mirror.MirrorDao
 import app.ledgerline.android.mirror.MirrorReads
 import app.ledgerline.android.online.CategoryWrites
+import app.ledgerline.android.online.RateReads
 import app.ledgerline.android.online.TagWrites
 import app.ledgerline.android.online.WriteError
 import app.ledgerline.android.online.WriteKeys
@@ -23,7 +24,12 @@ import app.ledgerline.android.overlay.ShownEntry
 import app.ledgerline.android.succeeded
 import app.ledgerline.android.sync.SyncCoordinator
 import app.ledgerline.android.ui.clients.BaseCurrency
+import app.ledgerline.android.ui.clients.RateAnswer
+import app.ledgerline.android.ui.clients.RateFollower
+import app.ledgerline.android.ui.clients.RateKey
+import app.ledgerline.android.ui.clients.storedFor
 import app.ledgerline.android.ui.design.Choice
+import app.ledgerline.api.ApiJson
 import app.ledgerline.api.CreateCategory
 import app.ledgerline.api.CreateTag
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -36,6 +42,9 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.time.ZoneId
 import javax.inject.Inject
 
@@ -61,6 +70,7 @@ class EditorViewModel @Inject constructor(
     private val clock: WallClock,
     private val categoryWrites: CategoryWrites,
     private val tagWrites: TagWrites,
+    private val rates: RateReads,
     saved: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
     private val _state = MutableStateFlow<EditorState?>(null)
@@ -95,6 +105,11 @@ class EditorViewModel @Inject constructor(
     private var currentTo: ShownEntry? = null
     private var fixRow: OutboxRow? = null
 
+    /** A transfer between two currencies where neither is dollars asks the server for the stored rate of the sent currency. */
+    private val follower = RateFollower(viewModelScope, rates)
+    private var followed: RateKey? = null
+    private var rateAnswer: RateAnswer? = null
+
     /**
      * Opens the editor for [target]. The view model outlives one opening (it belongs to the activity), so each
      * opening has its own [session]: a new one starts from scratch, and the same one (a rotation) keeps the form.
@@ -111,11 +126,16 @@ class EditorViewModel @Inject constructor(
         current = null
         currentTo = null
         fixRow = null
+        follower.stop()
+        followed = null
+        rateAnswer = null
         this.target = target
         loading = viewModelScope.launch {
             val loaded = load(target)
             val kept = restored?.takeIf { it.session == session && it.ledgerId == ledgerId && loaded.readOnly == null }
-            _state.value = (if (kept != null) stateFor(kept.form, loaded.isNew, loaded.tags, loaded.readOnly, loaded.canDelete) else loaded).copy(session = session)
+            val shown = (if (kept != null) stateFor(kept.form, loaded.isNew, loaded.tags, loaded.readOnly, loaded.canDelete) else loaded).copy(session = session)
+            _state.value = shown
+            followRate(shown)
         }
     }
 
@@ -200,8 +220,10 @@ class EditorViewModel @Inject constructor(
                     val to = fixed.find { it.amount > 0 } ?: return gone()
                     // A rejected change to a transfer the phone only tags is tried again as the same tags-only change.
                     val tagsOnly = row.action != "create" && transferReadOnly(from, to) == ReadOnly.TransferExtras
+                    // A rate the owner typed went into the body as the stored inverse; it comes back the way it was typed.
+                    val typedRate = ApiJson.parseToJsonElement(row.body).jsonObject["fxRate"]?.jsonPrimitive?.contentOrNull?.let { invertRate(it) }.orEmpty()
                     stateFor(
-                        transferForm(from, to), isNew = row.action == "create", tags = tagChoices(from.tagIds),
+                        transferForm(from, to, typedRate), isNew = row.action == "create", tags = tagChoices(from.tagIds),
                         readOnly = ReadOnly.TransferExtras.takeIf { tagsOnly },
                         facts = if (tagsOnly) factsOf(from, to, current?.tagIds.orEmpty()) else null,
                     )
@@ -228,7 +250,23 @@ class EditorViewModel @Inject constructor(
             )
         }
         if (form.accountId != before.accountId && form.toAccountId == form.accountId) form = form.copy(toAccountId = null)
-        _state.value = stateFor(form, now.isNew, now.tags, now.readOnly, now.canDelete, now.facts).copy(errors = emptySet(), session = now.session)
+        // A rate typed by hand belonged to the old accounts.
+        if ((form.accountId != before.accountId || form.toAccountId != before.toAccountId) && form.rateTyped == before.rateTyped) form = form.copy(rateTyped = "")
+        val next = stateFor(form, now.isNew, now.tags, now.readOnly, now.canDelete, now.facts).copy(errors = emptySet(), session = now.session)
+        _state.value = next
+        followRate(next)
+    }
+
+    /** Asks for the stored rate when the form needs one and has not asked for this currency and date yet. */
+    private fun followRate(shown: EditorState) {
+        val key = shown.cross?.takeIf { it.needsRate }?.let { RateKey(it.from, shown.form.date) }
+        if (key == followed) return
+        followed = key
+        follower.follow(ledgerId, key) { answer ->
+            rateAnswer = answer
+            // Only the rate line changes; what is being typed is read again, so nothing typed meanwhile is lost.
+            _state.value = _state.value?.let { latest -> latest.copy(cross = latest.cross?.copy(stored = answer.storedFor(RateKey(latest.cross.from, latest.form.date)))) }
+        }
     }
 
     /** Opens or closes the inline "New category" box (an expense or an income; a transfer has no category). */
@@ -341,6 +379,11 @@ class EditorViewModel @Inject constructor(
         if (form.mode == EntryMode.Transfer) {
             if (form.toAccountId == null) errors += FormError.ToAccountMissing
             if (form.toAccountId != null && form.toAccountId == form.accountId) errors += FormError.SameAccount
+            // Two currencies: what arrives is needed, and a rate has to be there where neither side is dollars (the web's rules).
+            now.cross?.let { cross ->
+                cross.receivedIssue?.let { errors += it.receivedProblem() }
+                if (cross.rateTypedIssue) errors += FormError.RateInvalid else if (cross.rateMissing) errors += FormError.RateMissing
+            }
         }
         if (errors.isNotEmpty() || minor == null || account == null) {
             _state.value = now.copy(errors = errors)
@@ -348,7 +391,7 @@ class EditorViewModel @Inject constructor(
         }
         _state.value = now.copy(saving = true, errors = emptySet())
         viewModelScope.launch {
-            val saved = succeeded { write(form, account, currency, minor, split?.values) }
+            val saved = succeeded { write(form, account, currency, minor, split?.values, now.cross) }
             finish(if (saved) {
                 // A split has no category of its own: the one used last stays the default.
                 memory.remember(account.id, form.mode.kind(), if (form.splitLines == null) form.categoryId else memory.category(form.mode.kind()))
@@ -405,18 +448,21 @@ class EditorViewModel @Inject constructor(
     }
 
     /** A corrected rejected change replaces it in one step: if the new one cannot be queued, the rejected one stays. */
-    private suspend fun write(form: EditorForm, account: AccountRow, currency: String, minor: Long, splits: List<SplitValues>?) {
+    private suspend fun write(form: EditorForm, account: AccountRow, currency: String, minor: Long, splits: List<SplitValues>?, cross: TransferCross?) {
         val fix = fixRow
-        if (fix == null) queue(form, account, currency, minor, splits, null) else outbox.replaceRejected(fix.id) { queue(form, account, currency, minor, splits, fix) }
+        if (fix == null) queue(form, account, currency, minor, splits, cross, null) else outbox.replaceRejected(fix.id) { queue(form, account, currency, minor, splits, cross, fix) }
     }
 
-    private suspend fun queue(form: EditorForm, account: AccountRow, currency: String, minor: Long, splits: List<SplitValues>?, fix: OutboxRow?) {
+    private suspend fun queue(form: EditorForm, account: AccountRow, currency: String, minor: Long, splits: List<SplitValues>?, cross: TransferCross?, fix: OutboxRow?) {
         val isTransfer = form.mode == EntryMode.Transfer
         val creating = target is EditorTarget.New || fix?.action == "create"
         val payee = form.payee.trim().ifEmpty { null }
         val note = form.note.trim().ifEmpty { null }
         if (isTransfer) {
-            val values = TransferValues(account.id, form.toAccountId!!, minor, currency, form.date, form.time, note, form.tagIds)
+            val values = TransferValues(
+                account.id, form.toAccountId!!, minor, currency, form.date, form.time, note, form.tagIds,
+                receivedAmount = cross?.receivedMinor, receivedCurrency = cross?.to, fxRate = cross?.manualRate,
+            )
             if (creating) {
                 outbox.createTransfer(ledgerId, transferBody(values))
             } else {
@@ -458,7 +504,7 @@ class EditorViewModel @Inject constructor(
             .map { Choice(it.id, it.name, it.currency) }
         val fromCurrency = accounts.find { it.id == form.accountId }?.currency
         val toChoices = accounts
-            .filter { (it.usable() || it.id == form.toAccountId) && it.id != form.accountId && it.currency == fromCurrency }
+            .filter { (it.usable() || it.id == form.toAccountId) && it.id != form.accountId && (isNew || it.currency == fromCurrency) }
             .sortedBy { it.name.lowercase() }
             .map { Choice(it.id, it.name, it.currency) }
         val categoryChoices = categoryChoices(categories, form.mode.kind(), form.categoryId, alsoSelected = form.splitLines.orEmpty().mapNotNull { it.categoryId })
@@ -467,7 +513,14 @@ class EditorViewModel @Inject constructor(
             editingEntry -> listOf(EntryMode.Expense, EntryMode.Income)
             else -> listOf(form.mode)
         }
-        return EditorState(isNew, form, modes, accountChoices, toChoices, categoryChoices, tags, readOnly, canDelete, facts, knownTags = knownTags)
+        val toCurrency = accounts.find { it.id == form.toAccountId }?.currency
+        val cross = if (readOnly == null && form.mode == EntryMode.Transfer && fromCurrency != null && toCurrency != null && fromCurrency != toCurrency) {
+            val stored = rateAnswer.storedFor(RateKey(fromCurrency, form.date))
+            TransferCross(fromCurrency, toCurrency, form.amount, form.received, form.rateTyped, stored)
+        } else {
+            null
+        }
+        return EditorState(isNew, form, modes, accountChoices, toChoices, categoryChoices, tags, readOnly, canDelete, facts, knownTags = knownTags, cross = cross)
     }
 
     private fun gone() = EditorState(
@@ -492,9 +545,11 @@ class EditorViewModel @Inject constructor(
         splitLines = entry.splits.takeIf { entry.isSplit }?.let { splitLinesOf(it, entry.currency) },
     )
 
-    private fun transferForm(from: ShownEntry, to: ShownEntry) = EditorForm(
+    private fun transferForm(from: ShownEntry, to: ShownEntry, typedRate: String = "") = EditorForm(
         mode = EntryMode.Transfer,
         amount = amountText(-from.amount, from.currency),
+        received = if (to.currency != from.currency) amountText(to.amount, to.currency) else "",
+        rateTyped = typedRate,
         accountId = from.accountId,
         toAccountId = to.accountId,
         categoryId = null,

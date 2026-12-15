@@ -71,6 +71,38 @@ class BodiesTest {
     }
 
     @Test
+    fun aTransferBetweenTwoCurrenciesSendsWhatArrivesRightAfterTheAmount() {
+        val values = TransferValues("a1", "a2", 10_000, "EUR", "2026-10-22", null, null, receivedAmount = 8_915, receivedCurrency = "GBP")
+        assertEquals(
+            """{"fromAccountId":"a1","toAccountId":"a2","amount":{"amount":10000,"currency":"EUR"},"receivedAmount":{"amount":8915,"currency":"GBP"},"date":"2026-10-22","time":null,"note":null}""",
+            transferBody(values).toString(),
+        )
+    }
+
+    @Test
+    fun aRateTypedByHandIsSentAfterWhatArrivesAndNeverOtherwise() {
+        val values = TransferValues("a1", "a2", 10_000, "EUR", "2026-10-22", null, null, receivedAmount = 8_915, receivedCurrency = "GBP", fxRate = "1.1111111111")
+        assertEquals(
+            """{"fromAccountId":"a1","toAccountId":"a2","amount":{"amount":10000,"currency":"EUR"},"receivedAmount":{"amount":8915,"currency":"GBP"},"fxRate":"1.1111111111","date":"2026-10-22","time":null,"note":null}""",
+            transferBody(values).toString(),
+        )
+        assertTrue(!transferBody(values.copy(fxRate = null)).toString().contains("fxRate"))
+    }
+
+    @Test
+    fun aTransferInOneCurrencyHasNoReceivedAmountOrRate() {
+        val body = transferBody(TransferValues("a1", "a2", 5_000, "USD", "2026-10-22", null, null)).toString()
+        assertTrue(!body.contains("receivedAmount"))
+        assertTrue(!body.contains("fxRate"))
+    }
+
+    @Test
+    fun anUpdateOfATransferBetweenTwoCurrenciesCarriesTheSameFields() {
+        val values = TransferValues("a1", "a2", 10_000, "EUR", "2026-10-22", null, null, tagIds = listOf("t1"), receivedAmount = 8_915, receivedCurrency = "GBP")
+        assertTrue(transferBody(values, includeTags = true).toString().contains(""""receivedAmount":{"amount":8915,"currency":"GBP"}"""))
+    }
+
+    @Test
     fun anUpdateLeavesTheTagsOutToKeepThemOrSendsAnEmptyListToClearThem() {
         val values = TransferValues("a1", "a2", 5_000, "USD", "2026-10-22", null, null, tagIds = listOf("t1"))
         assertTrue(!transferBody(values, includeTags = false).toString().contains("tagIds"))
