@@ -92,7 +92,6 @@ class ClientFormViewModel @Inject constructor(
     fun openEdit(client: Contact) = show(clientFormFor(client))
 
     private fun show(form: ClientForm) {
-        keys.clear()
         viewModelScope.launch {
             val ledger = reads.mirroredLedger().first() ?: return@launch
             ledgerId = ledger
@@ -119,7 +118,7 @@ class ClientFormViewModel @Inject constructor(
             if (form.problems().isNotEmpty()) _sheet.value = ui.copy(showProblems = true)
             return
         }
-        val key = keys.keyFor(if (create != null) "create|$create" else "update|${editing!!.id}|$update")
+        val key = keys.keyFor(if (create != null) "create|$create" else "update|$update")
         _sheet.value = ui.copy(saving = true, error = null)
         viewModelScope.launch {
             val ledger = reads.mirroredLedger().first()

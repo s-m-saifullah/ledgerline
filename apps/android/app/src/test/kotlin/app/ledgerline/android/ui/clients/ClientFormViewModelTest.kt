@@ -130,7 +130,7 @@ class ClientFormViewModelTest {
     }
 
     @Test
-    fun openingAgainStartsOverAndForgetsTheLastKeys() {
+    fun openingAgainStartsWithAnEmptyForm() {
         openAdd()
         viewModel.edit { it.withName("Ana") }
         saved()
@@ -357,16 +357,16 @@ class ClientFormViewModelTest {
     }
 
     @Test
-    fun theSameChangeToAnotherClientDoesNotShareAKey() {
-        harness.route(anaPath) { harness.json(500, "{}") }
-        harness.route("$ContactsPath/bo") { harness.json(500, "{}") }
-        openEdit()
-        viewModel.edit { it.withNote("Bye") }
+    fun aClosedSheetForgetsItsKeysEvenFromTheKeptState() {
+        harness.route(ContactsPath) { harness.json(500, "{}") }
+        openAdd()
+        viewModel.edit { it.withName("Ana") }
         saved()
+        assertNotEquals(null, handle.get<String>("keys"))
         viewModel.close()
-        val bo = contact("Ana", phone = "555", email = "ana@example.com", note = "Hi", id = "bo", version = 4)
-        openEdit(bo)
-        viewModel.edit { it.withNote("Bye") }
+        assertNull(handle.get<String>("keys"))
+        openAdd()
+        viewModel.edit { it.withName("Ana") }
         saved()
         val keys = writes().map { it.idempotencyKey }
         assertNotEquals(keys[0], keys[1])

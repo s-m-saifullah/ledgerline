@@ -32,8 +32,10 @@ class ClientEditModelTest {
     @Test
     fun anAddressOfAtMost254CharactersIsAcceptedAndALongerOneIsNot() {
         val tail = "@example.com"
-        assertTrue(isEmail("a".repeat(MaxClientEmail - tail.length) + tail))
-        assertFalse(isEmail("a".repeat(MaxClientEmail - tail.length + 1) + tail))
+        // The server's limit, written out so a changed constant cannot move both sides of the check.
+        assertEquals(254, MaxClientEmail)
+        assertTrue(isEmail("a".repeat(254 - tail.length) + tail))
+        assertFalse(isEmail("a".repeat(255 - tail.length) + tail))
     }
 
     // ---- the form
@@ -153,6 +155,11 @@ class ClientEditModelTest {
         assertEquals(UpdateContact("Ana", "556", "ana@example.com", "Hi", 4), edited { it.withPhone("556") }.updateBody())
         assertEquals(UpdateContact("Ana", "555", "a@example.org", "Hi", 4), edited { it.withEmail("a@example.org") }.updateBody())
         assertEquals(UpdateContact("Ana", "555", "ana@example.com", "Bye", 4), edited { it.withNote("Bye") }.updateBody())
+    }
+
+    @Test
+    fun anEditSendsTheNameTrimmed() {
+        assertEquals(UpdateContact("Anna", "555", "ana@example.com", "Hi", 4), edited { it.withName("  Anna ") }.updateBody())
     }
 
     @Test

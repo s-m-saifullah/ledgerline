@@ -220,19 +220,31 @@ class ClientActionsViewModelTest {
 
     // ---- the keys
 
+    // The keys are compared without dismissing in between, so only what the key is made of can tell them apart.
+    private fun askAgain(action: ClientAction, client: Contact) {
+        viewModel.openMenu(client)
+        viewModel.ask(action)
+    }
+
     @Test
-    fun aRetryKeepsItsKeyAndAnotherVersionGetsAnother() {
+    fun aRetryKeepsItsKey() {
         harness.route("$Base/archive") { harness.json(500, "{}") }
         ask(ClientAction.Archive)
         confirmed()
         confirmed()
-        viewModel.dismiss()
-        ask(ClientAction.Archive, contact("Ana", id = "ana", version = 9))
-        confirmed()
         val keys = writes().map { it.idempotencyKey }
-        assertEquals(3, keys.size)
+        assertEquals(2, keys.size)
         assertEquals(keys[0], keys[1])
-        assertNotEquals(keys[1], keys[2])
+    }
+
+    @Test
+    fun anotherVersionGetsAnotherKey() {
+        harness.route("$Base/archive") { harness.json(500, "{}") }
+        ask(ClientAction.Archive)
+        confirmed()
+        askAgain(ClientAction.Archive, contact("Ana", id = "ana", version = 9))
+        confirmed()
+        assertNotEquals(writes()[0].idempotencyKey, writes()[1].idempotencyKey)
     }
 
     @Test
@@ -241,10 +253,42 @@ class ClientActionsViewModelTest {
         harness.route("$Base/unarchive") { harness.json(500, "{}") }
         ask(ClientAction.Archive)
         confirmed()
-        viewModel.dismiss()
-        ask(ClientAction.Unarchive)
+        askAgain(ClientAction.Unarchive, ana)
         confirmed()
         assertNotEquals(writes()[0].idempotencyKey, writes()[1].idempotencyKey)
+    }
+
+    @Test
+    fun theSameActionOnAnotherClientDoesNotShareAKey() {
+        harness.route("$Base/archive") { harness.json(500, "{}") }
+        harness.route("/api/v1/ledgers/ledger-a/contacts/bo/archive") { harness.json(500, "{}") }
+        ask(ClientAction.Archive)
+        confirmed()
+        askAgain(ClientAction.Archive, contact("Bo", id = "bo", version = 4))
+        confirmed()
+        assertNotEquals(writes()[0].idempotencyKey, writes()[1].idempotencyKey)
+    }
+
+    @Test
+    fun aDoneWriteForgetsItsKey() {
+        ask(ClientAction.Archive)
+        confirmed()
+        harness.until { viewModel.question.value == null }
+        askAgain(ClientAction.Archive, ana)
+        confirmed()
+        harness.until { writes().size == 2 && viewModel.question.value == null }
+        assertNotEquals(writes()[0].idempotencyKey, writes()[1].idempotencyKey)
+    }
+
+    @Test
+    fun aMenuDoesNotOpenWhileAWriteIsOnItsWay() {
+        harness.route(Base) { Thread.sleep(300); harness.json(204, "") }
+        ask(ClientAction.Delete)
+        viewModel.confirm()
+        harness.until { viewModel.question.value?.saving == true }
+        viewModel.openMenu(contact("Bo", id = "bo"))
+        assertNull(viewModel.menu.value)
+        harness.until { viewModel.question.value == null }
     }
 
     @Test
