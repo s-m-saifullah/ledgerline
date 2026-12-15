@@ -176,6 +176,44 @@ class OverlayTest {
     }
 
     @Test
+    fun aNewTransferCarriesATypedRateOnTheSendingLegOnly() {
+        val shown = Overlay.apply(
+            emptyList(),
+            listOf(change("transfer.create", "t9", """{"fromAccountId":"euros","toAccountId":"pounds","amount":{"amount":10000,"currency":"EUR"},"receivedAmount":{"amount":8600,"currency":"GBP"},"fxRate":"1.1111111111","date":"2026-10-22"}""")),
+        )
+        assertEquals("1.1111111111", shown.getValue(unsentLegId("t9", "from"))!!.fxRate)
+        assertEquals(null, shown.getValue(unsentLegId("t9", "to"))!!.fxRate)
+        val without = Overlay.apply(
+            emptyList(),
+            listOf(change("transfer.create", "t9", """{"fromAccountId":"euros","toAccountId":"pounds","amount":{"amount":10000,"currency":"EUR"},"date":"2026-10-22"}""")),
+        )
+        assertEquals(null, without.getValue(unsentLegId("t9", "from"))!!.fxRate)
+    }
+
+    private fun savedLegs(rate: String? = "1.08") = listOf(
+        mirrored("a", account = "euros", amount = -10_000, transferId = "t9", kind = "transfer").copy(currency = "EUR", fxRate = rate),
+        mirrored("b", account = "pounds", amount = 8_600, transferId = "t9", kind = "transfer").copy(currency = "GBP"),
+    )
+
+    private val editBody = """"fromAccountId":"euros","toAccountId":"pounds","amount":{"amount":12000,"currency":"EUR"},"receivedAmount":{"amount":10300,"currency":"GBP"},"date":"2026-10-21","time":null,"note":null"""
+
+    @Test
+    fun aTransferEditThatSendsARateReplacesTheSavedOneAndOneThatDoesNotKeepsIt() {
+        val typed = Overlay.apply(savedLegs(), listOf(change("transfer.update", "t9", "{$editBody,\"fxRate\":\"1.1\"}")))
+        assertEquals("1.1", typed.getValue("a")!!.fxRate)
+        val kept = Overlay.apply(savedLegs(), listOf(change("transfer.update", "t9", "{$editBody}")))
+        assertEquals("1.08", kept.getValue("a")!!.fxRate)
+        assertEquals(null, kept.getValue("b")!!.fxRate)
+    }
+
+    @Test
+    fun aTransferEditInAnotherSentCurrencyDropsTheSavedRate() {
+        val body = """{"fromAccountId":"yen","toAccountId":"pounds","amount":{"amount":1500000,"currency":"JPY"},"receivedAmount":{"amount":8600,"currency":"GBP"},"date":"2026-10-21","time":null,"note":null}"""
+        val shown = Overlay.apply(savedLegs(), listOf(change("transfer.update", "t9", body)))
+        assertEquals(null, shown.getValue("a")!!.fxRate)
+    }
+
+    @Test
     fun aTransferEditMovesBothLegsAndADeleteHidesThem() {
         val legs = listOf(
             mirrored("a", account = "checking", amount = -100, transferId = "t9", kind = "transfer"),

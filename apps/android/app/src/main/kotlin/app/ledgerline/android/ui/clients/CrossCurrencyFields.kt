@@ -103,6 +103,7 @@ internal fun AccountRate(cross: RateSource, date: String, @StringRes missingRes:
         rate != null -> {
             val source = when {
                 cross.manualRate != null -> stringResource(R.string.payment_rate_source_manual)
+                cross.usingSaved -> stringResource(R.string.transfer_rate_source_saved)
                 stored is StoredRate.Found && stored.rateDate != null && stored.rateDate != date -> stringResource(R.string.payment_rate_source_dated, formatEntryDate(stored.rateDate))
                 else -> null
             }

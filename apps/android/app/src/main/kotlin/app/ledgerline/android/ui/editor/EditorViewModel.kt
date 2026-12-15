@@ -55,9 +55,9 @@ internal data class EditorDraft(val session: String, val ledgerId: String, val f
 /**
  * Adding, editing and deleting an entry or a transfer on the phone (ADR 0043, slice 4). Saving only writes the outbox
  * and asks the sync to send; it works the same with or without a connection. An entry can be split across categories
- * (2 to 50 lines that add up to the amount) and a web-made split is edited the same way; client payments and fee and
- * bonus entries are shown read-only (edited on the web). A transfer with a fee, a bonus or two currencies is shown
- * as its facts and only its tags can change, as the web allows: the whole transfer is sent again as it is, with the new tags.
+ * (2 to 50 lines that add up to the amount) and a web-made split is edited the same way; client payments, loans and fee
+ * and bonus entries are shown read-only (edited on the web). A transfer is edited in the same form as a new one, also one
+ * between two currencies and one with a fee or a bonus (those are separate entries the edit leaves alone), as the web does.
  */
 @HiltViewModel
 class EditorViewModel @Inject constructor(
@@ -100,6 +100,10 @@ class EditorViewModel @Inject constructor(
     private var categories: List<CategoryRow> = emptyList()
     private var knownTags: List<Choice> = emptyList()
 
+    /** A saved transfer's own bonus and fee entries: the form says so, and the delete question offers them. */
+    private var transferHasBonus = false
+    private var transferHasFee = false
+
     /** The entry (or the transfer's outgoing and incoming legs) as it stands with every pending change. */
     private var current: ShownEntry? = null
     private var currentTo: ShownEntry? = null
@@ -126,6 +130,8 @@ class EditorViewModel @Inject constructor(
         current = null
         currentTo = null
         fixRow = null
+        transferHasBonus = false
+        transferHasFee = false
         followed = null
         rateAnswer = null
         this.target = target
@@ -193,9 +199,9 @@ class EditorViewModel @Inject constructor(
                 val to = legs.find { it.amount > 0 } ?: return gone()
                 current = from
                 currentTo = to
-                val readOnly = transferReadOnly(from, to)
-                val facts = if (readOnly == ReadOnly.TransferExtras) factsOf(from, to, from.tagIds) else null
-                stateFor(transferForm(from, to), isNew = false, tags = tagChoices(from.tagIds), readOnly = readOnly, canDelete = true, facts = facts)
+                transferHasBonus = reads.transferHasBonus(ledger, target.transferId)
+                transferHasFee = reads.transferHasFee(ledger, target.transferId)
+                stateFor(transferForm(from, to), isNew = false, tags = tagChoices(from.tagIds), readOnly = transferReadOnly(from, to), canDelete = true)
             }
             is EditorTarget.Fix -> {
                 val row = outbox.find(target.outboxId)?.takeIf { it.state == OutboxRow.Rejected && it.action != "delete" } ?: return gone()
@@ -217,14 +223,14 @@ class EditorViewModel @Inject constructor(
                     val fixed = Overlay.apply(base, listOf(pendingAgain)).values.filterNotNull().filter { it.transferId == row.entityId }
                     val from = fixed.find { it.amount < 0 } ?: return gone()
                     val to = fixed.find { it.amount > 0 } ?: return gone()
-                    // A rejected change to a transfer the phone only tags is tried again as the same tags-only change.
-                    val tagsOnly = row.action != "create" && transferReadOnly(from, to) == ReadOnly.TransferExtras
+                    if (row.action != "create") {
+                        transferHasBonus = reads.transferHasBonus(ledger, row.entityId)
+                        transferHasFee = reads.transferHasFee(ledger, row.entityId)
+                    }
                     // A rate the owner typed went into the body as the stored inverse; it comes back the way it was typed.
                     val typedRate = ApiJson.parseToJsonElement(row.body).jsonObject["fxRate"]?.jsonPrimitive?.contentOrNull?.let { invertRate(it) }.orEmpty()
                     stateFor(
                         transferForm(from, to, typedRate), isNew = row.action == "create", tags = tagChoices(from.tagIds),
-                        readOnly = ReadOnly.TransferExtras.takeIf { tagsOnly },
-                        facts = if (tagsOnly) factsOf(from, to, current?.tagIds.orEmpty()) else null,
                     )
                 }
             }
@@ -233,11 +239,9 @@ class EditorViewModel @Inject constructor(
 
     fun update(change: (EditorForm) -> EditorForm) {
         val now = _state.value ?: return
-        if ((now.readOnly != null && now.facts == null) || now.saving) return
+        if (now.readOnly != null || now.saving) return
         val before = now.form
         var form = change(before)
-        // A transfer that is only tagged here changes nothing but its tags.
-        if (now.facts != null) form = before.copy(tagIds = form.tagIds)
         if (form.mode != before.mode) {
             // A category belongs to one kind; a transfer has no category and needs a second account.
             form = form.copy(
@@ -251,7 +255,7 @@ class EditorViewModel @Inject constructor(
         if (form.accountId != before.accountId && form.toAccountId == form.accountId) form = form.copy(toAccountId = null)
         // A rate typed by hand belonged to the old accounts.
         if (form.accountId != before.accountId || form.toAccountId != before.toAccountId) form = form.copy(rateTyped = "")
-        val next = stateFor(form, now.isNew, now.tags, now.readOnly, now.canDelete, now.facts).copy(errors = emptySet(), session = now.session)
+        val next = stateFor(form, now.isNew, now.tags, now.readOnly, now.canDelete).copy(errors = emptySet(), session = now.session)
         _state.value = next
         followRate(next)
     }
@@ -314,8 +318,7 @@ class EditorViewModel @Inject constructor(
     /** Makes the tag the web's way (see [checkTagName]), online as one idempotent call, and chooses it for the entry. */
     fun createTag(raw: String) {
         val now = _state.value ?: return
-        // A transfer that is only tagged here may still gain tags; anything else read-only may not.
-        if ((now.readOnly != null && now.facts == null) || now.saving || _tagCreation.value.creating) return
+        if (now.readOnly != null || now.saving || _tagCreation.value.creating) return
         if (now.form.tagIds.size >= MaxTagsPerEntry) return
         val name = when (val check = checkTagName(raw, knownTags)) {
             is TagNameCheck.Free -> check.name
@@ -357,16 +360,13 @@ class EditorViewModel @Inject constructor(
 
     fun save() {
         val now = _state.value ?: return
-        if ((now.readOnly != null && now.facts == null) || now.saving) return
-        if (now.facts != null) {
-            saveTags(now, now.facts)
-            return
-        }
+        if (now.readOnly != null || now.saving) return
         val form = now.form
         val account = accounts.find { it.id == form.accountId }
         val errors = mutableSetOf<FormError>()
         if (account == null) errors += FormError.AccountMissing
-        val currency = current?.currency?.takeIf { !now.isNew && target !is EditorTarget.Fix } ?: account?.currency ?: BaseCurrency
+        // An entry keeps its currency; a transfer is in the currency of the account it is sent from, which an edit may change.
+        val currency = current?.currency?.takeIf { !now.isNew && target !is EditorTarget.Fix && form.mode != EntryMode.Transfer } ?: account?.currency ?: BaseCurrency
         val parsed = parseAmount(form.amount, currency)
         parsed.amountProblem<FormError>()?.let { errors += it }
         val minor = (parsed as? AmountInput.Valid)?.minor
@@ -411,39 +411,16 @@ class EditorViewModel @Inject constructor(
             val deleted = succeeded {
                 when (val t = target) {
                     is EditorTarget.Entry -> outbox.deleteEntry(ledgerId, t.id)
-                    is EditorTarget.Transfer -> outbox.deleteTransfer(ledgerId, t.transferId)
+                    // The bonus and the fee of the transfer go with it only when the owner leaves their switches on (the web's question).
+                    is EditorTarget.Transfer -> outbox.deleteTransfer(
+                        ledgerId, t.transferId,
+                        transferDeleteBody(deleteBonus = now.hasBonus && now.form.alsoDeleteBonus, deleteFee = now.hasFee && now.form.alsoDeleteFee),
+                    )
                     else -> error("Only a saved entry or transfer can be deleted.")
                 }
             }
             if (deleted) sync.changed()
             finish(now.copy(saving = false, done = deleted, errors = if (deleted) emptySet() else setOf(FormError.CouldNotSave)))
-        }
-    }
-
-    /** Sends the new tags of a transfer the phone only tags: the whole transfer as it is, with the tags (nothing when they did not change). */
-    private fun saveTags(now: EditorState, facts: TransferFacts) {
-        val from = current ?: return
-        val to = currentTo ?: return
-        _state.value = now.copy(saving = true, errors = emptySet())
-        viewModelScope.launch {
-            val saved = succeeded {
-                if (now.form.tagIds.toSet() != facts.tagIds.toSet()) {
-                    val body = transferTagsBody(from, to, now.form.tagIds)
-                    val fix = fixRow
-                    val transferId = (target as? EditorTarget.Transfer)?.transferId ?: fix!!.entityId
-                    if (fix == null) {
-                        outbox.updateTransfer(ledgerId, transferId, body)
-                    } else {
-                        outbox.replaceRejected(fix.id) { outbox.updateTransfer(ledgerId, transferId, body) }
-                    }
-                }
-            }
-            finish(if (saved) {
-                sync.changed()
-                now.copy(saving = false, done = true)
-            } else {
-                now.copy(saving = false, errors = setOf(FormError.CouldNotSave))
-            })
         }
     }
 
@@ -459,9 +436,11 @@ class EditorViewModel @Inject constructor(
         val payee = form.payee.trim().ifEmpty { null }
         val note = form.note.trim().ifEmpty { null }
         if (isTransfer) {
+            // A change not yet sent is replaced by this one, so a rate it holds is sent again (the server keeps a saved rate by itself).
+            val carried = if (current?.unsent == true && cross?.needsRate == true) cross.saved else null
             val values = TransferValues(
                 account.id, form.toAccountId!!, minor, currency, form.date, form.time, note, form.tagIds,
-                receivedAmount = cross?.receivedMinor, receivedCurrency = cross?.to, fxRate = cross?.manualRate,
+                receivedAmount = cross?.receivedMinor, receivedCurrency = cross?.to, fxRate = cross?.manualRate ?: carried,
             )
             if (creating) {
                 outbox.createTransfer(ledgerId, transferBody(values))
@@ -494,17 +473,17 @@ class EditorViewModel @Inject constructor(
         tags: List<Choice>,
         readOnly: ReadOnly? = null,
         canDelete: Boolean = false,
-        facts: TransferFacts? = null,
     ): EditorState {
         val editingEntry = !isNew && form.mode != EntryMode.Transfer
-        val keepCurrency = current?.currency?.takeIf { !isNew }
+        // An entry keeps its currency; a transfer may be sent from any account.
+        val keepCurrency = current?.currency?.takeIf { editingEntry }
         val accountChoices = accounts
             .filter { (it.usable() || it.id == form.accountId) && (keepCurrency == null || it.currency == keepCurrency) }
             .sortedBy { it.name.lowercase() }
             .map { Choice(it.id, it.name, it.currency) }
         val fromCurrency = accounts.find { it.id == form.accountId }?.currency
         val toChoices = accounts
-            .filter { (it.usable() || it.id == form.toAccountId) && it.id != form.accountId && (isNew || it.currency == fromCurrency) }
+            .filter { (it.usable() || it.id == form.toAccountId) && it.id != form.accountId }
             .sortedBy { it.name.lowercase() }
             .map { Choice(it.id, it.name, it.currency) }
         val categoryChoices = categoryChoices(categories, form.mode.kind(), form.categoryId, alsoSelected = form.splitLines.orEmpty().mapNotNull { it.categoryId })
@@ -516,11 +495,16 @@ class EditorViewModel @Inject constructor(
         val toCurrency = accounts.find { it.id == form.toAccountId }?.currency
         val cross = if (readOnly == null && fromCurrency != null && toCurrency != null && fromCurrency != toCurrency) {
             val stored = rateAnswer.storedFor(RateKey(fromCurrency, form.date))
-            TransferCross(fromCurrency, toCurrency, form.amount, form.received, form.rateTyped, stored)
+            // The server keeps a saved transfer's rate while the sent currency stays the same.
+            val saved = current?.fxRate?.takeIf { current?.currency == fromCurrency }
+            TransferCross(fromCurrency, toCurrency, form.amount, form.received, form.rateTyped, stored, saved)
         } else {
             null
         }
-        return EditorState(isNew, form, modes, accountChoices, toChoices, categoryChoices, tags, readOnly, canDelete, facts, knownTags = knownTags, cross = cross)
+        return EditorState(
+            isNew, form, modes, accountChoices, toChoices, categoryChoices, tags, readOnly, canDelete, knownTags = knownTags, cross = cross,
+            hasBonus = transferHasBonus, hasFee = transferHasFee,
+        )
     }
 
     private fun gone() = EditorState(
@@ -560,21 +544,14 @@ class EditorViewModel @Inject constructor(
         tagIds = from.tagIds,
     )
 
-    private fun transferValues(from: ShownEntry, to: ShownEntry) =
-        TransferValues(from.accountId, to.accountId, -from.amount, from.currency, from.date, from.time, from.note, from.tagIds)
-
-    private fun factsOf(from: ShownEntry, to: ShownEntry, tagIds: List<String>) = TransferFacts(
-        fromAccount = accounts.find { it.id == from.accountId }?.name.orEmpty(),
-        toAccount = accounts.find { it.id == to.accountId }?.name.orEmpty(),
-        sent = -from.amount,
-        sentCurrency = from.currency,
-        received = to.amount,
-        receivedCurrency = to.currency,
-        date = from.date,
-        time = from.time,
-        note = from.note.orEmpty(),
-        tagIds = tagIds,
-    )
+    /** What the form would send if nothing were changed: the received amount where the currencies differ, and a rate only when it comes from a change not yet sent. */
+    private fun transferValues(from: ShownEntry, to: ShownEntry): TransferValues {
+        val across = to.currency != from.currency
+        return TransferValues(
+            from.accountId, to.accountId, -from.amount, from.currency, from.date, from.time, from.note, from.tagIds,
+            receivedAmount = to.amount.takeIf { across }, receivedCurrency = to.currency.takeIf { across }, fxRate = from.fxRate.takeIf { from.unsent },
+        )
+    }
 
     private fun entryReadOnly(entry: ShownEntry): ReadOnly? = when {
         // A split whose lines the phone does not have yet would be replaced blind by a save.
@@ -583,12 +560,9 @@ class EditorViewModel @Inject constructor(
         else -> null
     }
 
-    private suspend fun transferReadOnly(from: ShownEntry, to: ShownEntry): ReadOnly? = when {
-        from.linked || to.linked || listOf(from.accountId, to.accountId).any { id -> accounts.find { it.id == id }?.contactId != null } -> ReadOnly.Linked
-        from.currency != to.currency || -from.amount != to.amount -> ReadOnly.TransferExtras
-        from.transferId != null && reads.transferExtras(ledgerId, from.transferId) > 0 -> ReadOnly.TransferExtras
-        else -> null
-    }
+    /** A transfer tied to a client or a loan is edited where it was made; every other one is edited here, as on the web. */
+    private fun transferReadOnly(from: ShownEntry, to: ShownEntry): ReadOnly? =
+        ReadOnly.Linked.takeIf { from.linked || to.linked || listOf(from.accountId, to.accountId).any { id -> accounts.find { it.id == id }?.contactId != null } }
 
     private fun AccountRow.usable() = archivedAt == null && contactId == null
 

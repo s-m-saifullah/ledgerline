@@ -22,6 +22,8 @@ data class TransferCross(
     override val rateTyped: String = "",
     /** What the ledger holds for [from] on the transfer's date. */
     override val stored: StoredRate = StoredRate.Looking,
+    /** An edit of a saved transfer: the rate it was saved with, which the server keeps while the sent currency stays. */
+    val saved: String? = null,
 ) : RateSource {
     private val sentInput: AmountInput get() = parseAmount(sent, from)
     private val receivedInput: AmountInput get() = parseAmount(received, to)
@@ -47,10 +49,13 @@ data class TransferCross(
     override val rateTypedIssue: Boolean get() = needsRate && rateTyped.isNotBlank() && manualRate == null
 
     /** The rate the transfer would be valued at: the one typed, else the stored one; null when there is none to use. */
-    override val rateInUse: String? get() = if (!needsRate) null else manualRate ?: (stored as? StoredRate.Found)?.rate
+    override val rateInUse: String? get() = if (!needsRate) null else manualRate ?: (stored as? StoredRate.Found)?.rate ?: saved
 
-    /** The ledger holds no rate for this date and none was typed: the server would refuse, so the phone does not send. */
-    override val rateMissing: Boolean get() = needsRate && rateTyped.isBlank() && stored is StoredRate.Missing
+    /** The rate shown is the saved one: the ledger holds none for the date and none was typed, and the server keeps the saved one. */
+    override val usingSaved: Boolean get() = needsRate && manualRate == null && stored !is StoredRate.Found && saved != null
+
+    /** The ledger holds no rate for this date, none was typed and there is no saved one to keep: the server would refuse, so the phone does not send. */
+    override val rateMissing: Boolean get() = needsRate && rateTyped.isBlank() && stored is StoredRate.Missing && saved == null
 
     /** What was sent, worth this much in the base currency (minor units) at [rateInUse], or null while either is not there. */
     override fun baseValue(): Long? {

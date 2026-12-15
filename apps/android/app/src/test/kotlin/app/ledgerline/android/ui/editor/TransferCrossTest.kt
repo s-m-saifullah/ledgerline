@@ -9,8 +9,8 @@ import org.junit.Test
 
 /** The rules of a transfer between two currencies, which are the web's (`transfer/schema.ts`, `transfer-rate.tsx`). */
 class TransferCrossTest {
-    private fun cross(from: String = "USD", to: String = "EUR", sent: String = "100.00", received: String = "89.15", typed: String = "", stored: StoredRate = StoredRate.Looking) =
-        TransferCross(from, to, sent, received, typed, stored)
+    private fun cross(from: String = "USD", to: String = "EUR", sent: String = "100.00", received: String = "89.15", typed: String = "", stored: StoredRate = StoredRate.Looking, saved: String? = null) =
+        TransferCross(from, to, sent, received, typed, stored, saved)
 
     // The amounts, each in its own currency's decimals.
     @Test
@@ -88,6 +88,46 @@ class TransferCrossTest {
     @Test
     fun noRateIsInUseWhereNoneIsNeededWhateverTheLedgerHolds() {
         assertNull(cross(from = "USD", to = "EUR", stored = StoredRate.Found("1.2", "2026-10-20")).rateInUse)
+    }
+
+    // An edit of a saved transfer: the server keeps the rate it was saved with, so it is never a missing rate.
+    @Test
+    fun theStoredRateIsShownBeforeTheSavedOneAsOnTheWeb() {
+        val both = cross(from = "EUR", to = "GBP", stored = StoredRate.Found("1.2", "2026-10-20"), saved = "1.08")
+        assertEquals("1.2", both.rateInUse)
+        assertFalse(both.usingSaved)
+    }
+
+    @Test
+    fun withNoStoredRateTheSavedOneIsShownAndIsNotAMissingRate() {
+        for (none in listOf(StoredRate.Missing, StoredRate.Unavailable, StoredRate.Looking)) {
+            val edit = cross(from = "EUR", to = "GBP", stored = none, saved = "1.08")
+            assertEquals("1.08", edit.rateInUse)
+            assertTrue(edit.usingSaved)
+            assertFalse(edit.rateMissing)
+        }
+        assertEquals(10_800L, cross(from = "EUR", to = "GBP", sent = "100.00", stored = StoredRate.Missing, saved = "1.08").baseValue())
+    }
+
+    @Test
+    fun aTypedRateBeatsTheSavedOneAndIsNotMarkedSaved() {
+        val typed = cross(from = "EUR", to = "GBP", typed = "0.9", stored = StoredRate.Missing, saved = "1.08")
+        assertEquals("1.1111111111", typed.rateInUse)
+        assertFalse(typed.usingSaved)
+    }
+
+    @Test
+    fun noSavedRateMeansTheOldRules() {
+        val none = cross(from = "EUR", to = "GBP", stored = StoredRate.Missing)
+        assertTrue(none.rateMissing)
+        assertFalse(none.usingSaved)
+    }
+
+    @Test
+    fun aSavedRateWhereNoneIsNeededIsNotUsed() {
+        val dollars = cross(from = "USD", to = "EUR", stored = StoredRate.Missing, saved = "1.08")
+        assertNull(dollars.rateInUse)
+        assertFalse(dollars.usingSaved)
     }
 
     @Test

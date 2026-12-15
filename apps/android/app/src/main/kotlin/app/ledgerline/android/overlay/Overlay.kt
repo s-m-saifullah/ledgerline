@@ -38,6 +38,11 @@ data class ShownEntry(
     val linked: Boolean = false,
     /** The lines of a split entry in order (empty for any other entry). */
     val splits: List<ShownSplit> = emptyList(),
+    /**
+     * A transfer's sending leg: the rate its value in the base currency was worked out at (the saved one on a mirrored row,
+     * or the one typed in a change not yet sent). Null for anything else.
+     */
+    val fxRate: String? = null,
 )
 
 fun TransactionRow.shown(tagIds: List<String>, splits: List<ShownSplit> = emptyList()) = ShownEntry(
@@ -60,6 +65,8 @@ fun TransactionRow.shown(tagIds: List<String>, splits: List<ShownSplit> = emptyL
     linked = relatedTransferId != null || feeTransferId != null || tipPaymentId != null ||
         receivablePaymentId != null || receivableId != null,
     splits = splits,
+    // Only the sending leg of a transfer holds the rate (the receiving leg's own is derived from it).
+    fxRate = fxRate.takeIf { kind == "transfer" && amount < 0 },
 )
 
 /** The id a leg of a transfer made on the phone has until the server gives it one. */
@@ -162,7 +169,7 @@ object Overlay {
         // What arrives is in the receiving account's own currency when the two accounts differ.
         val arrived = body["receivedAmount"] as? JsonObject
         return listOf(
-            leg.copy(id = unsentLegId(change.entityId, "from"), accountId = body.text("fromAccountId")!!, amount = -amount),
+            leg.copy(id = unsentLegId(change.entityId, "from"), accountId = body.text("fromAccountId")!!, amount = -amount, fxRate = body.text("fxRate")),
             leg.copy(
                 id = unsentLegId(change.entityId, "to"),
                 accountId = body.text("toAccountId")!!,
@@ -178,10 +185,13 @@ object Overlay {
         // The receiving leg has its own amount and currency when the accounts differ in currency.
         val money = (body["receivedAmount"] as? JsonObject)?.takeIf { !outgoing } ?: body.getValue("amount").jsonObject
         val amount = money.getValue("amount").jsonPrimitive.long
+        val currency = money.text("currency")!!
         return leg.copy(
             accountId = body.text(if (outgoing) "fromAccountId" else "toAccountId")!!,
             amount = if (outgoing) -amount else amount,
-            currency = money.text("currency")!!,
+            currency = currency,
+            // The server keeps the saved rate unless one is sent, and only while the sent currency stays the same.
+            fxRate = if (outgoing) body.text("fxRate") ?: leg.fxRate.takeIf { leg.currency == currency } else null,
             date = body.text("date")!!,
             time = body.text("time"),
             note = body.text("note"),

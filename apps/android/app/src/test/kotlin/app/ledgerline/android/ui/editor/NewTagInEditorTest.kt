@@ -208,17 +208,14 @@ class NewTagInEditorTest {
     }
 
     @Test
-    fun aTransferThatIsOnlyTaggedHereCanMakeATagToo() = runBlocking {
+    fun aSavedTransferWithAFeeCanMakeATagToo() = runBlocking {
         harness.route(TagsRoute) { answer(created(32, "Holiday")) }
         val editor = editor()
         val state = editor.opened(EditorTarget.Transfer("t2"))
-        assertNotNull(state.facts)
+        assertNull(state.readOnly)
         editor.createTag("Holiday")
         editor.finished()
-        val after = editor.state.value!!
-        assertEquals(listOf(id(32)), after.form.tagIds)
-        assertNotNull(after.facts)
-        assertEquals(emptyList<String>(), after.facts!!.tagIds)
+        assertEquals(listOf(id(32)), editor.state.value!!.form.tagIds)
     }
 
     @Test

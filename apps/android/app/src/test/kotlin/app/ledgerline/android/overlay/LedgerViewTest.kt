@@ -70,6 +70,26 @@ class LedgerViewTest {
     @After
     fun close() = database.close()
 
+    @Test
+    fun aMirroredTransferCarriesItsSavedRateOnTheSendingLegOnly() = runBlocking {
+        MirrorStore(database).replaceAll(
+            ledger,
+            changes(
+                accounts = listOf(account(1, name = "Euros", currency = "EUR"), account(2, name = "Pounds", currency = "GBP")),
+                transactions = listOf(
+                    entry(60, accountN = 1, amount = -10_000, kind = "transfer", payee = null)
+                        .copy(transferId = "t9", amount = Money(-10_000, "EUR"), fxRate = "1.08"),
+                    entry(61, accountN = 2, amount = 8_600, kind = "transfer", payee = null)
+                        .copy(transferId = "t9", amount = Money(8_600, "GBP"), fxRate = "1.25"),
+                ),
+            ).toRows(ledger),
+            "c2", Stamp,
+        )
+        val legs = view.current(ledger, transferIds = listOf("t9")).values.filterNotNull()
+        assertEquals("1.08", legs.single { it.amount < 0 }.fxRate)
+        assertEquals(null, legs.single { it.amount > 0 }.fxRate)
+    }
+
     private suspend fun balances() = view.accounts(ledger).first().associate { it.name to it.balance }
 
     private fun newEntry(account: Int, amount: Long, payee: String, date: String = "2026-10-21", status: String = "cleared") = buildJsonObject {

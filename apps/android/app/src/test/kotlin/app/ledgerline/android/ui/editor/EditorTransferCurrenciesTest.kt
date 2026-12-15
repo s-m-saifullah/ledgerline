@@ -92,6 +92,14 @@ class EditorTransferCurrenciesTest {
                     transactions = listOf(
                         entry(40, accountN = 1, amount = -500, kind = "transfer", payee = null).copy(transferId = "t1"),
                         entry(41, accountN = 2, amount = 500, kind = "transfer", payee = null).copy(transferId = "t1"),
+                        // t6: euros to pounds, saved at 1.08 (neither side is dollars); t7: dollars to euros.
+                        entry(50, accountN = 3, amount = -10_000, kind = "transfer", payee = null)
+                            .copy(transferId = "t6", amount = app.ledgerline.api.Money(-10_000, "EUR"), fxRate = "1.08", date = "2026-10-20"),
+                        entry(51, accountN = 4, amount = 8_600, kind = "transfer", payee = null)
+                            .copy(transferId = "t6", amount = app.ledgerline.api.Money(8_600, "GBP"), fxRate = "1.25", date = "2026-10-20"),
+                        entry(52, accountN = 1, amount = -5_000, kind = "transfer", payee = null).copy(transferId = "t7", date = "2026-10-20"),
+                        entry(53, accountN = 3, amount = 4_500, kind = "transfer", payee = null)
+                            .copy(transferId = "t7", amount = app.ledgerline.api.Money(4_500, "EUR"), date = "2026-10-20"),
                     ),
                 ).toRows(Ledger),
                 "c", Stamp,
@@ -152,10 +160,10 @@ class EditorTransferCurrenciesTest {
     }
 
     @Test
-    fun anOpenedTransferStillOffersOnlyAccountsInItsCurrency() = runBlocking {
-        val vm = editor()
-        val state = vm.opened(EditorTarget.Transfer("t1"))
-        assertEquals(listOf("Cash"), state.toAccounts.map { it.label })
+    fun anOpenedTransferOffersEveryOtherUsableAccountInBothFieldsToo() = runBlocking {
+        val state = editor().opened(EditorTarget.Transfer("t1"))
+        assertEquals(listOf("Cash", "Euro savings", "Euros", "Pounds", "Yen"), state.toAccounts.map { it.label })
+        assertEquals(listOf("Cash", "Checking", "Euro savings", "Euros", "Pounds", "Yen"), state.accounts.map { it.label })
     }
 
     // What the form holds.
@@ -400,46 +408,235 @@ class EditorTransferCurrenciesTest {
 
     // After saving.
     @Test
-    fun aSavedTransferBetweenTwoCurrenciesIsShownWithWhatWasSentAndWhatArrived() = runBlocking {
+    fun aTransferBetweenTwoCurrenciesJustSavedOpensInTheFormWithWhatWasSentAndWhatArrived() = runBlocking {
         val vm = newTransfer(1, 3, amount = "50", received = "45.50")
         vm.save()
         vm.saved()
         val transferId = rows().single().entityId
         val state = editor().opened(EditorTarget.Transfer(transferId))
-        assertEquals(ReadOnly.TransferExtras, state.readOnly)
-        assertEquals(listOf(5_000L to "USD", 4_550L to "EUR"), state.facts!!.let { listOf(it.sent to it.sentCurrency, it.received to it.receivedCurrency) })
+        assertNull(state.readOnly)
+        assertEquals(listOf("50.00", "45.50"), listOf(state.form.amount, state.form.received))
+        assertEquals(listOf("USD", "EUR"), listOf(state.cross!!.from, state.cross!!.to))
+    }
+
+    // Editing a saved transfer (the web's edit form).
+    @Test
+    fun aSavedTransferBetweenTwoCurrenciesOpensInTheFormWithItsSavedRate() = runBlocking {
+        harness.routeRates(mapOf("2026-10-20" to "1.2"))
+        val vm = editor()
+        val state = vm.opened(EditorTarget.Transfer("t6"))
+        assertNull(state.readOnly)
+        assertEquals(listOf("100.00", "86.00", "EUR", "GBP"), state.cross!!.let { listOf(state.form.amount, state.form.received, it.from, it.to) })
+        assertEquals("1.08", state.cross!!.saved)
+        assertEquals(id(3), state.form.accountId)
+        assertEquals(id(4), state.form.toAccountId)
     }
 
     @Test
-    fun aTransferThatIsOnlyShownAsFactsAsksForNoRateAndLooksNothingUp() = runBlocking {
+    fun anEditOfTheNoteKeepsTheSavedRateByNotSendingOneAndSendsWhatArrived() = runBlocking {
+        harness.routeRates(mapOf("2026-10-20" to "1.2"))
+        val vm = editor()
+        vm.opened(EditorTarget.Transfer("t6"))
+        vm.update { it.copy(note = "rent") }
+        vm.save()
+        assertTrue(vm.saved().done)
+        val row = rows().single()
+        assertEquals("transfer.update", row.type)
+        assertEquals("t6", row.entityId)
+        assertEquals("""{"amount":8600,"currency":"GBP"}""", body(row)["receivedAmount"].toString())
+        assertEquals("""{"amount":10000,"currency":"EUR"}""", body(row)["amount"].toString())
+        assertNull(body(row)["fxRate"])
+        assertEquals("rent", body(row)["note"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun anEditThatChangesNothingSendsNothing() = runBlocking {
+        harness.routeRates(mapOf("2026-10-20" to "1.2"))
+        val vm = editor()
+        vm.opened(EditorTarget.Transfer("t6"))
+        vm.save()
+        assertTrue(vm.saved().done)
+        assertTrue(rows().isEmpty())
+    }
+
+    @Test
+    fun theStoredRateIsShownBeforeTheSavedOneAsOnTheWeb() = runBlocking {
+        harness.routeRates(mapOf("2026-10-20" to "1.2"))
+        val vm = editor()
+        vm.opened(EditorTarget.Transfer("t6"))
+        harness.until { vm.stored() is StoredRate.Found }
+        assertEquals("1.2", vm.state.value!!.cross!!.rateInUse)
+        assertEquals(listOf("/api/v1/ledgers/ledger-a/exchange-rates/lookup?code=EUR&date=2026-10-20"), harness.rateLookups())
+    }
+
+    @Test
+    fun aSavedRateIsNotAMissingRateWhenTheLedgerHoldsNoneForTheDate() = runBlocking {
+        harness.routeRates(mapOf("2026-10-20" to null))
+        val vm = editor()
+        vm.opened(EditorTarget.Transfer("t6"))
+        harness.until { vm.stored() == StoredRate.Missing }
+        assertEquals("1.08", vm.state.value!!.cross!!.rateInUse)
+        vm.update { it.copy(note = "x") }
+        vm.save()
+        assertTrue(vm.saved().done)
+        assertNull(body(rows().single())["fxRate"])
+    }
+
+    @Test
+    fun changingTheSendingAccountToAnotherCurrencyDropsTheSavedRateAndNeedsAStoredOne() = runBlocking {
+        harness.routeRates(mapOf("2026-10-20" to null))
+        val vm = editor()
+        vm.opened(EditorTarget.Transfer("t6"))
+        vm.update { it.copy(accountId = id(8)) }
+        assertNull(vm.state.value!!.cross!!.saved)
+        harness.until { vm.stored() == StoredRate.Missing }
+        vm.save()
+        assertEquals(setOf(FormError.RateMissing), vm.saved().errors)
+        assertTrue(rows().isEmpty())
+    }
+
+    @Test
+    fun anotherSendingAccountInTheSameCurrencyKeepsTheSavedRate() = runBlocking {
+        harness.routeRates(mapOf("2026-10-20" to null))
+        val vm = editor()
+        vm.opened(EditorTarget.Transfer("t6"))
+        vm.update { it.copy(accountId = id(7)) }
+        assertEquals("1.08", vm.state.value!!.cross!!.saved)
+        vm.save()
+        assertTrue(vm.saved().done)
+        assertNull(body(rows().single())["fxRate"])
+    }
+
+    @Test
+    fun aRateTypedOnAnEditIsSent() = runBlocking {
+        harness.routeRates(mapOf("2026-10-20" to "1.2"))
+        val vm = editor()
+        vm.opened(EditorTarget.Transfer("t6"))
+        vm.update { it.copy(rateTyped = "0.9") }
+        vm.save()
+        assertTrue(vm.saved().done)
+        assertEquals("1.1111111111", body(rows().single())["fxRate"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun changingAnAmountOfAnEditedTransferSendsBothAmounts() = runBlocking {
+        harness.routeRates(mapOf("2026-10-20" to "1.2"))
+        val vm = editor()
+        vm.opened(EditorTarget.Transfer("t6"))
+        vm.update { it.copy(amount = "120.00", received = "103.00") }
+        vm.save()
+        assertTrue(vm.saved().done)
+        val sent = body(rows().single())
+        assertEquals("""{"amount":12000,"currency":"EUR"}""", sent["amount"].toString())
+        assertEquals("""{"amount":10300,"currency":"GBP"}""", sent["receivedAmount"].toString())
+    }
+
+    @Test
+    fun anEditedTransferInOneCurrencyCanGoToAnotherAndThenAsksForWhatArrives() = runBlocking {
+        val vm = editor()
+        vm.opened(EditorTarget.Transfer("t1"))
+        vm.update { it.copy(toAccountId = id(3)) }
+        assertNotNull(vm.state.value!!.cross)
+        vm.save()
+        assertEquals(setOf(FormError.ReceivedMissing), vm.saved().errors)
+        vm.update { it.copy(received = "4.50") }
+        vm.save()
+        assertTrue(vm.saved().done)
+        assertEquals("""{"amount":450,"currency":"EUR"}""", body(rows().single())["receivedAmount"].toString())
+    }
+
+    @Test
+    fun aTransferBackToOneCurrencyOnAnEditSendsNoReceivedAmount() = runBlocking {
+        val vm = editor()
+        vm.opened(EditorTarget.Transfer("t7"))
+        vm.update { it.copy(toAccountId = id(2)) }
+        assertNull(vm.state.value!!.cross)
+        vm.save()
+        assertTrue(vm.saved().done)
+        assertNull(body(rows().single())["receivedAmount"])
+    }
+
+    @Test
+    fun theSendingCurrencyOfAnEditFollowsTheChosenAccountNotTheOldOne() = runBlocking {
+        harness.routeRates(mapOf("2026-10-20" to "1.2"))
+        val vm = editor()
+        vm.opened(EditorTarget.Transfer("t7"))
+        vm.update { it.copy(accountId = id(3), toAccountId = id(1), amount = "45.00", received = "50.00") }
+        vm.save()
+        assertTrue(vm.saved().done)
+        assertEquals("""{"amount":4500,"currency":"EUR"}""", body(rows().single())["amount"].toString())
+    }
+
+    // A transfer not yet sent: its pending body is replaced by the edit, so a typed rate has to be sent again.
+    @Test
+    fun anEditOfATransferNotYetSentKeepsItsTypedRate() = runBlocking {
         harness.routeRates(mapOf(Today to "1.08"))
-        val vm = newTransfer(3, 4, amount = "100", received = "86", typedRate = "0.9")
-        vm.waitForStored()
+        val first = newTransfer(3, 4, amount = "100", received = "86", typedRate = "0.9")
+        first.waitForStored()
+        first.save()
+        first.saved()
+        val transferId = rows().single().entityId
+        val again = editor()
+        val state = again.opened(EditorTarget.Transfer(transferId))
+        assertEquals("1.1111111111", state.cross!!.saved)
+        again.update { it.copy(note = "later") }
+        again.save()
+        again.saved()
+        val row = rows().single()
+        assertEquals("transfer.create", row.type)
+        assertEquals("1.1111111111", body(row)["fxRate"]!!.jsonPrimitive.content)
+        assertEquals("later", body(row)["note"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun anEditOfATransferNotYetSentThatHadNoTypedRateSendsNone() = runBlocking {
+        harness.routeRates(mapOf(Today to "1.08"))
+        val first = newTransfer(3, 4, amount = "100", received = "86")
+        first.waitForStored()
+        first.save()
+        first.saved()
+        val again = editor()
+        again.opened(EditorTarget.Transfer(rows().single().entityId))
+        again.update { it.copy(note = "later") }
+        again.save()
+        again.saved()
+        assertNull(body(rows().single())["fxRate"])
+    }
+
+    @Test
+    fun aTransferBetweenTwoCurrenciesCanBeDeleted() = runBlocking {
+        val vm = editor()
+        vm.opened(EditorTarget.Transfer("t6"))
+        assertTrue(vm.state.value!!.canDelete)
+        vm.delete()
+        assertTrue(vm.saved().done)
+        val row = rows().single()
+        assertEquals("transfer.delete", row.type)
+        assertEquals("t6", row.entityId)
+    }
+
+    @Test
+    fun aRejectedChangeToATwoCurrencyTransferOpensInTheFormAndIsSentAgain() = runBlocking {
+        harness.routeRates(mapOf("2026-10-20" to "1.2"))
+        val vm = editor()
+        vm.opened(EditorTarget.Transfer("t6"))
+        vm.update { it.copy(note = "bad") }
         vm.save()
         vm.saved()
-        val transferId = rows().single().entityId
-        // What the first editor asked has been answered; from here nothing more may arrive.
-        while (!harness.quiet()) Unit
-        val before = harness.rateLookups().size
-        val shown = editor().opened(EditorTarget.Transfer(transferId))
-        assertEquals(ReadOnly.TransferExtras, shown.readOnly)
-        assertNull(shown.cross)
-        assertTrue(harness.quiet())
-        assertEquals(before, harness.rateLookups().size)
-    }
-
-    @Test
-    fun anEditorOpenedAgainOnTheSameTwoAccountsAndDateLooksTheRateUpAgain() = runBlocking {
-        harness.routeRates(mapOf(Today to "1.08"))
-        val vm = newTransfer(3, 4, amount = "100", received = "86")
-        vm.waitForStored()
-        vm.opened(EditorTarget.New())
-        vm.update { it.copy(mode = EntryMode.Transfer, accountId = id(3), amount = "100") }
-        vm.update { it.copy(toAccountId = id(4)) }
-        assertEquals(StoredRate.Looking, vm.stored())
-        vm.waitForStored()
-        assertEquals(StoredRate.Found("1.08", "2026-11-07"), vm.stored())
-        assertEquals(2, harness.rateLookups().size)
+        val batch = outbox.takeBatch(Ledger)
+        outbox.settle(Ledger, batch, listOf(rejected(batch.single().id)))
+        val fixing = editor()
+        val state = fixing.opened(EditorTarget.Fix(batch.single().id))
+        assertNull(state.readOnly)
+        assertEquals(listOf("100.00", "86.00", "bad"), listOf(state.form.amount, state.form.received, state.form.note))
+        assertEquals("1.08", state.cross!!.saved)
+        fixing.update { it.copy(note = "good") }
+        fixing.save()
+        assertTrue(fixing.saved().done)
+        val row = rows().single()
+        assertEquals("good", body(row)["note"]!!.jsonPrimitive.content)
+        assertEquals("""{"amount":8600,"currency":"GBP"}""", body(row)["receivedAmount"].toString())
+        assertNull(rows().find { it.id == batch.single().id })
     }
 
     // A rejected one, corrected.

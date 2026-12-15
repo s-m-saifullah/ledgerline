@@ -193,25 +193,11 @@ class BodiesTest {
         assertTrue(entryChanges(splitBefore, splitValues.copy(splits = noted)).toString().contains("\"note\":\"x\""))
     }
 
-    private fun leg(id: String, account: String, amount: Long, currency: String, tags: List<String> = emptyList()) = ShownEntry(
-        id, account, null, "transfer", false, "2026-10-22", "08:30", amount, currency, null, "rent", "cleared", tags, "2026-10-22T09:00:00Z", "t9", unsent = false,
-    )
-
     @Test
-    fun aTagsOnlyChangeSendsTheWholeTransferAsItIsWithTheNewTags() {
-        assertEquals(
-            """{"fromAccountId":"a1","toAccountId":"a2","amount":{"amount":700,"currency":"USD"},"date":"2026-10-22","time":"08:30","note":"rent","tagIds":["t1"]}""",
-            transferTagsBody(leg("f", "a1", -700, "USD"), leg("t", "a2", 700, "USD"), listOf("t1")).toString(),
-        )
-    }
-
-    @Test
-    fun aTagsOnlyChangeOfAnotherCurrencyTransferSendsTheReceivedAmountAndNoRate() {
-        val body = transferTagsBody(leg("f", "a1", -1_000, "USD"), leg("t", "a3", 150_000, "JPY"), emptyList()).toString()
-        assertEquals(
-            """{"fromAccountId":"a1","toAccountId":"a3","amount":{"amount":1000,"currency":"USD"},"receivedAmount":{"amount":150000,"currency":"JPY"},"date":"2026-10-22","time":"08:30","note":"rent","tagIds":[]}""",
-            body,
-        )
-        assertTrue(!body.contains("fxRate") && !body.contains("fee") && !body.contains("bonus"))
+    fun aDeleteOfATransferSendsNothingExtraUnlessTheBonusOrTheFeeGoWithIt() {
+        assertEquals("{}", transferDeleteBody(deleteBonus = false, deleteFee = false).toString())
+        assertEquals("""{"deleteBonus":true}""", transferDeleteBody(deleteBonus = true, deleteFee = false).toString())
+        assertEquals("""{"deleteFee":true}""", transferDeleteBody(deleteBonus = false, deleteFee = true).toString())
+        assertEquals("""{"deleteBonus":true,"deleteFee":true}""", transferDeleteBody(deleteBonus = true, deleteFee = true).toString())
     }
 }
