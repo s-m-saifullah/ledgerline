@@ -126,6 +126,13 @@ class EditorViewModelTest {
                     entry(43, accountN = 2, amount = 700, kind = "transfer", payee = null).copy(transferId = "t2"),
                     entry(46, accountN = 1, amount = -300, kind = "transfer", payee = null).copy(transferId = "t3"),
                     entry(47, accountN = 2, amount = 300, kind = "transfer", payee = null).copy(transferId = "t3"),
+                    // t8 goes to a client's balance account; t9 and t10 have a leg that belongs to a payment.
+                    entry(70, accountN = 1, amount = -300, kind = "transfer", payee = null).copy(transferId = "t8"),
+                    entry(71, accountN = 4, amount = 300, kind = "transfer", payee = null).copy(transferId = "t8"),
+                    entry(72, accountN = 1, amount = -300, kind = "transfer", payee = null).copy(transferId = "t9", receivablePaymentId = "p1"),
+                    entry(73, accountN = 2, amount = 300, kind = "transfer", payee = null).copy(transferId = "t9"),
+                    entry(74, accountN = 1, amount = -300, kind = "transfer", payee = null).copy(transferId = "t10"),
+                    entry(75, accountN = 2, amount = 300, kind = "transfer", payee = null).copy(transferId = "t10", receivablePaymentId = "p1"),
                     entry(60, accountN = 1, amount = -2_000, kind = "transfer", payee = null).copy(transferId = "t6"),
                     entry(61, accountN = 2, amount = 2_000, kind = "transfer", payee = null).copy(transferId = "t6"),
                     entry(62, accountN = 2, amount = 100, kind = "income", payee = "Bonus").copy(relatedTransferId = "t6"),
@@ -728,6 +735,36 @@ class EditorViewModelTest {
         assertEquals(false, vm.opened(EditorTarget.New()).hasFee)
         assertEquals(true, vm.opened(EditorTarget.Transfer("t6")).hasBonus)
         assertEquals(false, vm.opened(EditorTarget.Entry(id(10))).hasBonus)
+    }
+
+    @Test
+    fun aTransferTiedToAClientOrAPaymentIsReadOnlyWhicheverSideHoldsTheLink() = runBlocking {
+        for (transferId in listOf("t8", "t9", "t10")) {
+            assertEquals(transferId, ReadOnly.Linked, editor().opened(EditorTarget.Transfer(transferId)).readOnly)
+        }
+    }
+
+    @Test
+    fun theBonusSwitchDecidesWhetherTheBonusGoes() = runBlocking {
+        val vm = editor()
+        vm.opened(EditorTarget.Transfer("t6"))
+        vm.update { it.copy(alsoDeleteBonus = false) }
+        vm.delete()
+        assertTrue(vm.saved().done)
+        assertEquals("{}", rows().single().body)
+    }
+
+    @Test
+    fun aRejectedChangeOfABonusTransferKnowsItsBonus() = runBlocking {
+        val vm = editor()
+        vm.opened(EditorTarget.Transfer("t6"))
+        vm.update { it.copy(note = "x") }
+        vm.save()
+        vm.saved()
+        val batch = outbox.takeBatch(ledger)
+        outbox.settle(ledger, batch, listOf(rejected(batch.single().id)))
+        val state = editor().opened(EditorTarget.Fix(batch.single().id))
+        assertEquals(listOf(true, false), listOf(state.hasBonus, state.hasFee))
     }
 
     @Test

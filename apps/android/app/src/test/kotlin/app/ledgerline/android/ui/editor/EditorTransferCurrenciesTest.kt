@@ -588,6 +588,51 @@ class EditorTransferCurrenciesTest {
         assertEquals("later", body(row)["note"]!!.jsonPrimitive.content)
     }
 
+    private suspend fun pendingWithTypedRate(): String {
+        harness.routeRates(mapOf(Today to "1.08"))
+        val first = newTransfer(3, 4, amount = "100", received = "86", typedRate = "0.9")
+        first.waitForStored()
+        first.save()
+        first.saved()
+        return rows().single().entityId
+    }
+
+    @Test
+    fun anEditThatChangesNothingOfATransferNotYetSentLeavesItsRowAlone() = runBlocking {
+        val transferId = pendingWithTypedRate()
+        val before = rows().single()
+        clock.now = clock.now.plusSeconds(3_600)
+        val again = editor()
+        again.opened(EditorTarget.Transfer(transferId))
+        again.save()
+        assertTrue(again.saved().done)
+        assertEquals(before, rows().single())
+    }
+
+    @Test
+    fun aRateHeldByAChangeNotYetSentIsDroppedWhenOneSideBecomesDollars() = runBlocking {
+        val transferId = pendingWithTypedRate()
+        val again = editor()
+        again.opened(EditorTarget.Transfer(transferId))
+        again.update { it.copy(toAccountId = id(2), received = "110.00") }
+        again.save()
+        assertTrue(again.saved().done)
+        val sent = body(rows().single())
+        assertNull(sent["fxRate"])
+        assertEquals("""{"amount":11000,"currency":"USD"}""", sent["receivedAmount"].toString())
+    }
+
+    @Test
+    fun aNewRateTypedOverOneHeldByAChangeNotYetSentWins() = runBlocking {
+        val transferId = pendingWithTypedRate()
+        val again = editor()
+        again.opened(EditorTarget.Transfer(transferId))
+        again.update { it.copy(rateTyped = "0.8") }
+        again.save()
+        assertTrue(again.saved().done)
+        assertEquals("1.25", body(rows().single())["fxRate"]!!.jsonPrimitive.content)
+    }
+
     @Test
     fun anEditOfATransferNotYetSentThatHadNoTypedRateSendsNone() = runBlocking {
         harness.routeRates(mapOf(Today to "1.08"))

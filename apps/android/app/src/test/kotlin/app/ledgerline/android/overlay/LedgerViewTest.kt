@@ -90,6 +90,11 @@ class LedgerViewTest {
         assertEquals(null, legs.single { it.amount > 0 }.fxRate)
     }
 
+    @Test
+    fun anExpenseCarriesNoSavedRate() = runBlocking {
+        assertEquals(null, view.current(ledger, entryIds = listOf(id(10)))[id(10)]!!.fxRate)
+    }
+
     private suspend fun balances() = view.accounts(ledger).first().associate { it.name to it.balance }
 
     private fun newEntry(account: Int, amount: Long, payee: String, date: String = "2026-10-21", status: String = "cleared") = buildJsonObject {
