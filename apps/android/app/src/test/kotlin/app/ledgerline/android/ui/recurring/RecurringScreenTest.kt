@@ -44,6 +44,7 @@ import app.ledgerline.android.sync.SyncRunner
 import app.ledgerline.android.testing.FakeClock
 import app.ledgerline.android.testing.OnlineHarness
 import app.ledgerline.api.ApiJson
+import app.ledgerline.api.Money
 import app.ledgerline.api.Category
 import app.ledgerline.api.SyncResponse
 import app.ledgerline.api.Tag
@@ -73,6 +74,7 @@ class RecurringScreenTest {
     private lateinit var formModel: RuleFormViewModel
     private var left = 0
     private val rent = recurringRule(accountId = id(1), categoryId = id(41), needsAttention = 0)
+    private val saving = recurringRule(id = "rule-2", title = "Top up", kind = "transfer", amount = 5_000, accountId = id(2)).copy(toAccountId = id(1), version = 2)
 
     private fun writes() = harness.recorded.filter { it.method != "GET" }
 
@@ -82,12 +84,12 @@ class RecurringScreenTest {
         runBlocking {
             MirrorStore(harness.database).replaceAll(
                 "ledger-a",
-                changes(accounts = listOf(account(1, name = "Everyday")), categories = listOf(syncCategory(41, "Rent"), syncCategory(42, "Food"))).toRows("ledger-a"),
+                changes(accounts = listOf(account(1, name = "Everyday"), account(2, name = "Savings")), categories = listOf(syncCategory(41, "Rent"), syncCategory(42, "Food"))).toRows("ledger-a"),
                 "c0", Stamp,
             )
         }
         harness.pulled("2026-10-25T10:00:00.000Z")
-        harness.recurringRoutes(rulesJson(rent))
+        harness.recurringRoutes(rulesJson(rent, saving))
         harness.route("^$Base/recurring-rules/rule-1/runs$") {
             harness.json(200, runsJson(recurringRun(id = "run-2", date = "2026-10-01"), recurringRun(id = "run-1", date = "2026-09-01", status = "attention", reason = "No rate for that day")))
         }
@@ -256,6 +258,57 @@ class RecurringScreenTest {
         assertEquals("PATCH", sent.method)
         assertTrue(sent.body.startsWith("""{"title":"Flat rent","kind":"expense""""))
         assertTrue(sent.body.endsWith(""""expectedVersion":4}"""))
+    }
+
+    @Test
+    fun aTransferRuleIsEditedFromItsSheetAndTheWholeRuleGoesWithItsTransferFields() {
+        harness.route("^$Base/recurring-rules/rule-2$") { harness.json(200, recurringRuleJson(saving.copy(amount = Money(6_000, "USD"), version = 3))) }
+        harness.route("^$Base/recurring-rules/rule-2/runs$") { harness.json(200, runsJson()) }
+        compose.onNodeWithText("Top up").performClick()
+        waitFor("Edit")
+        compose.onNodeWithText("Edit").performClick()
+        waitFor("Fee (optional)")
+        compose.onNodeWithText("Savings").assertExists()
+        compose.onNode(hasTestTag("rule-amount")).performTextReplacement("60")
+        harness.recurringRoutes(rulesJson(rent, saving.copy(amount = Money(6_000, "USD"), version = 3)))
+        compose.onNodeWithText("Save").performClick()
+        compose.waitUntil(5_000) { writes().size == 1 }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Cancel").fetchSemanticsNodes().isEmpty() }
+        val sent = writes().single()
+        assertEquals("PATCH", sent.method)
+        assertTrue(sent.body.contains(""""kind":"transfer","accountId":"${id(2)}","toAccountId":"${id(1)}","categoryId":null,"amount":{"amount":6000,"currency":"USD"}"""))
+        assertTrue(sent.body.endsWith(""""expectedVersion":2}"""))
+    }
+
+    @Test
+    fun aNewTransferRuleIsMadeFromTheAddFormWithItsReceivingAccount() {
+        harness.route("^$Base/recurring-rules$") { if (harness.recorded.last().method == "POST") harness.json(201, recurringRuleJson(saving)) else harness.json(200, rulesJson(rent, saving)) }
+        compose.onNodeWithContentDescription("Add rule").performClick()
+        waitFor("New recurring transaction")
+        compose.onNodeWithText("Transfer").performClick()
+        waitFor("Fee (optional)")
+        box("Name").performTextReplacement("Save")
+        compose.onNode(hasTestTag("rule-amount")).performTextReplacement("50")
+        compose.onNodeWithText("To").performClick()
+        waitFor("Savings")
+        compose.onNodeWithText("Savings").performClick()
+        compose.onNodeWithText("Add rule").performClick()
+        compose.waitUntil(5_000) { writes().size == 1 }
+        val sent = writes().single()
+        assertEquals("POST", sent.method)
+        assertTrue(sent.body.contains(""""kind":"transfer","accountId":"${id(1)}","toAccountId":"${id(2)}","categoryId":null,"amount":{"amount":5000,"currency":"USD"},"receivedAmount":null"""))
+    }
+
+    @Test
+    fun aTransferWithNoReceivingAccountSaysSoAndSendsNothing() {
+        compose.onNodeWithContentDescription("Add rule").performClick()
+        waitFor("New recurring transaction")
+        compose.onNodeWithText("Transfer").performClick()
+        box("Name").performTextReplacement("Save")
+        compose.onNode(hasTestTag("rule-amount")).performTextReplacement("50")
+        compose.onNodeWithText("Add rule").performClick()
+        waitFor("Choose the account the money goes to.")
+        assertTrue(writes().isEmpty())
     }
 
     @Test

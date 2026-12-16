@@ -40,7 +40,7 @@ internal fun TransferExtrasCard(state: EditorState, extras: TransferExtras, acti
                     InputRow(
                         stringResource(R.string.transfer_fee), form.feeText, onChange = { text -> actions.update { it.copy(feeText = text) } },
                         placeholder = stringResource(R.string.transfer_fee_hint),
-                        error = feeError(extras, shownProblems),
+                        error = feeError(extras, FormError.FeeInvalid in shownProblems, FormError.FeeTooSmall in shownProblems),
                     )
                     FeeHint(extras)
                 }
@@ -96,11 +96,11 @@ internal fun TransferExtrasCard(state: EditorState, extras: TransferExtras, acti
     }
 }
 
-/** What is wrong with the Fee box, said once a Save has found it (the web's sentences). */
+/** What is wrong with the Fee box, said once a Save has found it (the web's sentences); shared with the recurring rule form. */
 @Composable
-private fun feeError(extras: TransferExtras, problems: Set<FormError>): String? = when {
-    FormError.FeeInvalid in problems -> extras.feeIssue?.let { stringResource(it.messageRes(extras.from?.currency?.let(::currencyDigits) ?: 2)) }
-    FormError.FeeTooSmall in problems -> stringResource(R.string.transfer_error_fee_tiny)
+internal fun feeError(extras: TransferExtras, invalid: Boolean, tooSmall: Boolean): String? = when {
+    invalid -> extras.feeIssue?.let { stringResource(it.messageRes(extras.from?.currency?.let(::currencyDigits) ?: 2)) }
+    tooSmall -> stringResource(R.string.transfer_error_fee_tiny)
     else -> null
 }
 
@@ -115,7 +115,7 @@ private fun FeeIssue.messageRes(digits: Int): Int = when (this) {
  * account once it is read (the web shows the help and the preview as two lines; the phone keeps one hint per row).
  */
 @Composable
-private fun FeeHint(extras: TransferExtras) {
+internal fun FeeHint(extras: TransferExtras) {
     val from = extras.from ?: return
     val fee = extras.fee
     val style = MaterialTheme.typography.bodyMedium

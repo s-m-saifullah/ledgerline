@@ -235,8 +235,7 @@ internal fun RuleSheetContent(rule: RecurringRule, sheet: RuleSheetUi, runs: Onl
             )
         }
         GroupedListCard {
-            // A transfer rule is edited on the web until the phone's form has the transfer fields.
-            if (rule.kind != "transfer") row { ListRow(title = stringResource(R.string.recurring_edit), enabled = !sheet.busy, onClick = { actions.edit(rule) }) }
+            row { ListRow(title = stringResource(R.string.recurring_edit), enabled = !sheet.busy, onClick = { actions.edit(rule) }) }
             row {
                 ListRow(
                     title = stringResource(if (rule.paused) R.string.recurring_resume else R.string.recurring_pause),

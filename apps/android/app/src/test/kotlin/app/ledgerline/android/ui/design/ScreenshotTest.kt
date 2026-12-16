@@ -1069,10 +1069,13 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
     private val formAccounts = listOf(
         app.ledgerline.android.ui.recurring.recurringAccount("acct-1", "Everyday"),
         app.ledgerline.android.ui.recurring.recurringAccount("acct-2", "Savings jar", "EUR"),
+        app.ledgerline.android.ui.recurring.recurringAccount("acct-3", "Rainy day"),
     )
     private val formCategories = listOf(
         app.ledgerline.android.ui.recurring.recurringCategory("cat-1", "Rent"),
         app.ledgerline.android.ui.recurring.recurringCategory("cat-2", "Subscriptions"),
+        app.ledgerline.android.ui.recurring.recurringCategory("cat-fee", "Bank fees"),
+        app.ledgerline.android.ui.recurring.recurringCategory("cat-bonus", "Sign-up bonus", "income"),
     )
     private val formTags = listOf(Choice("tag-1", "Home"), Choice("tag-2", "Fixed costs"))
 
@@ -1105,6 +1108,39 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
             filledRuleForm.copy(moreOpen = true, endDate = "2027-06-30", payee = "Landlord", note = "Flat 2", tagIds = listOf("tag-1", "tag-2")),
             editing = app.ledgerline.android.ui.recurring.recurringRule(accountId = "acct-1", categoryId = "cat-1"),
             initial = filledRuleForm,
+        ),
+    )
+
+    private val transferRuleForm = newRuleForm.copy(
+        kind = "transfer", title = "Top up savings", amount = "250", toAccountId = "acct-3", feeText = "1.5%", feeCategoryId = "cat-fee", startDate = "2026-10-25",
+    )
+
+    @Test
+    fun recurringFormTransfer() = recurringFormShot("recurring-form-transfer", ruleFormUi(transferRuleForm))
+
+    @Test
+    fun recurringFormTransferBetweenTwoCurrencies() = recurringFormShot(
+        "recurring-form-transfer-currencies",
+        ruleFormUi(
+            transferRuleForm.copy(
+                toAccountId = "acct-2", receivedAmount = "230", feeText = "2", bonusOn = true, bonusAmount = "1.50", bonusCategoryId = "cat-bonus", moreOpen = true,
+                tagIds = listOf("tag-1"),
+            ),
+        ),
+    )
+
+    @Test
+    fun recurringFormTransferWithProblems() = recurringFormShot(
+        "recurring-form-transfer-problems",
+        ruleFormUi(newRuleForm.copy(kind = "transfer", title = "Top up", amount = "250", feeText = "2", bonusOn = true, moreOpen = true)).copy(showProblems = true),
+    )
+
+    @Test
+    fun recurringFormEditingATransfer() = recurringFormShot(
+        "recurring-form-transfer-edit",
+        ruleFormUi(
+            transferRuleForm,
+            editing = app.ledgerline.android.ui.recurring.recurringRule(kind = "transfer", accountId = "acct-1"),
         ),
     )
 

@@ -45,15 +45,28 @@ internal fun EditorForm.withTransferExtras(from: AccountRow?, to: AccountRow?): 
  * what would be sent. The fee is a plain number in the sending currency or a percentage (`2%`) of what is sent; the bonus is an
  * amount in the receiving currency, counted only while it is switched on.
  */
-class TransferExtras(private val form: EditorForm, val from: AccountRow?, val to: AccountRow?) {
+class TransferExtras(
+    private val feeTyped: String,
+    private val feeCategoryId: String?,
+    private val amountTyped: String,
+    private val bonusSwitch: Boolean,
+    private val bonusTyped: String,
+    private val bonusCategory: String?,
+    val from: AccountRow?,
+    val to: AccountRow?,
+) {
+    /** The new transfer's form read the same way (the rule form passes its own fields to the main constructor). */
+    constructor(form: EditorForm, from: AccountRow?, to: AccountRow?) :
+        this(form.feeText, form.feeCategoryId, form.amount, form.bonusOn, form.bonusAmount, form.bonusCategoryId, from, to)
+
     /** The fee box shows once there is a sending account, the bonus switch once there is a receiving one. */
     val showFee: Boolean get() = from != null
     val showBonus: Boolean get() = to != null
 
-    val fee: FeeInput = from?.let { parseFee(form.feeText, it.currency) } ?: FeeInput.None
+    val fee: FeeInput = from?.let { parseFee(feeTyped, it.currency) } ?: FeeInput.None
 
     /** What is sent, in the sending currency's smallest unit; null until it is a valid amount. */
-    val sentMinor: Long? = from?.let { (parseAmount(form.amount, it.currency) as? AmountInput.Valid)?.minor }
+    val sentMinor: Long? = from?.let { (parseAmount(amountTyped, it.currency) as? AmountInput.Valid)?.minor }
 
     /** What the fee comes to; null with no fee, or a percentage before the amount is known. */
     val feeCost: Long? = when (val typed = fee) {
@@ -63,13 +76,13 @@ class TransferExtras(private val form: EditorForm, val from: AccountRow?, val to
     }
     val feeIssue: FeeIssue? get() = (fee as? FeeInput.Invalid)?.issue
     val feeTooSmall: Boolean get() = feeCost != null && feeCost < 1
-    val feeCategoryMissing: Boolean get() = (fee is FeeInput.Fixed || fee is FeeInput.Percent) && form.feeCategoryId == null
+    val feeCategoryMissing: Boolean get() = (fee is FeeInput.Fixed || fee is FeeInput.Percent) && feeCategoryId == null
 
-    val bonusOn: Boolean get() = form.bonusOn && to != null
+    val bonusOn: Boolean get() = bonusSwitch && to != null
     val bonusRateBps: Long? get() = to?.inboundBonusBps
-    private val bonusMinor: Long? = to?.let { (parseAmount(form.bonusAmount, it.currency) as? AmountInput.Valid)?.minor }
+    private val bonusMinor: Long? = to?.let { (parseAmount(bonusTyped, it.currency) as? AmountInput.Valid)?.minor }
     val bonusInvalid: Boolean get() = bonusOn && bonusMinor == null
-    val bonusCategoryMissing: Boolean get() = bonusOn && form.bonusCategoryId == null
+    val bonusCategoryMissing: Boolean get() = bonusOn && bonusCategory == null
 
     val needsCategory: Boolean get() = feeCategoryMissing || bonusCategoryMissing
 
@@ -86,7 +99,7 @@ class TransferExtras(private val form: EditorForm, val from: AccountRow?, val to
     /** The fee to send: a fixed amount in the sending currency or basis points; null with no fee (or one that cannot be sent). */
     fun feeValues(): FeeValues? {
         val account = from ?: return null
-        val category = form.feeCategoryId ?: return null
+        val category = feeCategoryId ?: return null
         return when (val typed = fee) {
             is FeeInput.Fixed -> FeeValues(typed.minor, null, account.currency, category)
             is FeeInput.Percent -> FeeValues(null, typed.bps, account.currency, category)
@@ -98,7 +111,7 @@ class TransferExtras(private val form: EditorForm, val from: AccountRow?, val to
     fun bonusValues(): BonusValues? {
         val account = to ?: return null
         val amount = bonusMinor?.takeIf { bonusOn } ?: return null
-        val category = form.bonusCategoryId ?: return null
+        val category = bonusCategory ?: return null
         return BonusValues(amount, account.currency, category)
     }
 }

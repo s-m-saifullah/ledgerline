@@ -130,8 +130,17 @@ class RuleFormViewModel @Inject constructor(
         _ui.value = null
     }
 
-    /** Changes the form; what was said about the last save goes (it is about what was typed before). */
-    fun change(update: (RuleForm) -> RuleForm) = _ui.update { it?.copy(form = update(it.form), error = null) }
+    /**
+     * Changes the form; what was said about the last save goes (it is about what was typed before). The More fold, where a transfer's
+     * fee and bonus categories are, opens by itself when one of them becomes needed and missing, and stays as the owner leaves it.
+     */
+    fun change(update: (RuleForm) -> RuleForm) = _ui.update { ui ->
+        ui?.let {
+            val next = update(it.form)
+            val opens = !it.form.categoriesNeeded(it.accounts) && next.categoriesNeeded(it.accounts)
+            it.copy(form = if (opens) next.copy(moreOpen = true) else next, error = null)
+        }
+    }
 
     // ---- a new category, made from the Category field
 
@@ -231,7 +240,9 @@ class RuleFormViewModel @Inject constructor(
         // Only the switch moved: no edit at all (canSave says something moved, so nothing moved means a field did).
         val needsBody = rule == null || ui.form.fieldsChanged(ui.initial)
         val body = if (needsBody) ui.form.request(ui.accounts) ?: run {
-            _ui.value = ui.copy(showProblems = true, error = null)
+            // What is said inside the More fold must be seen: a missing category there, or an end before the start, opens it.
+            val inFold = ui.issues.any { it == RuleIssue.FeeCategoryMissing || it == RuleIssue.BonusCategoryMissing || it == RuleIssue.EndBeforeStart }
+            _ui.value = ui.copy(form = if (inFold) ui.form.copy(moreOpen = true) else ui.form, showProblems = true, error = null)
             return
         } else {
             null

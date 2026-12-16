@@ -813,6 +813,203 @@ class RuleFormViewModelTest {
         assertEquals(listOf("PATCH", "POST"), writes().map { it.method })
         assertEquals("""{"expectedVersion":8}""", writes()[1].body)
     }
+    // ---- transfer rules
+
+    private fun transfer() = model.change { it.withKind("transfer").copy(title = "Move", amount = "100", toAccountId = id(2), receivedAmount = "92", startDate = "2026-11-01") }
+
+    private val transferRule get() = recurringRule(kind = "transfer", accountId = id(1), amount = 10_000).copy(
+        toAccountId = id(2), receivedAmount = app.ledgerline.api.Money(9_200, "EUR"), version = 4,
+    )
+
+    @Test
+    fun aNewTransferRuleIsPostedWithItsReceivingAccountWhatArrivesItsFeeAndItsBonus() {
+        startAdd()
+        harness.route("^$Base/recurring-rules$") { harness.json(201, recurringRuleJson(transferRule)) }
+        transfer()
+        model.change { it.copy(feeText = "1.5%", feeCategoryId = id(41), bonusOn = true, bonusAmount = "1.50", bonusCategoryId = id(43)) }
+        model.save()
+        gone()
+        assertEquals(
+            """{"title":"Move","kind":"transfer","accountId":"${id(1)}","toAccountId":"${id(2)}","categoryId":null,"amount":{"amount":10000,"currency":"USD"},""" +
+                """"receivedAmount":{"amount":9200,"currency":"EUR"},"bonus":{"amount":{"amount":150,"currency":"EUR"},"categoryId":"${id(43)}"},""" +
+                """"fee":{"categoryId":"${id(41)}","basisPoints":150},"payee":null,"note":null,"frequency":"month","interval":1,"startDate":"2026-11-01","endDate":null}""",
+            create().single().body,
+        )
+    }
+
+    @Test
+    fun aFixedFeeIsSentAsAnAmountInTheSendingCurrency() {
+        startAdd()
+        harness.route("^$Base/recurring-rules$") { harness.json(201, recurringRuleJson(transferRule)) }
+        transfer()
+        model.change { it.copy(feeText = "2", feeCategoryId = id(41)) }
+        model.save()
+        gone()
+        assertTrue(create().single().body.contains(""""fee":{"categoryId":"${id(41)}","amount":{"amount":200,"currency":"USD"}}"""))
+    }
+
+    @Test
+    fun aTransferWithNoReceivingAccountSendsNothingAndSaysSo() {
+        startAdd()
+        transfer()
+        model.change { it.copy(toAccountId = null) }
+        model.save()
+        assertTrue(ui().showProblems)
+        assertTrue(RuleIssue.ToAccountMissing in ui().issues)
+        assertNothingSent()
+    }
+
+    @Test
+    fun aTransferBetweenTwoCurrenciesWithNoAmountArrivingSendsNothing() {
+        startAdd()
+        transfer()
+        model.change { it.copy(receivedAmount = "") }
+        model.save()
+        assertTrue(RuleIssue.ReceivedMissing in ui().issues)
+        assertNothingSent()
+    }
+
+    @Test
+    fun theMoreFoldOpensByItselfWhenAFeeNeedsItsCategory() {
+        startAdd()
+        transfer()
+        assertFalse(ui().form.moreOpen)
+        model.change { it.copy(feeText = "2") }
+        assertTrue(ui().form.moreOpen)
+    }
+
+    @Test
+    fun theMoreFoldOpensByItselfWhenTheBonusIsSwitchedOnWithNoCategory() {
+        startAdd()
+        transfer()
+        model.change { it.copy(bonusOn = true) }
+        assertTrue(ui().form.moreOpen)
+    }
+
+    @Test
+    fun aFoldClosedByHandStaysClosedWhileTheCategoryIsStillMissing() {
+        startAdd()
+        transfer()
+        model.change { it.copy(feeText = "2") }
+        model.change { it.copy(moreOpen = false) }
+        assertFalse(ui().form.moreOpen)
+        model.change { it.copy(feeText = "25") }
+        assertFalse(ui().form.moreOpen)
+    }
+
+    @Test
+    fun theFoldOpensAgainWhenACategoryBecomesNeededAgain() {
+        startAdd()
+        transfer()
+        model.change { it.copy(feeText = "2") }
+        model.change { it.copy(feeCategoryId = id(41), moreOpen = false) }
+        assertFalse(ui().form.moreOpen)
+        model.change { it.copy(feeCategoryId = null) }
+        assertTrue(ui().form.moreOpen)
+    }
+
+    @Test
+    fun theFoldStaysShutWhenNoCategoryIsNeeded() {
+        startAdd()
+        transfer()
+        model.change { it.copy(feeText = "2", feeCategoryId = id(41), bonusOn = true, bonusCategoryId = id(43), bonusAmount = "1") }
+        assertFalse(ui().form.moreOpen)
+    }
+
+    @Test
+    fun aSaveStoppedByAMissingCategoryOpensTheFoldWhereItIsAsked() {
+        startAdd()
+        transfer()
+        model.change { it.copy(feeText = "2", moreOpen = false) }
+        model.save()
+        assertTrue(ui().showProblems)
+        assertTrue(ui().form.moreOpen)
+        assertNothingSent()
+    }
+
+    @Test
+    fun aSaveStoppedByAnEndBeforeTheStartOpensTheFold() {
+        startAdd()
+        filled()
+        model.change { it.copy(endDate = "2026-10-01") }
+        assertFalse(ui().form.moreOpen)
+        model.save()
+        assertTrue(ui().form.moreOpen)
+        assertNothingSent()
+    }
+
+    @Test
+    fun aSaveStoppedByAnythingElseLeavesTheFoldAlone() {
+        startAdd()
+        filled()
+        model.change { it.copy(title = "") }
+        model.save()
+        assertFalse(ui().form.moreOpen)
+    }
+
+    @Test
+    fun editingATransferRuleOpensItWithItsFields() {
+        startEdit(transferRule)
+        assertEquals("transfer", ui().form.kind)
+        assertEquals(id(2), ui().form.toAccountId)
+        assertEquals("92.00", ui().form.receivedAmount)
+        assertFalse(ui().canSave)
+    }
+
+    @Test
+    fun aChangedAmountThatArrivesPatchesTheWholeTransferRuleWithTheVersion() {
+        startEdit(transferRule)
+        harness.route("^$Base/recurring-rules/rule-1$") { harness.json(200, recurringRuleJson(transferRule.copy(version = 5))) }
+        model.change { it.copy(receivedAmount = "93") }
+        model.save()
+        gone()
+        val sent = writes().single()
+        assertEquals("PATCH", sent.method)
+        assertTrue(sent.body.contains(""""kind":"transfer","accountId":"${id(1)}","toAccountId":"${id(2)}","categoryId":null"""))
+        assertTrue(sent.body.contains(""""receivedAmount":{"amount":9300,"currency":"EUR"}"""))
+        assertTrue(sent.body.endsWith(""""expectedVersion":4}"""))
+    }
+
+    @Test
+    fun editingARuleDoesNotTakeAnotherAccountsUsualFee() {
+        startEdit(transferRule)
+        val before = ui().form
+        model.change { it.withAccount(ui().accounts.first { a -> a.id == id(2) }, prefillFee = ui().editing == null) }
+        assertEquals(before.feeText, ui().form.feeText)
+    }
+
+    @Test
+    fun aTransferRuleToAnArchivedAccountKeepsItOffered() {
+        startEdit(transferRule.copy(toAccountId = id(3)))
+        assertTrue(ui().accounts.any { it.id == id(3) })
+    }
+
+    @Test
+    fun theSameTransferSentAgainKeepsItsKeyAndAChangedFeeDoesNot() {
+        startAdd()
+        harness.route("^$Base/recurring-rules$") { harness.json(500, "{}") }
+        transfer()
+        model.save()
+        finished()
+        model.save()
+        harness.until { create().size == 2 && !ui().saving }
+        assertEquals(create()[0].idempotencyKey, create()[1].idempotencyKey)
+        model.change { it.copy(feeText = "2", feeCategoryId = id(41)) }
+        model.save()
+        harness.until { create().size == 3 && !ui().saving }
+        assertNotEquals(create()[0].idempotencyKey, create()[2].idempotencyKey)
+    }
+
+    @Test
+    fun aTransferRuleIsNotMadeTwiceWhileItIsBeingSaved() {
+        startAdd()
+        harness.route("^$Base/recurring-rules$") { harness.json(201, recurringRuleJson(transferRule)) }
+        transfer()
+        model.save()
+        model.save()
+        gone()
+        assertEquals(1, create().size)
+    }
 }
 
 private val TagCreationDone = app.ledgerline.android.ui.editor.TagCreation()

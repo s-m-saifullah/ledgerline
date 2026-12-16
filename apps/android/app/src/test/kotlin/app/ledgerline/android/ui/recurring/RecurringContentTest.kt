@@ -282,9 +282,10 @@ class RecurringContentTest {
     }
 
     @Test
-    fun aTransferRuleHasNoEditUntilThePhoneHasItsFields() {
+    fun aTransferRuleHasEditToo() {
         show(ready(recurringRule(kind = "transfer", amount = 5_000)), sheet = RuleSheetUi("rule-1"), runs = runs)
-        compose.onNodeWithText("Edit").assertDoesNotExist()
+        compose.onNodeWithText("Edit").performClick()
+        assertEquals(listOf("edit:Rent"), log)
         compose.onNodeWithText("Pause").assertExists()
     }
 
