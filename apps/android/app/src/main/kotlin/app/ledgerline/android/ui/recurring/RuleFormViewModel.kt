@@ -117,8 +117,6 @@ class RuleFormViewModel @Inject constructor(
             val known = reads.liveTags(ledger).first().map { Choice(it.id, it.name, archived = it.archivedAt != null) }
             if (mine != opening) return@launch
             ledgerId = ledger
-            categoryKeys.clear()
-            tagKeys.clear()
             val today = ledgerToday(timeZone, clock.now())
             val form = ruleFormFor(rule, usable, today)
             val offered = known.filter { !it.archived || it.id in form.tagIds }.sortedBy { it.label.lowercase() }
@@ -142,7 +140,6 @@ class RuleFormViewModel @Inject constructor(
         val ui = _ui.value ?: return
         if (ui.newCategory?.creating == true) return
         _ui.value = ui.copy(newCategory = if (ui.newCategory == null) NewCategory() else null)
-        categoryKeys.clear()
     }
 
     fun setNewCategoryName(name: String) {
@@ -169,6 +166,7 @@ class RuleFormViewModel @Inject constructor(
             if (mine != opening) return@launch
             if (result is Written.Done) {
                 val made = result.value
+                categoryKeys.clear()
                 // Chosen before the box closes: whoever sees the box closed then also sees the choice.
                 _ui.update { it?.copy(categories = it.categories.filter { c -> c.id != made.id } + made, form = it.form.copy(categoryId = made.id), newCategory = null) }
             } else {
@@ -199,6 +197,7 @@ class RuleFormViewModel @Inject constructor(
             val result = tagWrites.create(ledgerId, key, CreateTag(name))
             if (mine != opening) return@launch
             if (result is Written.Done) {
+                tagKeys.clear()
                 val made = Choice(result.value.id, result.value.name)
                 _ui.update {
                     it?.copy(
@@ -225,10 +224,12 @@ class RuleFormViewModel @Inject constructor(
      */
     fun save() {
         val ui = _ui.value ?: return
-        if (ui.saving || !ui.canSave) return
+        // Save is off while a save is out (see canSave), and for an existing rule with nothing changed.
+        if (!ui.canSave) return
         val rule = ui.editing
         val toggle = rule != null && ui.form.active != !rule.paused
-        val needsBody = rule == null || ui.form.fieldsChanged(ui.initial) || !toggle
+        // Only the switch moved: no edit at all (canSave says something moved, so nothing moved means a field did).
+        val needsBody = rule == null || ui.form.fieldsChanged(ui.initial)
         val body = if (needsBody) ui.form.request(ui.accounts) ?: run {
             _ui.value = ui.copy(showProblems = true, error = null)
             return

@@ -232,8 +232,14 @@ class RecurringContentTest {
     }
 
     @Test
-    fun aViewerOrAZonelessLedgerIsNotOfferedTheFirstRule() {
+    fun aViewerIsNotOfferedTheFirstRule() {
         show(ready(canWrite = false))
+        compose.onNodeWithText("Add your first rule").assertDoesNotExist()
+    }
+
+    @Test
+    fun aLedgerWithNoTimeZoneIsNotOfferedTheFirstRule() {
+        show(ready(timeZone = null))
         compose.onNodeWithText("Add your first rule").assertDoesNotExist()
     }
 

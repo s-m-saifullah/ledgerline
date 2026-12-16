@@ -8,6 +8,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -46,6 +48,7 @@ class RuleFormContentTest {
     private val today = LocalDate.of(2026, 10, 25)
     private val log = mutableListOf<String>()
     private var shown: RuleFormUi? = null
+    private var push: ((RuleFormUi) -> RuleFormUi) -> Unit = {}
 
     private val everyday = recurringAccount("acct-1", "Everyday")
     private val euro = recurringAccount("acct-2", "Zed euro jar", "EUR")
@@ -56,13 +59,22 @@ class RuleFormContentTest {
         kind = "expense", title = "Rent", accountId = "acct-1", categoryId = "cat-1", amount = "1200", startDate = "2026-11-01",
     )
 
-    private fun ui(form: RuleForm = RuleForm(accountId = "acct-1", startDate = "2026-10-25"), editing: app.ledgerline.api.RecurringRule? = null, initial: RuleForm = form) = RuleFormUi(
-        form = form, initial = initial, editing = editing, today = today, accounts = listOf(everyday, euro), categories = categories, tags = tags, knownTags = tags,
+    private fun ui(
+        form: RuleForm = RuleForm(accountId = "acct-1", startDate = "2026-10-25"),
+        editing: app.ledgerline.api.RecurringRule? = null,
+        initial: RuleForm = form,
+        offered: List<Choice> = tags,
+    ) = RuleFormUi(
+        form = form, initial = initial, editing = editing, today = today, accounts = listOf(everyday, euro), categories = categories, tags = offered, knownTags = offered,
     )
 
     private fun show(start: RuleFormUi, privacy: Boolean = false) = compose.setContent {
         var state by remember { mutableStateOf(start) }
         shown = state
+        push = { f ->
+            state = f(state)
+            shown = state
+        }
         RuleFormContent(
             state,
             RuleFormActions(
@@ -404,5 +416,89 @@ class RuleFormContentTest {
         compose.onNodeWithText("+ Tag").performScrollTo().performClick()
         box("Search or add a tag").performTextReplacement("Trip")
         compose.onNodeWithText("Create tag “Trip”").performClick()
+    }
+
+    // ---- what the survivors of the mutation run asked for
+
+    @Test
+    fun theChosenKindIsTheSelectedSegment() {
+        show(ui(valid.copy(kind = "income", categoryId = null)))
+        compose.onNodeWithText("Income").assertIsSelected()
+        compose.onNodeWithText("Expense").assertIsNotSelected()
+    }
+
+    @Test
+    fun noProblemIsSaidUntilASaveEvenWithEveryFieldWrong() {
+        show(ui(RuleForm(accountId = null, interval = "0", startDate = "")))
+        listOf(
+            "Give it a name, such as Rent.", "Choose an account.", "Choose a category.", "Use a whole number from 1 to 365.",
+            "Choose a start date.", "Enter an amount.",
+        ).forEach { compose.onNodeWithText(it).assertDoesNotExist() }
+    }
+
+    @Test
+    fun noEndProblemIsSaidUntilASave() {
+        show(ui(valid.copy(moreOpen = true, endDate = "2026-10-01")))
+        compose.onNodeWithText("The end date cannot be before the start date.").assertDoesNotExist()
+    }
+
+    @Test
+    fun noAmountProblemIsSaidUntilASave() {
+        show(ui(valid.copy(amount = "1.234")))
+        compose.onNodeWithText("This currency does not have that many decimals.").assertDoesNotExist()
+    }
+
+    @Test
+    fun theMoreFoldOpensAndShutsWithTheSameTap() {
+        show(ui(valid))
+        compose.onNodeWithText("More").performClick()
+        assertTrue(shown!!.form.moreOpen)
+        compose.onNodeWithText("More").performClick()
+        assertFalse(shown!!.form.moreOpen)
+    }
+
+    @Test
+    fun thePayeeStopsAt200AndTheNoteAt2000Characters() {
+        show(ui(valid.copy(moreOpen = true)))
+        box("Payee (optional)").performTextReplacement("p".repeat(300))
+        box("Note (optional)").performTextReplacement("n".repeat(2100))
+        assertEquals(200 to 2000, shown!!.form.payee.length to shown!!.form.note.length)
+    }
+
+    @Test
+    fun theCategoryPickerClosesWhenAnotherCategoryIsChosenFromOutsideItAsAMadeOneIs() {
+        show(ui(valid))
+        compose.onNodeWithText("Category").performClick()
+        compose.onNodeWithText("New category").assertExists()
+        compose.runOnIdle { push { it.copy(form = it.form.copy(categoryId = "cat-2")) } }
+        compose.waitForIdle()
+        compose.onNodeWithText("New category").assertDoesNotExist()
+    }
+
+    @Test
+    fun theStartDateIsPickedInItsDialogAndTheEndIsLeftAlone() {
+        show(ui(valid.copy(moreOpen = true)))
+        compose.onNodeWithText("Starts").performClick()
+        compose.onNodeWithText("OK").performClick()
+        assertEquals("2026-11-01" to "", shown!!.form.startDate to shown!!.form.endDate)
+    }
+
+    @Test
+    fun theEndDateDialogStartsOnTheStartDateAndSetsTheEnd() {
+        show(ui(valid.copy(moreOpen = true)))
+        compose.onNodeWithText("Add an end date").performClick()
+        compose.onNodeWithText("OK").performClick()
+        assertEquals("2026-11-01" to "2026-11-01", shown!!.form.startDate to shown!!.form.endDate)
+    }
+
+    @Test
+    fun theTagPickerOffersOnlyTagsThatAreNeitherChosenNorArchived() {
+        val offered = listOf(Choice("tag-1", "Home"), Choice("tag-2", "Work"), Choice("tag-9", "Old", archived = true))
+        show(ui(valid.copy(moreOpen = true, tagIds = listOf("tag-1")), offered = offered))
+        compose.onNodeWithText("+ Tag").performScrollTo().performClick()
+        assertEquals(1, compose.onAllNodesWithText("Work").fetchSemanticsNodes().size)
+        // Home is only the chip; Old is not offered at all.
+        assertEquals(1, compose.onAllNodesWithText("Home").fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("Old").fetchSemanticsNodes().size)
     }
 }

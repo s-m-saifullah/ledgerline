@@ -133,6 +133,12 @@ class RuleFormViewModelTest {
 
     private fun finished() = harness.until { !ui().saving }
 
+    /** Nothing more arrives: what was asked before is drained first, because the harness hands out queued requests and a send is asynchronous. */
+    private fun assertNothingSent() {
+        while (!harness.quiet()) Unit
+        assertTrue(harness.recorded.none { it.method != "GET" })
+    }
+
     private fun gone() = harness.until { model.ui.value == null }
 
     // ---- opening
@@ -216,7 +222,7 @@ class RuleFormViewModelTest {
         model.save()
         assertTrue(ui().showProblems)
         assertTrue(ui().issues.isNotEmpty())
-        assertTrue(harness.recorded.isEmpty())
+        assertNothingSent()
     }
 
     @Test
@@ -224,7 +230,7 @@ class RuleFormViewModelTest {
         startAdd()
         model.change { it.copy(title = "Rent") }
         model.save()
-        assertTrue(writes().isEmpty())
+        assertNothingSent()
     }
 
     // ---- making a rule
@@ -407,7 +413,7 @@ class RuleFormViewModelTest {
         startEdit()
         assertFalse(ui().canSave)
         model.save()
-        assertTrue(writes().isEmpty())
+        assertNothingSent()
     }
 
     @Test
@@ -544,7 +550,7 @@ class RuleFormViewModelTest {
         model.toggleNewCategory()
         model.setNewCategoryName("   ")
         model.createCategory()
-        assertTrue(harness.recorded.none { it.method == "POST" })
+        assertNothingSent()
     }
 
     @Test
@@ -563,7 +569,7 @@ class RuleFormViewModelTest {
     fun aTagNameThatExistsSendsNothing() {
         startAdd()
         model.createTag("home")
-        assertTrue(writes().isEmpty())
+        assertNothingSent()
     }
 
     @Test
@@ -581,7 +587,231 @@ class RuleFormViewModelTest {
         startAdd()
         model.change { it.copy(tagIds = (1..10).map { n -> "t$n" }) }
         model.createTag("Trip")
-        assertTrue(writes().isEmpty())
+        assertNothingSent()
+    }
+
+    // ---- what the guards and the keys are for
+
+    private fun bothFail() {
+        harness.route("^$Base/recurring-rules$") { harness.json(500, "{}") }
+        harness.route("^$Base/categories$") { harness.json(500, "{}") }
+        harness.route("^$Base/tags$") { harness.json(500, "{}") }
+    }
+
+    @Test
+    fun aFormBeingSavedCannotBeOpenedAgain() {
+        startAdd()
+        harness.delayMillis = 300
+        harness.route("^$Base/recurring-rules$") { harness.json(201, recurringRuleJson(rule)) }
+        filled()
+        model.save()
+        model.startEdit(rule, "America/Chicago")
+        assertNothingSentExceptTheSave()
+        assertNull(ui().editing)
+        gone()
+    }
+
+    private fun assertNothingSentExceptTheSave() {
+        harness.until { create().size == 1 }
+    }
+
+    @Test
+    fun theNewCategoryBoxCannotBeClosedWhileItMakesTheCategory() {
+        startAdd()
+        harness.delayMillis = 300
+        harness.route("^$Base/categories$") { categoryReply(50, "Pets", "expense") }
+        model.toggleNewCategory()
+        model.setNewCategoryName("Pets")
+        model.createCategory()
+        model.toggleNewCategory()
+        assertTrue(ui().newCategory?.creating == true)
+        harness.until { ui().newCategory == null }
+    }
+
+    @Test
+    fun aNameCannotBeTypedWhileTheCategoryIsBeingMade() {
+        startAdd()
+        harness.delayMillis = 300
+        harness.route("^$Base/categories$") { categoryReply(50, "Pets", "expense") }
+        model.toggleNewCategory()
+        model.setNewCategoryName("Pets")
+        model.createCategory()
+        model.setNewCategoryName("Other")
+        assertEquals("Pets", ui().newCategory?.name)
+        harness.until { ui().newCategory == null }
+    }
+
+    @Test
+    fun typingANameTakesTheCategoryErrorAway() {
+        startAdd()
+        harness.route("^$Base/categories$") { problem(409, "A category with this name already exists.") }
+        model.toggleNewCategory()
+        model.setNewCategoryName("Food")
+        model.createCategory()
+        harness.until { ui().newCategory?.error != null }
+        model.setNewCategoryName("Food 2")
+        assertNull(ui().newCategory?.error)
+    }
+
+    @Test
+    fun aCategoryIsNotMadeTwiceWhileItIsBeingMade() {
+        startAdd()
+        harness.delayMillis = 300
+        harness.route("^$Base/categories$") { categoryReply(50, "Pets", "expense") }
+        model.toggleNewCategory()
+        model.setNewCategoryName("Pets")
+        model.createCategory()
+        model.createCategory()
+        harness.until { ui().newCategory == null }
+        assertEquals(1, writes().size)
+    }
+
+    @Test
+    fun noCategoryIsMadeWhileTheRuleIsBeingSaved() {
+        startAdd()
+        harness.delayMillis = 300
+        harness.route("^$Base/recurring-rules$") { harness.json(201, recurringRuleJson(rule)) }
+        filled()
+        model.toggleNewCategory()
+        model.setNewCategoryName("Pets")
+        model.save()
+        model.createCategory()
+        gone()
+        assertTrue(writes().none { it.target == "$Base/categories" })
+    }
+
+    @Test
+    fun theSameNameOfAnotherKindIsAnotherCategoryWithItsOwnKey() {
+        startAdd()
+        bothFail()
+        model.toggleNewCategory()
+        model.setNewCategoryName("Pets")
+        model.createCategory()
+        harness.until { ui().newCategory?.creating == false }
+        model.change { it.withKind("income") }
+        model.createCategory()
+        harness.until { writes().size == 2 && ui().newCategory?.creating == false }
+        assertNotEquals(writes()[0].idempotencyKey, writes()[1].idempotencyKey)
+    }
+
+    @Test
+    fun aCategoryThatWasMadeForgetsItsKey() {
+        startAdd()
+        harness.route("^$Base/categories$") { categoryReply(50, "Pets", "expense") }
+        model.toggleNewCategory()
+        model.setNewCategoryName("Pets")
+        model.createCategory()
+        harness.until { ui().newCategory == null }
+        assertNull(keysDraft(saved, "categoryKeys").load())
+    }
+
+    @Test
+    fun noTagIsMadeWhileTheRuleIsBeingSaved() {
+        startAdd()
+        harness.delayMillis = 300
+        harness.route("^$Base/recurring-rules$") { harness.json(201, recurringRuleJson(rule)) }
+        filled()
+        model.save()
+        model.createTag("Trip")
+        gone()
+        assertTrue(writes().none { it.target == "$Base/tags" })
+    }
+
+    @Test
+    fun theTenthTagCanBeMadeAndAnEleventhCannot() {
+        startAdd()
+        harness.route("^$Base/tags$") { harness.json(201, ApiJson.encodeToString(Tag.serializer(), Tag(id(63), Ledger, "Trip", null, 0, 1, Stamp, Stamp))) }
+        model.change { it.copy(tagIds = (1..9).map { n -> "t$n" }) }
+        model.createTag("Trip")
+        harness.until { ui().form.tagIds.size == 10 }
+        model.createTag("Boat")
+        // Drained first: a send is asynchronous, so a request that was wrongly made would not be in the list yet.
+        while (!harness.quiet()) Unit
+        assertEquals(1, writes().size)
+    }
+
+    @Test
+    fun aTagMadeWhileTheRuleFilledUpIsListedButNotChosen() {
+        startAdd()
+        harness.delayMillis = 300
+        harness.route("^$Base/tags$") { harness.json(201, ApiJson.encodeToString(Tag.serializer(), Tag(id(63), Ledger, "Trip", null, 0, 1, Stamp, Stamp))) }
+        model.createTag("Trip")
+        model.change { it.copy(tagIds = (1..10).map { n -> "t$n" }) }
+        harness.until { !ui().tagCreation.creating && ui().tags.any { it.label == "Trip" } }
+        assertFalse(id(63) in ui().form.tagIds)
+    }
+
+    @Test
+    fun anArchivedTagsNameIsSaidToBeTakenAndALiveOnesIsNot() {
+        startAdd()
+        model.createTag("work")
+        assertEquals(WriteError.Rejected(app.ledgerline.android.ui.editor.TagTakenSentence), ui().tagCreation.error)
+        model.createTag("home")
+        assertNull(ui().tagCreation.error)
+        assertNothingSent()
+    }
+
+    @Test
+    fun twoTagsThatFailedHaveTwoKeys() {
+        startAdd()
+        bothFail()
+        model.createTag("Trip")
+        harness.until { writes().size == 1 && !ui().tagCreation.creating }
+        model.createTag("Boat")
+        harness.until { writes().size == 2 && !ui().tagCreation.creating }
+        assertNotEquals(writes()[0].idempotencyKey, writes()[1].idempotencyKey)
+    }
+
+    @Test
+    fun aTagThatWasMadeForgetsItsKey() {
+        startAdd()
+        harness.route("^$Base/tags$") { harness.json(201, ApiJson.encodeToString(Tag.serializer(), Tag(id(63), Ledger, "Trip", null, 0, 1, Stamp, Stamp))) }
+        model.createTag("Trip")
+        harness.until { ui().form.tagIds.isNotEmpty() }
+        assertNull(keysDraft(saved, "tagKeys").load())
+    }
+
+    @Test
+    fun theSameEditOfTwoRulesHasTwoKeys() {
+        harness.route("^$Base/recurring-rules/rule-1$") { harness.json(500, "{}") }
+        harness.route("^$Base/recurring-rules/rule-2$") { harness.json(500, "{}") }
+        startEdit(rule.copy(id = "rule-1"))
+        model.change { it.copy(note = "x") }
+        model.save()
+        harness.until { writes().size == 1 && !ui().saving }
+        model.close()
+        startEdit(rule.copy(id = "rule-2"))
+        model.change { it.copy(note = "x") }
+        model.save()
+        harness.until { writes().size == 2 && !ui().saving }
+        assertNotEquals(writes()[0].idempotencyKey, writes()[1].idempotencyKey)
+    }
+
+    @Test
+    fun aPauseAtAnotherVersionIsAnotherChangeWithItsOwnKey() {
+        harness.route("^$Base/recurring-rules/rule-1/pause$") { harness.json(500, "{}") }
+        startEdit()
+        model.change { it.copy(active = false) }
+        model.save()
+        harness.until { writes().size == 1 && !ui().saving }
+        model.close()
+        startEdit(rule.copy(version = 9))
+        model.change { it.copy(active = false) }
+        model.save()
+        harness.until { writes().size == 2 && !ui().saving }
+        assertNotEquals(writes()[0].idempotencyKey, writes()[1].idempotencyKey)
+    }
+
+    @Test
+    fun aFieldAndTheSwitchOnAPausedRuleResumeOnTheVersionTheEditReturned() {
+        startEdit(rule.copy(paused = true, pausedReason = "manual", version = 7))
+        harness.route("^$Base/recurring-rules/rule-1$") { harness.json(200, recurringRuleJson(rule.copy(paused = true, version = 8))) }
+        harness.route("^$Base/recurring-rules/rule-1/resume$") { harness.json(200, recurringRuleJson(rule.copy(version = 9))) }
+        model.change { it.copy(title = "Flat rent", active = true) }
+        model.save()
+        gone()
+        assertEquals(listOf("PATCH", "POST"), writes().map { it.method })
+        assertEquals("""{"expectedVersion":8}""", writes()[1].body)
     }
 }
 

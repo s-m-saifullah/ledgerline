@@ -44,9 +44,10 @@ fun occurrence(schedule: Schedule, n: Int): String? {
     }
     val months = if (schedule.frequency == "month") step else step * 12
     val index = year * 12L + (month - 1) + months
-    val resultYear = Math.floorDiv(index, 12L)
+    // Dates start in year 1, so the month index is never negative and plain division is the calendar's.
+    val resultYear = index / 12L
     if (resultYear > LastYear) return null
-    val resultMonth = Math.floorMod(index, 12L).toInt() + 1
+    val resultMonth = (index % 12L).toInt() + 1
     return format(resultYear.toInt(), resultMonth, minOf(day, YearMonth.of(resultYear.toInt(), resultMonth).lengthOfMonth()))
 }
 
@@ -61,7 +62,8 @@ fun firstOccurrenceOnOrAfter(schedule: Schedule, date: String): Found? {
         val gap = ((year - startYear) * 12 + (month - startMonth)).toLong()
         Math.floorDiv(gap, schedule.interval.toLong() * if (schedule.frequency == "month") 1 else 12)
     }
-    var index = maxOf(0L, estimate - 2).toInt()
+    // The estimate never overshoots (a clamped day only makes an occurrence earlier in its month than the date), so it is the first to try.
+    var index = maxOf(0L, estimate).toInt()
     while (true) {
         val found = occurrence(schedule, index) ?: return null
         if (found >= date) return Found(index, found)
@@ -85,12 +87,11 @@ fun occurrencesBetween(schedule: Schedule, from: String, to: String, limit: Int 
 
 /** The next few dates on or after [from], honoring [endDate]. */
 fun upcomingDates(schedule: Schedule, endDate: String?, from: String, count: Int = 3): List<String> =
-    occurrencesBetween(schedule, if (from > schedule.startDate) from else schedule.startDate, endDate ?: "9999-12-31", count)
+    occurrencesBetween(schedule, from, endDate ?: "9999-12-31", count)
 
 /** How many occurrences are already due when the rule is saved (the server makes them at once). */
 fun dueNow(schedule: Schedule, endDate: String?, today: String): Int {
     val last = if (endDate != null && endDate < today) endDate else today
-    if (schedule.startDate > last) return 0
     return occurrencesBetween(schedule, schedule.startDate, last, 1000).size
 }
 

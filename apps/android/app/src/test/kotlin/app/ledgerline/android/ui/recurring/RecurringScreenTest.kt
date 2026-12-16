@@ -43,7 +43,10 @@ import app.ledgerline.android.sync.SyncCoordinator
 import app.ledgerline.android.sync.SyncRunner
 import app.ledgerline.android.testing.FakeClock
 import app.ledgerline.android.testing.OnlineHarness
+import app.ledgerline.api.ApiJson
+import app.ledgerline.api.Category
 import app.ledgerline.api.SyncResponse
+import app.ledgerline.api.Tag
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -270,5 +273,67 @@ class RecurringScreenTest {
         waitFor("New recurring transaction")
         compose.onNodeWithText("Cancel").performClick()
         waitGone("New recurring transaction")
+    }
+
+    @Test
+    fun editLeavesTheSheetClosedWhenTheFormIsCancelled() {
+        compose.onNodeWithText("Rent").performClick()
+        waitFor("Edit")
+        compose.onNodeWithText("Edit").performClick()
+        waitFor("Save")
+        compose.onNodeWithText("Cancel").performClick()
+        waitGone("Save")
+        compose.onNodeWithText("Rent").assertExists()
+        compose.onNodeWithText("Delete rule").assertDoesNotExist()
+    }
+
+    @Test
+    fun aRuleThatChangedElsewhereIsReadAgainSoTheListShowsItWhenTheFormIsLeft() {
+        harness.route("^$Base/recurring-rules/rule-1$") {
+            harness.json(409, """{"type":"about:blank","title":"x","status":409,"detail":"This rule changed somewhere else.","errors":[]}""")
+        }
+        compose.onNodeWithText("Rent").performClick()
+        waitFor("Edit")
+        compose.onNodeWithText("Edit").performClick()
+        waitFor("Save")
+        box("Name").performTextReplacement("Flat rent")
+        harness.recurringRoutes(rulesJson(rent.copy(title = "Renamed elsewhere", version = 6)))
+        compose.onNodeWithText("Save").performClick()
+        waitFor("This rule changed somewhere else.")
+        compose.onNodeWithText("Cancel").performClick()
+        waitFor("Renamed elsewhere")
+    }
+
+    @Test
+    fun aNewCategoryIsMadeFromTheFormsCategoryPickerAndChosen() {
+        harness.route("^$Base/categories$") {
+            harness.json(201, ApiJson.encodeToString(Category.serializer(), Category(id(50), "ledger-a", "Pets", "expense", null, null, null, 50, null, 1, Stamp, Stamp)))
+        }
+        compose.onNodeWithContentDescription("Add rule").performClick()
+        waitFor("New recurring transaction")
+        compose.onNodeWithText("Category").performClick()
+        waitFor("New category")
+        compose.onNodeWithText("New category").performClick()
+        waitFor("Add category")
+        box("New category name").performTextReplacement("Pets")
+        compose.onNodeWithText("Add category").performClick()
+        waitFor("Pets")
+        waitGone("Add category")
+        assertEquals("""{"name":"Pets","kind":"expense"}""", writes().single().body)
+    }
+
+    @Test
+    fun aNewTagIsMadeFromTheFormsTagPickerAndShownAsAChip() {
+        harness.route("^$Base/tags$") { harness.json(201, ApiJson.encodeToString(Tag.serializer(), Tag(id(63), "ledger-a", "Trip", null, 0, 1, Stamp, Stamp))) }
+        compose.onNodeWithContentDescription("Add rule").performClick()
+        waitFor("New recurring transaction")
+        compose.onNodeWithText("More").performClick()
+        compose.onNodeWithText("+ Tag").performScrollTo().performClick()
+        box("Search or add a tag").performTextReplacement("Trip")
+        waitFor("Create tag “Trip”")
+        compose.onNodeWithText("Create tag “Trip”").performClick()
+        waitFor("Trip")
+        waitGone("Create tag “Trip”")
+        assertEquals("""{"name":"Trip"}""", writes().single().body)
     }
 }

@@ -237,6 +237,12 @@ class ContractTest {
     }
 
     @Test
+    fun anEditKeepsThePayeeAndTheNoteInTheirOwnFields() {
+        val body = CreateRecurringRule("Rent", "expense", "a1", null, "c1", Money(-120_000, "USD"), null, null, null, "Landlord", "Flat 2", frequency = "month", interval = 1, startDate = "2026-11-01", endDate = null)
+        assertTrue(ApiJson.encodeToString(UpdateRecurringRule.serializer(), body.toUpdate(4)).contains(""""payee":"Landlord","note":"Flat 2""""))
+    }
+
+    @Test
     fun anEditSendsTheWholeRuleAndTheVersion() {
         val body = CreateRecurringRule("Rent", "expense", "a1", null, "c1", Money(-120_000, "USD"), null, null, null, null, null, frequency = "month", interval = 1, startDate = "2026-11-01", endDate = null)
         val json = ApiJson.encodeToString(UpdateRecurringRule.serializer(), body.toUpdate(4))
