@@ -249,8 +249,9 @@ class RecurringScreenTest {
         box("Name").performTextReplacement("Flat rent")
         harness.recurringRoutes(rulesJson(rent.copy(title = "Flat rent", version = 5)))
         compose.onNodeWithText("Save").performClick()
-        waitFor("Flat rent")
-        waitGone("Save")
+        // The button reads Saving… as soon as it is tapped, so "Save" going away says nothing: wait for the request, then the list.
+        compose.waitUntil(5_000) { writes().size == 1 }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Cancel").fetchSemanticsNodes().isEmpty() }
         val sent = writes().single()
         assertEquals("PATCH", sent.method)
         assertTrue(sent.body.startsWith("""{"title":"Flat rent","kind":"expense""""))
@@ -317,8 +318,9 @@ class RecurringScreenTest {
         waitFor("Add category")
         box("New category name").performTextReplacement("Pets")
         compose.onNodeWithText("Add category").performClick()
-        waitFor("Pets")
-        waitGone("Add category")
+        // The button reads Adding… at once, so wait for the request and then for the box to go.
+        compose.waitUntil(5_000) { writes().size == 1 }
+        waitGone("Adding…")
         assertEquals("""{"name":"Pets","kind":"expense"}""", writes().single().body)
     }
 
@@ -332,8 +334,8 @@ class RecurringScreenTest {
         box("Search or add a tag").performTextReplacement("Trip")
         waitFor("Create tag “Trip”")
         compose.onNodeWithText("Create tag “Trip”").performClick()
-        waitFor("Trip")
-        waitGone("Create tag “Trip”")
+        // "Trip" is already in the search box, so the chip is what says the tag was made.
+        compose.waitUntil(5_000) { compose.onAllNodes(hasContentDescription("Remove tag Trip")).fetchSemanticsNodes().isNotEmpty() }
         assertEquals("""{"name":"Trip"}""", writes().single().body)
     }
 }
