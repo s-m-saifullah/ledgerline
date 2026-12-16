@@ -499,6 +499,7 @@ class RuleFormContentTest {
         assertEquals(1, compose.onAllNodesWithText("Work").fetchSemanticsNodes().size)
         // Home is only the chip; Old is not offered at all.
         assertEquals(1, compose.onAllNodesWithText("Home").fetchSemanticsNodes().size)
-        assertEquals(0, compose.onAllNodesWithText("Old").fetchSemanticsNodes().size)
+        // An archived tag reads "Old (archived)" where it is offered.
+        assertEquals(0, compose.onAllNodesWithText("Old", substring = true).fetchSemanticsNodes().size)
     }
 }
