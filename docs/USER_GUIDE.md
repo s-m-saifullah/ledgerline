@@ -77,7 +77,7 @@ For rent, salary, subscriptions and regular transfers, open **More, Recurring** 
 5. An entry that cannot be created, for example because the account is archived or a currency has no rate yet, waits under **Needs attention** with the reason and is tried again automatically. Fix the cause, or choose **Skip this one**.
 6. **Pause** stops a rule; when you resume it, what came due in between is skipped, not caught up. Editing a rule changes only entries not created yet, and **Delete rule** keeps the entries it already made. An account or category used by a rule cannot be deleted while the rule exists; archive it instead.
 
-On the phone, **More, Recurring** lists your rules: a name, one line ("Expense · Every month · Next Nov 1"), the amount and the account it runs on, or how many occurrences need attention. Tap a rule for **Pause** (or **Resume**), **Delete rule** (it asks first and keeps the transactions it made) and **What it has done**, where an occurrence that needs attention has **Skip this one**. If the ledger has no time zone yet the screen says so; set it in the web app. These need a connection.
+On the phone, **More, Recurring** lists your rules: a name, one line ("Expense · Every month · Next Nov 1"), the amount and the account it runs on, or how many occurrences need attention. Tap a rule for **Pause** (or **Resume**), **Delete rule** (it asks first and keeps the transactions it made) and **What it has done**, where an occurrence that needs attention has **Skip this one**. If the ledger has no time zone yet the screen says so; set it on the web. These need a connection.
 
 ## Money owed to you (Clients)
 

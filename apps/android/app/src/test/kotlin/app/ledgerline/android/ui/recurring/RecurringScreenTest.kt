@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import app.ledgerline.android.mirror.AccountRow
 import app.ledgerline.android.mirror.MirrorStore
@@ -112,7 +113,7 @@ class RecurringScreenTest {
         compose.onNodeWithText("Rent").performClick()
         waitFor("Skip this one")
         harness.route("^$Base/recurring-rules/rule-1/runs$") { harness.json(200, runsJson(recurringRun(id = "run-1", date = "2026-09-01", status = "skipped", version = 2))) }
-        compose.onNodeWithText("Skip this one").performClick()
+        compose.onNodeWithText("Skip this one").performScrollTo().performClick()
         waitGone("Skip this one")
         waitFor("Skipped")
         assertEquals("$Base/recurring-runs/run-1/skip", writes().single().target)

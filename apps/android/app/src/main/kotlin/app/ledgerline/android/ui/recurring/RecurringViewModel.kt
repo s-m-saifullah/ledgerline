@@ -1,7 +1,9 @@
 package app.ledgerline.android.ui.recurring
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.ledgerline.android.drafts.keysDraft
 import app.ledgerline.android.mirror.MirrorReads
 import app.ledgerline.android.online.Online
 import app.ledgerline.android.online.OnlineReader
@@ -52,10 +54,12 @@ class RecurringViewModel @Inject constructor(
     private val reader: OnlineReader,
     private val reads: MirrorReads,
     private val writes: RecurringWrites,
+    saved: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
     private val retries = MutableStateFlow(0)
     private val selected = MutableStateFlow<String?>(null)
-    private val keys = WriteKeys("rec")
+    // A change sent again after Android ended the app carries the key it had, so the server does it once.
+    private val keys = WriteKeys("rec", keysDraft(saved))
 
     // The rules and, in the same read, the ledger's time zone and the role of the signed-in account: the list has to say
     // whether a rule can be added or opened, and a rule cannot be made until the ledger has a time zone (ADR 0024).

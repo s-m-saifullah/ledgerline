@@ -98,7 +98,7 @@ class MoreContentTest {
         val recurring = compose.onNodeWithText("Recurring").fetchSemanticsNode().positionInRoot.y
         val settings = compose.onNodeWithText("Settings").fetchSemanticsNode().positionInRoot.y
         assertTrue(tags < recurring && recurring < settings)
-        compose.onNodeWithText("Entries that repeat").assertExists()
+        compose.onNodeWithText("Transactions that repeat").assertExists()
     }
 
     @Test

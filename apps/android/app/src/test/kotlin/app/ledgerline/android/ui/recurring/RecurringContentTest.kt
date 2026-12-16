@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import app.ledgerline.android.online.Online
 import app.ledgerline.android.online.WriteError
@@ -238,7 +239,7 @@ class RecurringContentTest {
     fun onlyTheOccurrenceThatNeedsAttentionCanBeSkipped() {
         show(sheet = RuleSheetUi("rule-1"), runs = runs)
         compose.onAllNodesWithText("Skip this one").fetchSemanticsNodes().let { assertEquals(1, it.size) }
-        compose.onNodeWithText("Skip this one").performClick()
+        compose.onNodeWithText("Skip this one").performScrollTo().performClick()
         assertEquals(listOf("skip:run-1"), log)
     }
 
