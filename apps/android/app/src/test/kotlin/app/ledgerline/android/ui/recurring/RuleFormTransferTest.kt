@@ -110,6 +110,13 @@ class RuleFormTransferTest {
     }
 
     @Test
+    fun anotherKindThanTransferNeverTakesTheUsualFee() {
+        val account = everyday.copy(defaultFeeAmount = 200, defaultFeeCurrency = "USD", feeCategoryId = "cat-f")
+        val form = move.copy(kind = "expense", toAccountId = null)
+        assertEquals(Pair("", null), form.withKind("income", account, prefillFee = true).let { it.feeText to it.feeCategoryId })
+    }
+
+    @Test
     fun choosingTheSendingAccountOfANewRuleTakesItsUsualFeeAndCategory() {
         val account = savings.copy(defaultFeeBps = 100, feeCategoryId = "cat-f2")
         val form = move.copy(feeText = "9", feeCategoryId = "cat-f").withAccount(account, prefillFee = true)

@@ -317,6 +317,13 @@ class RuleFormTransferContentTest {
     fun noProblemIsSaidBeforeASave() {
         show(ui(move.copy(toAccountId = null, feeText = "abc", bonusOn = true, moreOpen = true)))
         listOf("Choose the account the money goes to.", "Choose a category for the fee.", "Choose a category for the bonus.", "Enter the bonus in USD, or switch it off.").forEach { notSaid(it) }
+        notSaid("Enter a fee as an amount like 2 or 1.50, or a percentage like 2%.")
+    }
+
+    @Test
+    fun noReceivedBonusOrFeeCategoryProblemIsSaidBeforeASave() {
+        show(ui(cross.copy(receivedAmount = "", feeText = "2", bonusOn = true, moreOpen = true)))
+        listOf("Enter an amount.", "Choose a category for the fee.", "Choose a category for the bonus.", "Enter the bonus in EUR, or switch it off.").forEach { notSaid(it) }
     }
 
     @Test

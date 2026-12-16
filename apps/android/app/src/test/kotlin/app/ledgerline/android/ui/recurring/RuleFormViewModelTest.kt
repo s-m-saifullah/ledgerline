@@ -920,9 +920,24 @@ class RuleFormViewModelTest {
     fun aSaveStoppedByAMissingCategoryOpensTheFoldWhereItIsAsked() {
         startAdd()
         transfer()
-        model.change { it.copy(feeText = "2", moreOpen = false) }
+        model.change { it.copy(feeText = "2") }
+        // Shut by hand while the category is still missing: only the Save can open it again.
+        model.change { it.copy(moreOpen = false) }
+        assertFalse(ui().form.moreOpen)
         model.save()
         assertTrue(ui().showProblems)
+        assertTrue(ui().form.moreOpen)
+        assertNothingSent()
+    }
+
+    @Test
+    fun aSaveStoppedByAMissingBonusCategoryOpensTheFoldToo() {
+        startAdd()
+        transfer()
+        model.change { it.copy(bonusOn = true, bonusAmount = "1") }
+        model.change { it.copy(moreOpen = false) }
+        assertEquals(setOf(RuleIssue.BonusCategoryMissing), ui().issues)
+        model.save()
         assertTrue(ui().form.moreOpen)
         assertNothingSent()
     }
