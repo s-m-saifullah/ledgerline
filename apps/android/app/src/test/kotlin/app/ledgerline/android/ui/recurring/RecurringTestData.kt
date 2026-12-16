@@ -19,6 +19,7 @@ internal fun recurringRule(
     kind: String = "expense",
     amount: Long = -120_000,
     accountId: String = "acct-1",
+    categoryId: String = "cat-1",
     frequency: String = "month",
     interval: Int = 1,
     nextDate: String? = "2026-11-01",
@@ -29,7 +30,7 @@ internal fun recurringRule(
 ) = RecurringRule(
     id = id, ledgerId = "ledger-a", title = title, kind = kind, accountId = accountId,
     toAccountId = if (kind == "transfer") "acct-2" else null,
-    categoryId = if (kind == "transfer") null else "cat-1",
+    categoryId = if (kind == "transfer") null else categoryId,
     amount = Money(amount, "USD"), receivedAmount = null, bonus = null, fee = null, payee = null, note = null, tagIds = emptyList(),
     frequency = frequency, interval = interval, startDate = "2026-01-01", endDate = null, nextDate = nextDate,
     paused = paused, pausedReason = pausedReason, needsAttention = needsAttention, version = version,
