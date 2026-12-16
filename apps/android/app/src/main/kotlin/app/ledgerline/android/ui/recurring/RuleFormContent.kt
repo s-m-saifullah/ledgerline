@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.ledgerline.android.R
 import app.ledgerline.android.ui.clients.BaseCurrency
+import app.ledgerline.android.ui.clients.ReceivedAmount
 import app.ledgerline.android.ui.design.Choice
 import app.ledgerline.android.ui.design.DatePickerStep
 import app.ledgerline.android.ui.design.FoldRow
@@ -56,7 +57,10 @@ import app.ledgerline.android.ui.editor.AmountField
 import app.ledgerline.android.ui.editor.AmountIssue
 import app.ledgerline.android.ui.editor.LocalCentsFirst
 import app.ledgerline.android.ui.editor.NewCategorySheetContent
+import app.ledgerline.android.ui.editor.FeeHint
 import app.ledgerline.android.ui.editor.TagNameCheck
+import app.ledgerline.android.ui.editor.TransferExtras
+import app.ledgerline.android.ui.editor.feeError
 import app.ledgerline.android.ui.editor.TagWriteCopy
 import app.ledgerline.android.ui.editor.TagsRow
 import app.ledgerline.android.ui.editor.categoryChoices
@@ -81,7 +85,7 @@ class RuleFormActions(
 /** The words for a refused rule write (the form keeps what was typed). */
 internal val RuleFormWriteCopy = WriteCopy(forbidden = R.string.recurring_error_forbidden)
 
-private enum class RulePicker { Account, Category, Unit, Tag }
+private enum class RulePicker { Account, To, Category, Unit, Tag, FeeCategory, BonusCategory }
 
 private val Units = listOf("day" to R.string.recurring_unit_day, "week" to R.string.recurring_unit_week, "month" to R.string.recurring_unit_month, "year" to R.string.recurring_unit_year)
 
@@ -104,8 +108,13 @@ internal fun RuleFormContent(ui: RuleFormUi, actions: RuleFormActions, modifier:
     val problems = ui.showProblems
     val issues = ui.issues
     val account = ui.accounts.firstOrNull { it.id == form.accountId }
+    val toAccount = ui.accounts.firstOrNull { it.id == form.toAccountId }
+    val transfer = form.kind == "transfer"
+    val extras = form.transferExtras(ui.accounts)
     val currency = account?.currency ?: BaseCurrency
     val categories = categoryChoices(ui.categories, form.kind, form.categoryId)
+    val feeCategories = categoryChoices(ui.categories, "expense", form.feeCategoryId)
+    val bonusCategories = categoryChoices(ui.categories, "income", form.bonusCategoryId)
     val change = actions.change
     Column(modifier.fillMaxSize()) {
         FormTopBar(rule?.title ?: stringResource(R.string.recurring_form_new_title), actions.cancel)
@@ -114,9 +123,10 @@ internal fun RuleFormContent(ui: RuleFormUi, actions: RuleFormActions, modifier:
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             SegmentedControl(
-                listOf(stringResource(R.string.kind_expense), stringResource(R.string.kind_income)),
-                if (form.kind == "income") 1 else 0,
-                { index -> change { it.withKind(if (index == 1) "income" else "expense") } },
+                listOf(stringResource(R.string.kind_expense), stringResource(R.string.kind_income), stringResource(R.string.kind_transfer)),
+                Kinds.indexOf(form.kind),
+                // A new rule that becomes a transfer starts from the sending account's usual fee, which the owner then confirms.
+                { index -> change { it.withKind(Kinds[index], account, prefillFee = rule == null) } },
                 Modifier.padding(horizontal = ScreenMargin),
             )
             val amountIssue = issues.firstNotNullOfOrNull { it.amountIssue() }
@@ -154,19 +164,38 @@ internal fun RuleFormContent(ui: RuleFormUi, actions: RuleFormActions, modifier:
                 }
                 row {
                     PickRow(
-                        stringResource(R.string.editor_account), account?.name.orEmpty(), stringResource(R.string.editor_choose),
+                        stringResource(if (transfer) R.string.editor_from else R.string.editor_account), account?.name.orEmpty(), stringResource(R.string.editor_choose),
                         if (problems && RuleIssue.AccountMissing in issues) stringResource(R.string.recurring_error_account) else null,
                     ) { picker = RulePicker.Account.name }
                 }
-                row {
-                    PickRow(
-                        stringResource(R.string.editor_category), categories.firstOrNull { it.id == form.categoryId }?.label.orEmpty(), stringResource(R.string.editor_choose_category),
-                        if (problems && RuleIssue.CategoryMissing in issues) stringResource(R.string.recurring_error_category) else null,
-                    ) {
-                        categoryAtOpen = form.categoryId
-                        picker = RulePicker.Category.name
+                if (transfer) {
+                    row {
+                        PickRow(
+                            stringResource(R.string.editor_to), toAccount?.name.orEmpty(), stringResource(R.string.editor_choose),
+                            when {
+                                !problems -> null
+                                RuleIssue.ToAccountMissing in issues -> stringResource(R.string.editor_error_to)
+                                RuleIssue.SameAccount in issues -> stringResource(R.string.editor_error_same)
+                                else -> null
+                            },
+                        ) { picker = RulePicker.To.name }
+                    }
+                } else {
+                    row {
+                        PickRow(
+                            stringResource(R.string.editor_category), categories.firstOrNull { it.id == form.categoryId }?.label.orEmpty(), stringResource(R.string.editor_choose_category),
+                            if (problems && RuleIssue.CategoryMissing in issues) stringResource(R.string.recurring_error_category) else null,
+                        ) {
+                            categoryAtOpen = form.categoryId
+                            picker = RulePicker.Category.name
+                        }
                     }
                 }
+            }
+            // Between two currencies the same amount arrives every time (the web says so too: edit the rule if it changes).
+            if (transfer && account != null && toAccount != null && account.currency != toAccount.currency) {
+                val receivedIssue = issues.firstNotNullOfOrNull { it.receivedIssue() }
+                ReceivedAmount(form.receivedAmount, toAccount.currency, null, receivedIssue.takeIf { problems }) { text -> change { it.copy(receivedAmount = text) } }
             }
             GroupedListCard {
                 row {
@@ -190,6 +219,7 @@ internal fun RuleFormContent(ui: RuleFormUi, actions: RuleFormActions, modifier:
                 if (rule != null) row { SwitchRow(stringResource(R.string.recurring_active), null, form.active) { on -> change { it.copy(active = on) } } }
             }
             ui.preview?.let { PreviewLine(it, ui.today) }
+            if (transfer && (account != null || toAccount != null)) TransferRuleCard(form, extras, issues, problems, change)
             GroupedListCard {
                 row { FoldRow(stringResource(R.string.recurring_more), form.moreOpen, onToggle = { change { it.copy(moreOpen = !it.moreOpen) } }) }
                 if (form.moreOpen) {
@@ -201,7 +231,7 @@ internal fun RuleFormContent(ui: RuleFormUi, actions: RuleFormActions, modifier:
                             onClear = { change { it.copy(endDate = "") } },
                         )
                     }
-                    row { InputRow(stringResource(R.string.recurring_payee), form.payee, onChange = { text -> change { it.copy(payee = text.take(MaxRulePayee)) } }) }
+                    if (!transfer) row { InputRow(stringResource(R.string.recurring_payee), form.payee, onChange = { text -> change { it.copy(payee = text.take(MaxRulePayee)) } }) }
                     row { InputRow(stringResource(R.string.recurring_note), form.note, onChange = { text -> change { it.copy(note = text.take(MaxRuleNote)) } }) }
                     row {
                         TagsRow(
@@ -209,6 +239,22 @@ internal fun RuleFormContent(ui: RuleFormUi, actions: RuleFormActions, modifier:
                             onRemove = { id -> change { it.copy(tagIds = it.tagIds - id) } },
                             onAdd = { picker = RulePicker.Tag.name },
                         )
+                    }
+                    if (transfer) {
+                        row {
+                            PickRow(
+                                stringResource(R.string.transfer_fee_category), feeCategories.firstOrNull { it.id == form.feeCategoryId }?.label.orEmpty(), stringResource(R.string.editor_choose),
+                                if (problems && RuleIssue.FeeCategoryMissing in issues) stringResource(R.string.transfer_error_fee_category) else null,
+                            ) { picker = RulePicker.FeeCategory.name }
+                        }
+                        if (extras.bonusOn) {
+                            row {
+                                PickRow(
+                                    stringResource(R.string.transfer_bonus_category), bonusCategories.firstOrNull { it.id == form.bonusCategoryId }?.label.orEmpty(), stringResource(R.string.editor_choose),
+                                    if (problems && RuleIssue.BonusCategoryMissing in issues) stringResource(R.string.transfer_error_bonus_category) else null,
+                                ) { picker = RulePicker.BonusCategory.name }
+                            }
+                        }
                     }
                 }
             }
@@ -244,8 +290,20 @@ internal fun RuleFormContent(ui: RuleFormUi, actions: RuleFormActions, modifier:
         LedgerSheet(close) {
             when (which) {
                 RulePicker.Account.name -> PickerContent(
-                    stringResource(R.string.editor_account), ui.accounts.asChoices(), form.accountId,
-                    { id -> change { it.copy(accountId = id) }; close() }, close,
+                    stringResource(if (transfer) R.string.editor_from else R.string.editor_account), ui.accounts.asChoices(), form.accountId,
+                    { id -> change { it.withAccount(ui.accounts.firstOrNull { a -> a.id == id }, prefillFee = rule == null) }; close() }, close,
+                )
+                RulePicker.To.name -> PickerContent(
+                    stringResource(R.string.editor_to), ui.accounts.filter { it.id != form.accountId }.asChoices(), form.toAccountId,
+                    { id -> change { it.copy(toAccountId = id) }; close() }, close,
+                )
+                RulePicker.FeeCategory.name -> PickerContent(
+                    stringResource(R.string.transfer_fee_category), feeCategories, form.feeCategoryId,
+                    { id -> change { it.copy(feeCategoryId = id) }; close() }, close,
+                )
+                RulePicker.BonusCategory.name -> PickerContent(
+                    stringResource(R.string.transfer_bonus_category), bonusCategories, form.bonusCategoryId,
+                    { id -> change { it.copy(bonusCategoryId = id) }; close() }, close,
                 )
                 RulePicker.Category.name -> if (ui.newCategory != null) {
                     NewCategorySheetContent(ui.newCategory, actions.setNewCategoryName, actions.createCategory, actions.toggleNewCategory)
@@ -266,6 +324,53 @@ internal fun RuleFormContent(ui: RuleFormUi, actions: RuleFormActions, modifier:
     }
     if (pickingStart) DatePickerStep(form.startDate, onPick = { date -> change { it.copy(startDate = date) } }, onClose = { pickingStart = false })
     if (pickingEnd) DatePickerStep(form.endDate.ifEmpty { form.startDate }, onPick = { date -> change { it.copy(endDate = date) } }, onClose = { pickingEnd = false })
+}
+
+private val Kinds = listOf("expense", "income", "transfer")
+
+/** The amount-received problems of [RuleIssue] (named `Received` and the issue) as the shared [AmountIssue]. */
+private fun RuleIssue.receivedIssue(): AmountIssue? = if (name.startsWith("Received")) AmountIssue.valueOf(name.removePrefix("Received")) else null
+
+/**
+ * A transfer rule's fee and bonus (ADRs 0024 and 0025), in the transfer form's words: the Fee box with its one hint line, the
+ * Add a bonus switch (off until turned on; the account's rate never fills it) and, once on, the bonus in the receiving currency.
+ * Their categories are in the More fold.
+ */
+@Composable
+private fun TransferRuleCard(form: RuleForm, extras: TransferExtras, issues: Set<RuleIssue>, problems: Boolean, change: ((RuleForm) -> RuleForm) -> Unit) {
+    GroupedListCard {
+        if (extras.showFee) {
+            row {
+                Column {
+                    InputRow(
+                        stringResource(R.string.transfer_fee), form.feeText, onChange = { text -> change { it.copy(feeText = text) } },
+                        placeholder = stringResource(R.string.transfer_fee_hint),
+                        error = if (problems) feeError(extras, RuleIssue.FeeInvalid in issues, RuleIssue.FeeTooSmall in issues) else null,
+                    )
+                    FeeHint(extras)
+                }
+            }
+        }
+        val to = extras.to
+        if (to != null) {
+            row { SwitchRow(stringResource(R.string.transfer_bonus_switch), null, form.bonusOn) { on -> change { it.copy(bonusOn = on) } } }
+            if (extras.bonusOn) {
+                row {
+                    val invalid = problems && RuleIssue.BonusInvalid in issues
+                    AmountField(
+                        value = form.bonusAmount,
+                        onValueChange = { text -> change { it.copy(bonusAmount = text) } },
+                        digits = currencyDigits(to.currency),
+                        centsFirst = LocalCentsFirst.current,
+                        label = stringResource(R.string.transfer_bonus_amount, to.currency),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        isError = invalid,
+                        supportingText = if (invalid) stringResource(R.string.transfer_error_bonus, to.currency) else null,
+                    )
+                }
+            }
+        }
+    }
 }
 
 /** The amount problems of [RuleIssue] (named `Amount` and the issue) as the shared [AmountIssue], so every form says them the same way. */
