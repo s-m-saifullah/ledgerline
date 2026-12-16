@@ -55,7 +55,7 @@ class MoreContentTest {
 
     private class Taps {
         val opened = mutableListOf<String>()
-        fun actions() = MoreActions({ opened += "clients" }, { opened += "loans" }, { opened += "categories" }, { opened += "tags" }, { opened += "settings" }, { opened += "accounts" })
+        fun actions() = MoreActions({ opened += "clients" }, { opened += "loans" }, { opened += "categories" }, { opened += "tags" }, { opened += "settings" }, { opened += "accounts" }, { opened += "recurring" })
     }
 
     private fun show(summary: MoreSummary, taps: Taps = Taps(), private: Boolean = false) = compose.setContent {
@@ -75,11 +75,11 @@ class MoreContentTest {
     }
 
     @Test
-    fun theTwoGroupsAreLabelledAndHoldAllSixDestinations() {
+    fun theTwoGroupsAreLabelledAndHoldAllSevenDestinations() {
         show(known)
         compose.onNodeWithText("RECEIVABLES AND LENDING").assertExists()
         compose.onNodeWithText("STRUCTURE AND PREFERENCES").assertExists()
-        listOf("Clients", "Loans", "Accounts", "Categories", "Tags", "Settings").forEach { compose.onNodeWithText(it).assertExists() }
+        listOf("Clients", "Loans", "Accounts", "Categories", "Tags", "Recurring", "Settings").forEach { compose.onNodeWithText(it).assertExists() }
     }
 
     @Test
@@ -89,6 +89,16 @@ class MoreContentTest {
         val categories = compose.onNodeWithText("Categories").fetchSemanticsNode().positionInRoot.y
         val loans = compose.onNodeWithText("Loans").fetchSemanticsNode().positionInRoot.y
         assertTrue(loans < accounts && accounts < categories)
+    }
+
+    @Test
+    fun recurringIsTheLastRowBeforeSettingsAndSaysWhatItIsFor() {
+        show(known)
+        val tags = compose.onNodeWithText("Tags").fetchSemanticsNode().positionInRoot.y
+        val recurring = compose.onNodeWithText("Recurring").fetchSemanticsNode().positionInRoot.y
+        val settings = compose.onNodeWithText("Settings").fetchSemanticsNode().positionInRoot.y
+        assertTrue(tags < recurring && recurring < settings)
+        compose.onNodeWithText("Entries that repeat").assertExists()
     }
 
     @Test
@@ -193,8 +203,8 @@ class MoreContentTest {
     fun eachRowOpensItsScreen() {
         val taps = Taps()
         show(known, taps)
-        listOf("Clients", "Loans", "Accounts", "Categories", "Tags", "Settings").forEach { compose.onNodeWithText(it).performClick() }
-        assertEquals(listOf("clients", "loans", "accounts", "categories", "tags", "settings"), taps.opened)
+        listOf("Clients", "Loans", "Accounts", "Categories", "Tags", "Recurring", "Settings").forEach { compose.onNodeWithText(it).performClick() }
+        assertEquals(listOf("clients", "loans", "accounts", "categories", "tags", "recurring", "settings"), taps.opened)
     }
 
     @Test

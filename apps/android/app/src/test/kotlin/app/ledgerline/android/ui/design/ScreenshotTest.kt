@@ -1006,6 +1006,71 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
         app.ledgerline.android.ui.accounts.AccountsContent(view, app.ledgerline.android.ui.accounts.accountGroups(items), accountActions, ListBottomSpace)
     }
 
+    // ---- Recurring (the rules, the rule's sheet and its delete question)
+
+    private val recurringActions = app.ledgerline.android.ui.recurring.RecurringActions({}, {}, {}, {}, {}, {}, {}, {}, {})
+    private val recurringNames = mapOf("acct-1" to "Everyday", "acct-2" to "Savings jar")
+    private val recurringFixture = listOf(
+        app.ledgerline.android.ui.recurring.recurringRule(),
+        app.ledgerline.android.ui.recurring.recurringRule(id = "r2", title = "Salary", kind = "income", amount = 300_000, accountId = "acct-2", frequency = "week", interval = 2, nextDate = "2026-11-06"),
+        app.ledgerline.android.ui.recurring.recurringRule(id = "r3", title = "Gym", amount = -4_500, needsAttention = 2),
+        app.ledgerline.android.ui.recurring.recurringRule(id = "r4", title = "Move to savings", kind = "transfer", amount = 50_000, nextDate = "2026-11-01", paused = true, pausedReason = "manual"),
+        app.ledgerline.android.ui.recurring.recurringRule(id = "r5", title = "Old subscription", amount = -999, nextDate = null),
+    )
+    private val recurringRuns = Online.Ready(
+        listOf(
+            app.ledgerline.android.ui.recurring.recurringRun(id = "u3", date = "2026-10-01"),
+            app.ledgerline.android.ui.recurring.recurringRun(id = "u2", date = "2026-09-01", status = "attention", reason = "No rate for that day"),
+            app.ledgerline.android.ui.recurring.recurringRun(id = "u1", date = "2026-08-01", status = "skipped"),
+        ),
+    )
+
+    private fun recurringShot(
+        name: String,
+        state: Online<app.ledgerline.android.ui.recurring.RecurringData> = Online.Ready(app.ledgerline.android.ui.recurring.RecurringData(recurringFixture, "America/Chicago", true)),
+        private: Boolean = false,
+    ) = shot(name, Tab.More, private) {
+        app.ledgerline.android.ui.recurring.RecurringContent(state, recurringNames, null, Online.Loading, recurringActions, ListBottomSpace, today = java.time.LocalDate.of(2026, 10, 25))
+    }
+
+    @Test
+    fun recurring() = recurringShot("recurring")
+
+    @Test
+    fun recurringMasked() = recurringShot("recurring-private", private = true)
+
+    @Test
+    fun recurringEmpty() = recurringShot("recurring-empty", Online.Ready(app.ledgerline.android.ui.recurring.RecurringData(emptyList(), "America/Chicago", true)))
+
+    @Test
+    fun recurringWithNoTimeZone() = recurringShot("recurring-no-zone", Online.Ready(app.ledgerline.android.ui.recurring.RecurringData(emptyList(), null, true)))
+
+    @Test
+    fun recurringOffline() = recurringShot("recurring-offline", Online.Offline)
+
+    private fun recurringSheetShot(name: String, rule: app.ledgerline.api.RecurringRule, ui: app.ledgerline.android.ui.recurring.RuleSheetUi, runs: Online<List<app.ledgerline.api.RecurringRun>> = recurringRuns) = sheetShot(name) {
+        app.ledgerline.android.ui.recurring.RuleSheetContent(rule, ui, runs, java.time.LocalDate.of(2026, 10, 25), recurringActions)
+    }
+
+    @Test
+    fun recurringSheet() = recurringSheetShot("recurring-sheet", recurringFixture[2], app.ledgerline.android.ui.recurring.RuleSheetUi("r3"))
+
+    @Test
+    fun recurringSheetOfAPausedRule() = recurringSheetShot("recurring-sheet-paused", recurringFixture[3], app.ledgerline.android.ui.recurring.RuleSheetUi("r4"), Online.Ready(emptyList()))
+
+    @Test
+    fun recurringSheetWithARefusal() = recurringSheetShot(
+        "recurring-sheet-error", recurringFixture[0],
+        app.ledgerline.android.ui.recurring.RuleSheetUi("rule-1", error = WriteError.Rejected("This rule changed somewhere else.")),
+    )
+
+    @Test
+    fun recurringDeleteQuestion() = sheetShot("recurring-delete") {
+        QuestionCard(androidx.compose.ui.res.stringResource(R.string.recurring_delete_title, "Rent"), androidx.compose.ui.res.stringResource(R.string.recurring_delete_confirm), {}, {}, danger = true) {
+            androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.recurring_delete_body))
+        }
+    }
+
     @Test
     fun accounts() = accountsShot("accounts")
 

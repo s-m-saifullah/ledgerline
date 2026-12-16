@@ -39,6 +39,7 @@ class MoreActions(
     val openTags: () -> Unit,
     val openSettings: () -> Unit,
     val openAccounts: () -> Unit = {},
+    val openRecurring: () -> Unit = {},
 )
 
 /**
@@ -159,6 +160,15 @@ fun MoreContent(
                                 ?: stringResource(R.string.more_tags_detail),
                             null,
                             actions.openTags,
+                        )
+                    }
+                    row {
+                        MoreRow(
+                            R.drawable.ic_repeat,
+                            stringResource(R.string.more_recurring_title),
+                            stringResource(R.string.more_recurring_detail),
+                            null,
+                            actions.openRecurring,
                         )
                     }
                     row {

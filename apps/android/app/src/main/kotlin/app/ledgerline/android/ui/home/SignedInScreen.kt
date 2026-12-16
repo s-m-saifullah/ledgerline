@@ -58,6 +58,7 @@ import app.ledgerline.android.ui.design.LinkButton
 import app.ledgerline.android.ui.design.ScreenMargin
 import app.ledgerline.android.ui.design.SecondaryButton
 import app.ledgerline.android.ui.accounts.AccountsScreen
+import app.ledgerline.android.ui.recurring.RecurringScreen
 import app.ledgerline.android.ui.editor.EditorScreen
 import app.ledgerline.android.ui.editor.EditorTarget
 import app.ledgerline.android.ui.format.dayClock
@@ -113,7 +114,7 @@ fun SignedInScreen(
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     // What is open on Insights (a category's subcategories, a chart's figures); a list, so it can be saved.
     var openInsights by rememberSaveable { mutableStateOf(listOf<String>()) }
-    // What More has open: "clients", "loans", "accounts" ("accounts-add" opens its Add form at once), "categories", "tags", "update", "settings" or nothing (More itself).
+    // What More has open: "clients", "loans", "recurring", "accounts" ("accounts-add" opens its Add form at once), "categories", "tags", "update", "settings" or nothing (More itself).
     var moreOpen by rememberSaveable { mutableStateOf<String?>(null) }
     // Whether Transactions' "Filter entries" section is open.
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
@@ -267,6 +268,7 @@ fun SignedInScreen(
                     line.running, viewModel::refresh, onBack = { moreOpen = null },
                     bottomSpace = ListBottomSpace, modifier = inside, startWithAdd = moreOpen == "accounts-add",
                 )
+                "recurring" -> RecurringScreen(line.running, viewModel::refresh, onBack = { moreOpen = null }, bottomSpace = ListBottomSpace, modifier = inside)
                 "loans" -> LoansScreen(line.running, viewModel::refresh, onBack = { moreOpen = null }, modifier = inside)
                 "settings" -> SettingsScreen(
                     viewModel,
@@ -281,7 +283,7 @@ fun SignedInScreen(
                 )
                 "update" -> UpdateScreen(onBack = { moreOpen = "settings" }, bottomSpace = ListBottomSpace, modifier = inside)
                 else -> MoreContent(
-                    MoreActions({ moreOpen = "clients" }, { moreOpen = "loans" }, { moreOpen = "categories" }, { moreOpen = "tags" }, { moreOpen = "settings" }, { moreOpen = "accounts" }),
+                    MoreActions({ moreOpen = "clients" }, { moreOpen = "loans" }, { moreOpen = "categories" }, { moreOpen = "tags" }, { moreOpen = "settings" }, { moreOpen = "accounts" }, { moreOpen = "recurring" }),
                     moreSummary(
                         home.month.collectAsStateWithLifecycle().value,
                         viewModel.categories.collectAsStateWithLifecycle().value,
