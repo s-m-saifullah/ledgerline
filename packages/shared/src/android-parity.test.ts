@@ -7,13 +7,13 @@ import {
   rateFromInverse,
 } from "./currency";
 import { datePresets, presetOf, presetRange } from "./date-ranges";
+import { hourlyTotal, hoursToHundredths } from "./receivables";
 import {
   firstOccurrenceOnOrAfter,
   occurrence,
   occurrencesBetween,
   type RecurringFrequency,
 } from "./recurring";
-import { hourlyTotal, hoursToHundredths } from "./receivables";
 import { hoursFromTyped, rateFromTyped } from "./typed";
 
 /**
