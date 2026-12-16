@@ -190,6 +190,67 @@ class ContractTest {
     }
 
     @Test
+    fun theRuleRequestsMatch() {
+        assertMatches(
+            SchemaContract.differences(
+                CreateRecurringRule.serializer().descriptor,
+                SchemaContract.request("/api/v1/ledgers/{ledgerId}/recurring-rules", "post"),
+                request = true,
+            ),
+        )
+        assertMatches(
+            SchemaContract.differences(
+                UpdateRecurringRule.serializer().descriptor,
+                SchemaContract.request("/api/v1/ledgers/{ledgerId}/recurring-rules/{ruleId}", "patch"),
+                request = true,
+            ),
+        )
+    }
+
+    @Test
+    fun aMadeOrEditedRuleReturnsARule() {
+        assertMatches(SchemaContract.differences(RecurringRule.serializer().descriptor, SchemaContract.response("/api/v1/ledgers/{ledgerId}/recurring-rules", "post", "201")))
+        assertMatches(SchemaContract.differences(RecurringRule.serializer().descriptor, SchemaContract.response("/api/v1/ledgers/{ledgerId}/recurring-rules/{ruleId}", "patch", "200")))
+    }
+
+    @Test
+    fun aNewExpenseRuleSendsNullsForWhatDoesNotApplyAndLeavesOutNoTagsAndNoFee() {
+        val rule = CreateRecurringRule(
+            "Rent", "expense", "a1", null, "c1", Money(-120_000, "USD"), null, null, null, null, null,
+            frequency = "month", interval = 1, startDate = "2026-11-01", endDate = null,
+        )
+        assertEquals(
+            """{"title":"Rent","kind":"expense","accountId":"a1","toAccountId":null,"categoryId":"c1","amount":{"amount":-120000,"currency":"USD"},""" +
+                """"receivedAmount":null,"bonus":null,"payee":null,"note":null,"frequency":"month","interval":1,"startDate":"2026-11-01","endDate":null}""",
+            ApiJson.encodeToString(CreateRecurringRule.serializer(), rule),
+        )
+    }
+
+    @Test
+    fun aRuleWithTagsAndAnEndSendsThem() {
+        val rule = CreateRecurringRule(
+            "Salary", "income", "a1", null, "c2", Money(300_000, "USD"), null, null, null, "Acme", "Monthly", listOf("t1", "t2"),
+            "week", 2, "2026-11-06", "2027-11-06",
+        )
+        val json = ApiJson.encodeToString(CreateRecurringRule.serializer(), rule)
+        assertTrue(json.contains(""""payee":"Acme","note":"Monthly","tagIds":["t1","t2"],"frequency":"week","interval":2,"startDate":"2026-11-06","endDate":"2027-11-06""""))
+    }
+
+    @Test
+    fun anEditKeepsThePayeeAndTheNoteInTheirOwnFields() {
+        val body = CreateRecurringRule("Rent", "expense", "a1", null, "c1", Money(-120_000, "USD"), null, null, null, "Landlord", "Flat 2", frequency = "month", interval = 1, startDate = "2026-11-01", endDate = null)
+        assertTrue(ApiJson.encodeToString(UpdateRecurringRule.serializer(), body.toUpdate(4)).contains(""""payee":"Landlord","note":"Flat 2""""))
+    }
+
+    @Test
+    fun anEditSendsTheWholeRuleAndTheVersion() {
+        val body = CreateRecurringRule("Rent", "expense", "a1", null, "c1", Money(-120_000, "USD"), null, null, null, null, null, frequency = "month", interval = 1, startDate = "2026-11-01", endDate = null)
+        val json = ApiJson.encodeToString(UpdateRecurringRule.serializer(), body.toUpdate(4))
+        assertTrue(json.startsWith("""{"title":"Rent","kind":"expense""""))
+        assertTrue(json.endsWith(""""endDate":null,"expectedVersion":4}"""))
+    }
+
+    @Test
     fun aRuleWithNoFeeAndNoTagsReads() {
         val reply = """{"id":"r1","ledgerId":"l1","title":"Rent","kind":"expense","accountId":"a1","toAccountId":null,"categoryId":"c1",
             |"amount":{"amount":-120000,"currency":"USD"},"receivedAmount":null,"bonus":null,"fee":null,"payee":null,"note":null,"tagIds":[],

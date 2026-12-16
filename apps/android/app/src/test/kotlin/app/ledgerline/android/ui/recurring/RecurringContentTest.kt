@@ -9,6 +9,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -51,6 +52,8 @@ class RecurringContentTest {
         dismissDelete = { log += "dismissDelete" },
         confirmDelete = { log += "confirmDelete" },
         skip = { log += "skip:${it.id}" },
+        add = { log += "add" },
+        edit = { log += "edit:${it.title}" },
     )
 
     private fun ready(vararg rules: RecurringRule, timeZone: String? = "America/Chicago", canWrite: Boolean = true) =
@@ -194,6 +197,70 @@ class RecurringContentTest {
         compose.onAllNodesWithText(AmountMask, useUnmergedTree = true).fetchSemanticsNodes().let { assertEquals(2, it.size) }
     }
 
+    // ---- adding
+
+    @Test
+    fun theTopBarHasAnAddRuleButtonThatReportsItsTap() {
+        show()
+        compose.onNodeWithContentDescription("Add rule").performClick()
+        assertEquals(listOf("add"), log)
+    }
+
+    @Test
+    fun aViewerHasNoAddButton() {
+        show(ready(rent, canWrite = false))
+        compose.onNodeWithContentDescription("Add rule").assertDoesNotExist()
+    }
+
+    @Test
+    fun aLedgerWithoutATimeZoneHasNoAddButton() {
+        show(ready(rent, timeZone = null))
+        compose.onNodeWithContentDescription("Add rule").assertDoesNotExist()
+    }
+
+    @Test
+    fun whileItReadsOrWithNoConnectionThereIsNoAddButton() {
+        show(Online.Loading)
+        compose.onNodeWithContentDescription("Add rule").assertDoesNotExist()
+    }
+
+    @Test
+    fun anEmptyLedgerOffersToAddTheFirstRule() {
+        show(ready())
+        compose.onNodeWithText("Add your first rule").performClick()
+        assertEquals(listOf("add"), log)
+    }
+
+    @Test
+    fun aViewerIsNotOfferedTheFirstRule() {
+        show(ready(canWrite = false))
+        compose.onNodeWithText("Add your first rule").assertDoesNotExist()
+    }
+
+    @Test
+    fun aLedgerWithNoTimeZoneIsNotOfferedTheFirstRule() {
+        show(ready(timeZone = null))
+        compose.onNodeWithText("Add your first rule").assertDoesNotExist()
+    }
+
+    @Test
+    fun anOpenFormIsTheWholeScreen() {
+        val form = RuleFormUi(
+            RuleForm(accountId = "acct-1", startDate = "2026-10-25"), RuleForm(accountId = "acct-1", startDate = "2026-10-25"), null, today,
+            listOf(recurringAccount("acct-1", "Everyday")), emptyList(), emptyList(), emptyList(),
+        )
+        compose.setContent {
+            RecurringContent(
+                ready(rent), names, null, Online.Loading, actions(), 0.dp, Modifier.requiredHeight(3000.dp), today,
+                form = form,
+                formActions = RuleFormActions({ log += "cancel" }, {}, {}, {}, {}, {}, {}),
+            )
+        }
+        compose.onNodeWithText("New recurring transaction").assertExists()
+        compose.onNodeWithText("Recurring").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Add rule").assertDoesNotExist()
+    }
+
     // ---- the sheet
 
     private val attentionRun = recurringRun(id = "run-1", date = "2026-09-01", status = "attention", reason = "No rate for that day")
@@ -205,6 +272,26 @@ class RecurringContentTest {
         compose.onNodeWithText("Pause").performClick()
         compose.onNodeWithText("Delete rule").performClick()
         assertEquals(listOf("toggle", "askDelete"), log)
+    }
+
+    @Test
+    fun theSheetOffersEditFirstAndReportsIt() {
+        show(sheet = RuleSheetUi("rule-1"), runs = runs)
+        compose.onNodeWithText("Edit").performClick()
+        assertEquals(listOf("edit:Rent"), log)
+    }
+
+    @Test
+    fun aTransferRuleHasNoEditUntilThePhoneHasItsFields() {
+        show(ready(recurringRule(kind = "transfer", amount = 5_000)), sheet = RuleSheetUi("rule-1"), runs = runs)
+        compose.onNodeWithText("Edit").assertDoesNotExist()
+        compose.onNodeWithText("Pause").assertExists()
+    }
+
+    @Test
+    fun editIsOffWhileAWriteIsOut() {
+        show(sheet = RuleSheetUi("rule-1", busy = true), runs = runs)
+        compose.onNodeWithText("Edit").assertIsNotEnabled()
     }
 
     @Test

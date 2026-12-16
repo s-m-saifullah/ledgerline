@@ -19,6 +19,7 @@ internal fun recurringRule(
     kind: String = "expense",
     amount: Long = -120_000,
     accountId: String = "acct-1",
+    categoryId: String = "cat-1",
     frequency: String = "month",
     interval: Int = 1,
     nextDate: String? = "2026-11-01",
@@ -29,7 +30,7 @@ internal fun recurringRule(
 ) = RecurringRule(
     id = id, ledgerId = "ledger-a", title = title, kind = kind, accountId = accountId,
     toAccountId = if (kind == "transfer") "acct-2" else null,
-    categoryId = if (kind == "transfer") null else "cat-1",
+    categoryId = if (kind == "transfer") null else categoryId,
     amount = Money(amount, "USD"), receivedAmount = null, bonus = null, fee = null, payee = null, note = null, tagIds = emptyList(),
     frequency = frequency, interval = interval, startDate = "2026-01-01", endDate = null, nextDate = nextDate,
     paused = paused, pausedReason = pausedReason, needsAttention = needsAttention, version = version,
@@ -64,3 +65,12 @@ internal fun OnlineHarness.recurringRoutes(rules: String, ledgers: String = ledg
     route("""^/api/v1/ledgers/ledger-a/recurring-rules$""") { json(200, rules) }
     route("""^/api/v1/ledgers$""") { json(200, ledgers) }
 }
+
+internal fun recurringAccount(id: String, name: String, currency: String = "USD", archived: Boolean = false) = app.ledgerline.android.mirror.AccountRow(
+    "ledger-a", id, 1, RecurringStamp, RecurringStamp, null, name, "bank", currency, 0, currency, null, null, null, null, null, null, null,
+    if (archived) RecurringStamp else null,
+)
+
+internal fun recurringCategory(id: String, name: String, kind: String = "expense", archived: Boolean = false) = app.ledgerline.android.mirror.CategoryRow(
+    "ledger-a", id, 1, RecurringStamp, RecurringStamp, null, null, name, kind, null, null, 1, if (archived) RecurringStamp else null,
+)

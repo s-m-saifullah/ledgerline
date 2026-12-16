@@ -1064,6 +1064,59 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
         app.ledgerline.android.ui.recurring.RuleSheetUi("rule-1", error = WriteError.Rejected("This rule changed somewhere else.")),
     )
 
+    private val formActions = app.ledgerline.android.ui.recurring.RuleFormActions({}, {}, {}, {}, {}, {}, {})
+    private val formToday = java.time.LocalDate.of(2026, 10, 25)
+    private val formAccounts = listOf(
+        app.ledgerline.android.ui.recurring.recurringAccount("acct-1", "Everyday"),
+        app.ledgerline.android.ui.recurring.recurringAccount("acct-2", "Savings jar", "EUR"),
+    )
+    private val formCategories = listOf(
+        app.ledgerline.android.ui.recurring.recurringCategory("cat-1", "Rent"),
+        app.ledgerline.android.ui.recurring.recurringCategory("cat-2", "Subscriptions"),
+    )
+    private val formTags = listOf(Choice("tag-1", "Home"), Choice("tag-2", "Fixed costs"))
+
+    private fun ruleFormUi(
+        form: app.ledgerline.android.ui.recurring.RuleForm,
+        editing: app.ledgerline.api.RecurringRule? = null,
+        initial: app.ledgerline.android.ui.recurring.RuleForm = form,
+    ) = app.ledgerline.android.ui.recurring.RuleFormUi(form, initial, editing, formToday, formAccounts, formCategories, formTags, formTags)
+
+    private fun recurringFormShot(name: String, ui: app.ledgerline.android.ui.recurring.RuleFormUi) = sheetShot(name) {
+        app.ledgerline.android.ui.recurring.RuleFormContent(ui, formActions)
+    }
+
+    private val newRuleForm = app.ledgerline.android.ui.recurring.RuleForm(accountId = "acct-1", startDate = "2026-10-25")
+    private val filledRuleForm = newRuleForm.copy(title = "Rent", amount = "1200", categoryId = "cat-1", startDate = "2026-08-31")
+
+    @Test
+    fun recurringFormNew() = recurringFormShot("recurring-form-new", ruleFormUi(newRuleForm))
+
+    @Test
+    fun recurringFormFilledWithWhatIsAlreadyDue() = recurringFormShot("recurring-form-filled", ruleFormUi(filledRuleForm))
+
+    @Test
+    fun recurringFormWithProblems() = recurringFormShot("recurring-form-problems", ruleFormUi(newRuleForm.copy(interval = "0")).copy(showProblems = true))
+
+    @Test
+    fun recurringFormEditingWithMoreOpen() = recurringFormShot(
+        "recurring-form-edit",
+        ruleFormUi(
+            filledRuleForm.copy(moreOpen = true, endDate = "2027-06-30", payee = "Landlord", note = "Flat 2", tagIds = listOf("tag-1", "tag-2")),
+            editing = app.ledgerline.android.ui.recurring.recurringRule(accountId = "acct-1", categoryId = "cat-1"),
+            initial = filledRuleForm,
+        ),
+    )
+
+    @Test
+    fun recurringFormWithARefusal() = recurringFormShot(
+        "recurring-form-error",
+        ruleFormUi(filledRuleForm).copy(error = WriteError.Rejected("Set the ledger time zone first.")),
+    )
+
+    @Test
+    fun recurringFormSaving() = recurringFormShot("recurring-form-saving", ruleFormUi(filledRuleForm).copy(saving = true))
+
     @Test
     fun recurringDeleteQuestion() = sheetShot("recurring-delete") {
         QuestionCard(androidx.compose.ui.res.stringResource(R.string.recurring_delete_title, "Rent"), androidx.compose.ui.res.stringResource(R.string.recurring_delete_confirm), {}, {}, danger = true) {

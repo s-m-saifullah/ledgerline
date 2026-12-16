@@ -1,6 +1,9 @@
 package app.ledgerline.android.online
 
 import app.ledgerline.android.testing.OnlineHarness
+import app.ledgerline.api.CreateRecurringRule
+import app.ledgerline.api.Money
+import app.ledgerline.api.UpdateRecurringRule
 import app.ledgerline.android.ui.recurring.recurringRule
 import app.ledgerline.android.ui.recurring.recurringRuleJson
 import app.ledgerline.android.ui.recurring.recurringRun
@@ -33,6 +36,41 @@ class RecurringWritesTest {
 
     private fun problem(status: Int, detail: String) =
         harness.json(status, """{"type":"about:blank","title":"x","status":$status,"detail":"$detail","errors":[]}""")
+
+    private val rentBody = CreateRecurringRule(
+        "Rent", "expense", "acct-1", null, "cat-1", Money(-120_000, "USD"), null, null, null, null, null,
+        frequency = "month", interval = 1, startDate = "2026-11-01", endDate = null,
+    )
+
+    @Test
+    fun makingARulePostsItsBodyWithTheKeyAndReturnsTheRule() {
+        harness.route("^$Base/recurring-rules$") { harness.json(201, recurringRuleJson(recurringRule(version = 1))) }
+        val result = runBlocking { writes().create("ledger-a", "rec-key-0010", rentBody) }
+        assertEquals(Written.Done(recurringRule(version = 1)), result)
+        val sent = harness.recorded.single()
+        assertEquals("POST", sent.method)
+        assertEquals("$Base/recurring-rules", sent.target)
+        assertEquals("rec-key-0010", sent.idempotencyKey)
+        assertTrue(sent.body.startsWith("""{"title":"Rent","kind":"expense","accountId":"acct-1","toAccountId":null"""))
+    }
+
+    @Test
+    fun editingARulePatchesItsBodyWithTheVersion() {
+        harness.route("^$Base/recurring-rules/rule-1$") { harness.json(200, recurringRuleJson(recurringRule(version = 5))) }
+        val body = with(rentBody) { UpdateRecurringRule(title, kind, accountId, toAccountId, categoryId, amount, receivedAmount, bonus, fee, payee, note, tagIds, frequency, interval, startDate, endDate, 4) }
+        val result = runBlocking { writes().update("ledger-a", "rule-1", "rec-key-0011", body) }
+        assertEquals(Written.Done(recurringRule(version = 5)), result)
+        val sent = harness.recorded.single()
+        assertEquals("PATCH", sent.method)
+        assertEquals("rec-key-0011", sent.idempotencyKey)
+        assertTrue(sent.body.endsWith(""","expectedVersion":4}"""))
+    }
+
+    @Test
+    fun aRuleTheServerRefusesCarriesItsSentence() {
+        harness.route("^$Base/recurring-rules$") { problem(409, "Set the ledger time zone first.") }
+        assertEquals(Written.Rejected(409, "Set the ledger time zone first."), runBlocking { writes().create("ledger-a", "rec-key-0012", rentBody) })
+    }
 
     @Test
     fun pausingPostsTheVersionWithTheKeyAndReturnsTheRule() {

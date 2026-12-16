@@ -382,6 +382,23 @@ interface LedgerlineApi {
     @GET("api/v1/ledgers/{ledgerId}/recurring-rules")
     suspend fun recurringRules(@Path("ledgerId") ledgerId: String): RecurringRuleList
 
+    /** Makes a rule; the server answers 201 with it, and makes the occurrences already due right away (at most 100). */
+    @POST("api/v1/ledgers/{ledgerId}/recurring-rules")
+    suspend fun createRule(
+        @Path("ledgerId") ledgerId: String,
+        @Header("Idempotency-Key") key: String,
+        @Body body: CreateRecurringRule,
+    ): RecurringRule
+
+    /** Edits a rule with the version the phone read: only occurrences not yet made change. */
+    @PATCH("api/v1/ledgers/{ledgerId}/recurring-rules/{ruleId}")
+    suspend fun updateRule(
+        @Path("ledgerId") ledgerId: String,
+        @Path("ruleId") ruleId: String,
+        @Header("Idempotency-Key") key: String,
+        @Body body: UpdateRecurringRule,
+    ): RecurringRule
+
     /** What a rule has done: its newest 100 occurrences. */
     @GET("api/v1/ledgers/{ledgerId}/recurring-rules/{ruleId}/runs")
     suspend fun recurringRuns(@Path("ledgerId") ledgerId: String, @Path("ruleId") ruleId: String): RecurringRunList

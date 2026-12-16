@@ -6,17 +6,22 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -38,6 +43,7 @@ import app.ledgerline.android.ui.design.SecondaryButton
 import app.ledgerline.android.ui.design.SectionLabel
 import app.ledgerline.android.ui.design.SheetTitle
 import app.ledgerline.android.ui.design.TopBar
+import app.ledgerline.android.ui.design.TouchTarget
 import app.ledgerline.android.ui.design.WriteCopy
 import app.ledgerline.android.ui.design.tabular
 import app.ledgerline.android.ui.design.text
@@ -62,6 +68,10 @@ class RecurringActions(
     val dismissDelete: () -> Unit,
     val confirmDelete: () -> Unit,
     val skip: (RecurringRun) -> Unit,
+    /** Add rule (the top bar's button, and the empty state's). */
+    val add: () -> Unit = {},
+    /** The sheet's Edit: opens the form for the rule. */
+    val edit: (RecurringRule) -> Unit = {},
 )
 
 /** The words for a refused recurring write. */
@@ -70,7 +80,8 @@ internal val RecurringWriteCopy = WriteCopy(forbidden = R.string.recurring_error
 /**
  * The Recurring screen as plain data (ADR 0046, the web's Recurring page): a top bar, one card of rules, each a name, one
  * hint ("Expense · Every month · Next Nov 1") and its amount with the account (or what needs attention) under it; a row
- * opens the rule's sheet. A ledger with no time zone says so first. A viewer's rows open nothing.
+ * opens the rule's sheet, which edits it. A ledger with no time zone says so first, and makes no rule; a viewer's rows open
+ * nothing and make none. While a [form] is open it is the whole screen.
  */
 @Composable
 fun RecurringContent(
@@ -82,14 +93,32 @@ fun RecurringContent(
     bottomSpace: Dp,
     modifier: Modifier = Modifier,
     today: LocalDate = LocalDate.now(),
+    form: RuleFormUi? = null,
+    formActions: RuleFormActions? = null,
 ) {
+    if (form != null && formActions != null) {
+        RuleFormContent(form, formActions, modifier)
+        return
+    }
     val openRule = openRuleOf(state, sheet)
     if (openRule != null && sheet != null) {
         LedgerSheet(actions.closeSheet) { RuleSheetContent(openRule, sheet, runs, today, actions) }
         if (sheet.askDelete) DeleteRuleQuestion(openRule, actions)
     }
     Column(modifier) {
-        TopBar(stringResource(R.string.recurring_title), onBack = actions.onBack)
+        val canAdd = (state as? Online.Ready)?.value?.let { it.canWrite && it.timeZone != null } == true
+        TopBar(
+            stringResource(R.string.recurring_title),
+            onBack = actions.onBack,
+            action = {
+                if (canAdd) {
+                    val add = stringResource(R.string.recurring_add)
+                    IconButton(onClick = actions.add, modifier = Modifier.size(TouchTarget).semantics { contentDescription = add }) {
+                        Icon(painterResource(R.drawable.ic_add), contentDescription = null, tint = LocalPalette.current.accent)
+                    }
+                }
+            },
+        )
         LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(top = CardGap, bottom = bottomSpace), verticalArrangement = Arrangement.spacedBy(CardGap)) {
             when (state) {
                 Online.Loading -> item { LoadingNote(stringResource(R.string.recurring_loading)) }
@@ -99,7 +128,12 @@ fun RecurringContent(
                     val data = state.value
                     if (data.timeZone == null) item { TimeZoneNotice() }
                     if (data.rules.isEmpty()) {
-                        item { EmptyState(stringResource(R.string.recurring_none)) }
+                        item {
+                            EmptyState(
+                                stringResource(R.string.recurring_none),
+                                if (data.canWrite && data.timeZone != null) stringResource(R.string.recurring_add_first) to actions.add else null,
+                            )
+                        }
                     } else {
                         item {
                             GroupedListCard {
@@ -201,6 +235,8 @@ internal fun RuleSheetContent(rule: RecurringRule, sheet: RuleSheetUi, runs: Onl
             )
         }
         GroupedListCard {
+            // A transfer rule is edited on the web until the phone's form has the transfer fields.
+            if (rule.kind != "transfer") row { ListRow(title = stringResource(R.string.recurring_edit), enabled = !sheet.busy, onClick = { actions.edit(rule) }) }
             row {
                 ListRow(
                     title = stringResource(if (rule.paused) R.string.recurring_resume else R.string.recurring_pause),
