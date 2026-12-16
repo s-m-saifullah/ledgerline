@@ -1,22 +1,49 @@
 package app.ledgerline.android.ui.recurring
 
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
-import app.ledgerline.android.mirror.AccountRow
+import androidx.lifecycle.SavedStateHandle
 import app.ledgerline.android.mirror.MirrorStore
+import app.ledgerline.android.mirror.PullSource
 import app.ledgerline.android.mirror.Stamp
+import app.ledgerline.android.mirror.SyncEngine
+import app.ledgerline.android.mirror.SyncLock
+import app.ledgerline.android.mirror.account
+import app.ledgerline.android.mirror.changes
+import app.ledgerline.android.mirror.id
+import app.ledgerline.android.mirror.page
+import app.ledgerline.android.mirror.syncCategory
+import app.ledgerline.android.mirror.toRows
+import app.ledgerline.android.online.CategoryWrites
 import app.ledgerline.android.online.RecurringWrites
+import app.ledgerline.android.online.TagWrites
+import app.ledgerline.android.outbox.FakeServer
+import app.ledgerline.android.outbox.PushEngine
+import app.ledgerline.android.outbox.WallClock
+import app.ledgerline.android.outbox.outboxFor
+import app.ledgerline.android.sync.FakeLedgerChoice
+import app.ledgerline.android.sync.FakeLookup
+import app.ledgerline.android.sync.FakeScheduler
+import app.ledgerline.android.sync.SyncCoordinator
+import app.ledgerline.android.sync.SyncRunner
+import app.ledgerline.android.testing.FakeClock
 import app.ledgerline.android.testing.OnlineHarness
+import app.ledgerline.api.SyncResponse
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -27,10 +54,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.time.Instant
 
 private const val Base = "/api/v1/ledgers/ledger-a"
 
-/** The real Recurring screen over the real view model, a mock server and the real mirror. */
+/** The real Recurring screen over the real view models, a mock server and the real mirror. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class)
 class RecurringScreenTest {
@@ -39,23 +67,44 @@ class RecurringScreenTest {
 
     private val harness = OnlineHarness()
     private lateinit var viewModel: RecurringViewModel
+    private lateinit var formModel: RuleFormViewModel
     private var left = 0
-    private val rent = recurringRule(needsAttention = 0)
+    private val rent = recurringRule(accountId = id(1), categoryId = id(41), needsAttention = 0)
 
     private fun writes() = harness.recorded.filter { it.method != "GET" }
 
     @Before
     fun open() {
         harness.open()
-        runBlocking { MirrorStore(harness.database).putAccount(AccountRow("ledger-a", "acct-1", 1, Stamp, Stamp, null, "Everyday", "bank", "USD", 0, "USD", null, null, null, null, null, null, null, null)) }
+        runBlocking {
+            MirrorStore(harness.database).replaceAll(
+                "ledger-a",
+                changes(accounts = listOf(account(1, name = "Everyday")), categories = listOf(syncCategory(41, "Rent"), syncCategory(42, "Food"))).toRows("ledger-a"),
+                "c0", Stamp,
+            )
+        }
         harness.pulled("2026-10-25T10:00:00.000Z")
         harness.recurringRoutes(rulesJson(rent))
         harness.route("^$Base/recurring-rules/rule-1/runs$") {
             harness.json(200, runsJson(recurringRun(id = "run-2", date = "2026-10-01"), recurringRun(id = "run-1", date = "2026-09-01", status = "attention", reason = "No rate for that day")))
         }
+        val lock = SyncLock()
+        val source = object : PullSource {
+            override suspend fun pull(ledgerId: String, cursor: String?, limit: Int): SyncResponse = page()
+        }
+        val engine = SyncEngine(source, MirrorStore(harness.database), lock)
+        val choice = FakeLedgerChoice("ledger-a")
+        val sync = SyncCoordinator(harness.session, SyncRunner(engine, PushEngine(FakeServer(), outboxFor(harness.database), lock), FakeLookup(), choice, harness.session), engine, FakeScheduler(), choice, FakeClock())
+        val store = MirrorStore(harness.database)
         viewModel = RecurringViewModel(harness.reader(), harness.database.reads(), RecurringWrites(harness.writer()))
+        formModel = RuleFormViewModel(
+            harness.database.reads(), RecurringWrites(harness.writer()), CategoryWrites(harness.writer(), store), TagWrites(harness.writer(), store), sync,
+            WallClock { Instant.parse("2026-10-25T10:00:00Z") }, SavedStateHandle(),
+        )
         compose.setContent {
-            Box(Modifier.requiredHeight(3000.dp)) { RecurringScreen(refreshing = false, onRefresh = {}, onBack = { left += 1 }, bottomSpace = 0.dp, viewModel = viewModel) }
+            Box(Modifier.requiredHeight(3000.dp)) {
+                RecurringScreen(refreshing = false, onRefresh = {}, onBack = { left += 1 }, bottomSpace = 0.dp, viewModel = viewModel, formModel = formModel)
+            }
         }
         waitFor("Rent")
     }
@@ -68,6 +117,8 @@ class RecurringScreenTest {
     private fun waitGone(text: String) = compose.waitUntil(5_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty() }
 
     private fun back() = compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+
+    private fun box(label: String) = compose.onNode(hasSetTextAction() and hasContentDescription(label))
 
     @Test
     fun theListShowsTheRuleWithItsAccountFromThePhonesCopy() {
@@ -84,10 +135,10 @@ class RecurringScreenTest {
 
     @Test
     fun pausingFromTheSheetSendsItAndTheRowSaysPaused() {
-        harness.route("^$Base/recurring-rules/rule-1/pause$") { harness.json(200, recurringRuleJson(recurringRule(paused = true, pausedReason = "manual", version = 5))) }
+        harness.route("^$Base/recurring-rules/rule-1/pause$") { harness.json(200, recurringRuleJson(rent.copy(paused = true, pausedReason = "manual", version = 5))) }
         compose.onNodeWithText("Rent").performClick()
         waitFor("Pause")
-        harness.recurringRoutes(rulesJson(recurringRule(paused = true, pausedReason = "manual", version = 5)))
+        harness.recurringRoutes(rulesJson(rent.copy(paused = true, pausedReason = "manual", version = 5)))
         compose.onNodeWithText("Pause").performClick()
         waitFor("Expense · Every month · Paused")
         waitGone("Skip this one")
@@ -148,5 +199,76 @@ class RecurringScreenTest {
         assertEquals(0, left)
         back()
         compose.waitUntil(5_000) { left == 1 }
+    }
+
+    // ---- adding and editing
+
+    @Test
+    fun addingARuleFromTheTopBarSendsItAndShowsItInTheList() {
+        // The list and the new rule share one path: a POST is the new rule, a GET the list (which the test changes once it is made).
+        val gym = recurringRule(id = "rule-2", title = "Gym", amount = -4_500, accountId = id(1), categoryId = id(42))
+        var list = rulesJson(rent)
+        harness.route("^$Base/recurring-rules$") { if (harness.recorded.last().method == "POST") harness.json(201, recurringRuleJson(gym)) else harness.json(200, list) }
+        compose.onNodeWithContentDescription("Add rule").performClick()
+        waitFor("New recurring transaction")
+        box("Name").performTextReplacement("Gym")
+        compose.onNode(hasTestTag("rule-amount")).performTextReplacement("45")
+        compose.onNodeWithText("Category").performClick()
+        waitFor("Food")
+        compose.onNodeWithText("Food").performClick()
+        list = rulesJson(rent, gym)
+        compose.onNode(hasText("Add rule") and hasClickAction()).performClick()
+        waitFor("Gym")
+        waitGone("New recurring transaction")
+        val sent = writes().single()
+        assertEquals("POST", sent.method)
+        assertTrue(sent.body.contains(""""title":"Gym","kind":"expense","accountId":"${id(1)}","toAccountId":null,"categoryId":"${id(42)}","amount":{"amount":-4500,"currency":"USD"}"""))
+    }
+
+    @Test
+    fun theFormShowsWhatIsWrongOnlyAfterASave() {
+        compose.onNodeWithContentDescription("Add rule").performClick()
+        waitFor("New recurring transaction")
+        compose.onNodeWithText("Give it a name, such as Rent.").assertDoesNotExist()
+        compose.onNodeWithText("Add rule").performClick()
+        waitFor("Give it a name, such as Rent.")
+        assertTrue(writes().isEmpty())
+    }
+
+    @Test
+    fun editingARuleFromItsSheetSendsTheWholeRuleWithItsVersion() {
+        harness.route("^$Base/recurring-rules/rule-1$") { harness.json(200, recurringRuleJson(rent.copy(title = "Flat rent", version = 5))) }
+        compose.onNodeWithText("Rent").performClick()
+        waitFor("Edit")
+        compose.onNodeWithText("Edit").performClick()
+        waitFor("Save")
+        waitGone("New recurring transaction")
+        box("Name").performTextReplacement("Flat rent")
+        harness.recurringRoutes(rulesJson(rent.copy(title = "Flat rent", version = 5)))
+        compose.onNodeWithText("Save").performClick()
+        waitFor("Flat rent")
+        waitGone("Save")
+        val sent = writes().single()
+        assertEquals("PATCH", sent.method)
+        assertTrue(sent.body.startsWith("""{"title":"Flat rent","kind":"expense""""))
+        assertTrue(sent.body.endsWith(""""expectedVersion":4}"""))
+    }
+
+    @Test
+    fun backClosesTheFormFirstAndTheListIsStillThere() {
+        compose.onNodeWithContentDescription("Add rule").performClick()
+        waitFor("New recurring transaction")
+        back()
+        waitGone("New recurring transaction")
+        assertEquals(0, left)
+        compose.onNodeWithText("Rent").assertExists()
+    }
+
+    @Test
+    fun cancelClosesTheFormToo() {
+        compose.onNodeWithContentDescription("Add rule").performClick()
+        waitFor("New recurring transaction")
+        compose.onNodeWithText("Cancel").performClick()
+        waitGone("New recurring transaction")
     }
 }

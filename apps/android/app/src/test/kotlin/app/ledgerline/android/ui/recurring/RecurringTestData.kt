@@ -65,3 +65,12 @@ internal fun OnlineHarness.recurringRoutes(rules: String, ledgers: String = ledg
     route("""^/api/v1/ledgers/ledger-a/recurring-rules$""") { json(200, rules) }
     route("""^/api/v1/ledgers$""") { json(200, ledgers) }
 }
+
+internal fun recurringAccount(id: String, name: String, currency: String = "USD", archived: Boolean = false) = app.ledgerline.android.mirror.AccountRow(
+    "ledger-a", id, 1, RecurringStamp, RecurringStamp, null, name, "bank", currency, 0, currency, null, null, null, null, null, null, null,
+    if (archived) RecurringStamp else null,
+)
+
+internal fun recurringCategory(id: String, name: String, kind: String = "expense", archived: Boolean = false) = app.ledgerline.android.mirror.CategoryRow(
+    "ledger-a", id, 1, RecurringStamp, RecurringStamp, null, null, name, kind, null, null, 1, if (archived) RecurringStamp else null,
+)

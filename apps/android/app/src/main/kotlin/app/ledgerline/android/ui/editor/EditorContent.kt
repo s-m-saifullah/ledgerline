@@ -488,7 +488,7 @@ internal fun WhenRow(date: String, time: String?, onDate: () -> Unit, onTime: ()
 /** Tags: a chip for each chosen tag (a tap removes it) and "+ Tag" to add another, up to the most one entry can have. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TagsRow(tags: List<Choice>, chosen: List<String>, onRemove: (String) -> Unit, onAdd: () -> Unit) {
+internal fun TagsRow(tags: List<Choice>, chosen: List<String>, onRemove: (String) -> Unit, onAdd: () -> Unit) {
     val palette = LocalPalette.current
     val shown = chosen.mapNotNull { id -> tags.find { it.id == id } }
     Row(
