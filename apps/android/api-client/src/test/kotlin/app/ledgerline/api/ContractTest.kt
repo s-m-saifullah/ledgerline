@@ -144,6 +144,71 @@ class ContractTest {
     }
 
     @Test
+    fun theRulesTheServerListsMatch() = assertMatches(
+        SchemaContract.differences(
+            RecurringRuleList.serializer().descriptor,
+            SchemaContract.response("/api/v1/ledgers/{ledgerId}/recurring-rules", "get", "200"),
+        ),
+    )
+
+    @Test
+    fun theRunsOfARuleMatch() = assertMatches(
+        SchemaContract.differences(
+            RecurringRunList.serializer().descriptor,
+            SchemaContract.response("/api/v1/ledgers/{ledgerId}/recurring-rules/{ruleId}/runs", "get", "200"),
+        ),
+    )
+
+    @Test
+    fun everyRuleWriteThatAnswersWithARuleReturnsTheSameShape() {
+        for ((path, method) in listOf(
+            "/api/v1/ledgers/{ledgerId}/recurring-rules/{ruleId}/pause" to "post",
+            "/api/v1/ledgers/{ledgerId}/recurring-rules/{ruleId}/resume" to "post",
+        )) {
+            assertMatches(SchemaContract.differences(RecurringRule.serializer().descriptor, SchemaContract.response(path, method, "200")))
+        }
+    }
+
+    @Test
+    fun aSkippedRunMatchesTheServersReply() = assertMatches(
+        SchemaContract.differences(
+            RecurringRun.serializer().descriptor,
+            SchemaContract.response("/api/v1/ledgers/{ledgerId}/recurring-runs/{runId}/skip", "post", "200"),
+        ),
+    )
+
+    @Test
+    fun theRuleRequestsThatCarryOnlyAVersionMatch() {
+        for ((path, method) in listOf(
+            "/api/v1/ledgers/{ledgerId}/recurring-rules/{ruleId}" to "delete",
+            "/api/v1/ledgers/{ledgerId}/recurring-rules/{ruleId}/pause" to "post",
+            "/api/v1/ledgers/{ledgerId}/recurring-rules/{ruleId}/resume" to "post",
+            "/api/v1/ledgers/{ledgerId}/recurring-runs/{runId}/skip" to "post",
+        )) {
+            assertMatches(SchemaContract.differences(ExpectedVersion.serializer().descriptor, SchemaContract.request(path, method), request = true))
+        }
+    }
+
+    @Test
+    fun aRuleWithNoFeeAndNoTagsReads() {
+        val reply = """{"id":"r1","ledgerId":"l1","title":"Rent","kind":"expense","accountId":"a1","toAccountId":null,"categoryId":"c1",
+            |"amount":{"amount":-120000,"currency":"USD"},"receivedAmount":null,"bonus":null,"fee":null,"payee":null,"note":null,"tagIds":[],
+            |"frequency":"month","interval":1,"startDate":"2026-01-01","endDate":null,"nextDate":"2027-01-01","paused":false,
+            |"pausedReason":null,"needsAttention":0,"version":1,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}""".trimMargin()
+        val rule = ApiJson.decodeFromString(RecurringRule.serializer(), reply)
+        assertEquals(null, rule.fee)
+        assertEquals(emptyList<String>(), rule.tagIds)
+    }
+
+    @Test
+    fun aFeeIsAnAmountOrBasisPointsWithItsCategory() {
+        val fixed = ApiJson.decodeFromString(RuleFee.serializer(), """{"amount":{"amount":200,"currency":"USD"},"categoryId":"c1"}""")
+        assertEquals(RuleFee("c1", amount = Money(200, "USD")), fixed)
+        val percent = ApiJson.decodeFromString(RuleFee.serializer(), """{"basisPoints":150,"categoryId":"c1"}""")
+        assertEquals(RuleFee("c1", basisPoints = 150), percent)
+    }
+
+    @Test
     fun aCreatedAccountMatchesTheServersReply() = assertMatches(
         SchemaContract.differences(
             Account.serializer().descriptor,

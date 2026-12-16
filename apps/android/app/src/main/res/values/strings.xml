@@ -631,6 +631,56 @@
         <item quantity="one">%d tag</item>
         <item quantity="other">%d tags</item>
     </plurals>
+    <string name="more_recurring_title">Recurring</string>
+    <string name="more_recurring_detail">Transactions that repeat</string>
+    <string name="recurring_title">Recurring</string>
+    <string name="recurring_loading">Loading your recurring transactions…</string>
+    <string name="recurring_offline">Recurring needs a connection.</string>
+    <string name="recurring_failed">Couldn\'t load your recurring transactions.</string>
+    <string name="recurring_none">Nothing recurring yet.</string>
+    <string name="recurring_timezone_title">Set your time zone first.</string>
+    <string name="recurring_timezone_hint">Recurring needs to know what today is for you. Set it on the web, under More.</string>
+    <string name="recurring_open_for">Open %1$s</string>
+    <plurals name="recurring_every_days">
+        <item quantity="one">Every day</item>
+        <item quantity="other">Every %d days</item>
+    </plurals>
+    <plurals name="recurring_every_weeks">
+        <item quantity="one">Every week</item>
+        <item quantity="other">Every %d weeks</item>
+    </plurals>
+    <plurals name="recurring_every_months">
+        <item quantity="one">Every month</item>
+        <item quantity="other">Every %d months</item>
+    </plurals>
+    <plurals name="recurring_every_years">
+        <item quantity="one">Every year</item>
+        <item quantity="other">Every %d years</item>
+    </plurals>
+    <string name="recurring_next">Next %1$s</string>
+    <string name="recurring_ended">Ended</string>
+    <string name="recurring_paused">Paused</string>
+    <string name="recurring_paused_no_access">Paused, can\'t write</string>
+    <plurals name="recurring_needs_attention">
+        <item quantity="one">%d needs attention</item>
+        <item quantity="other">%d need attention</item>
+    </plurals>
+    <string name="recurring_pause">Pause</string>
+    <string name="recurring_resume">Resume</string>
+    <string name="recurring_delete">Delete rule</string>
+    <string name="recurring_delete_title">Delete %1$s?</string>
+    <string name="recurring_delete_confirm">Delete</string>
+    <string name="recurring_delete_body">Deleting the rule keeps the transactions it already made.</string>
+    <string name="recurring_history">What it has done</string>
+    <string name="recurring_history_loading">Loading the history…</string>
+    <string name="recurring_history_offline">The history needs a connection.</string>
+    <string name="recurring_history_failed">Couldn\'t load the history.</string>
+    <string name="recurring_history_none">Nothing yet.</string>
+    <string name="recurring_run_created">Created</string>
+    <string name="recurring_run_skipped">Skipped</string>
+    <string name="recurring_run_attention">Needs attention</string>
+    <string name="recurring_run_skip">Skip this one</string>
+    <string name="recurring_error_forbidden">Your account can\'t change recurring transactions in this ledger.</string>
     <string name="accounts_title">Accounts</string>
     <string name="accounts_add">Add account</string>
     <string name="accounts_opening">Opening your accounts…</string>

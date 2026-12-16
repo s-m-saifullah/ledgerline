@@ -378,6 +378,50 @@ interface LedgerlineApi {
         @Query("date") date: String,
     ): RateLookup
 
+    /** Recurring rules (ADR 0043): read online, newest rules as the server lists them; the list is not paged. */
+    @GET("api/v1/ledgers/{ledgerId}/recurring-rules")
+    suspend fun recurringRules(@Path("ledgerId") ledgerId: String): RecurringRuleList
+
+    /** What a rule has done: its newest 100 occurrences. */
+    @GET("api/v1/ledgers/{ledgerId}/recurring-rules/{ruleId}/runs")
+    suspend fun recurringRuns(@Path("ledgerId") ledgerId: String, @Path("ruleId") ruleId: String): RecurringRunList
+
+    /** Pauses a rule; the server answers 200 with the rule. Each write is one idempotent call with its own [key]. */
+    @POST("api/v1/ledgers/{ledgerId}/recurring-rules/{ruleId}/pause")
+    suspend fun pauseRule(
+        @Path("ledgerId") ledgerId: String,
+        @Path("ruleId") ruleId: String,
+        @Header("Idempotency-Key") key: String,
+        @Body body: ExpectedVersion,
+    ): RecurringRule
+
+    /** Resumes a paused rule; what came due meanwhile is skipped, not caught up. */
+    @POST("api/v1/ledgers/{ledgerId}/recurring-rules/{ruleId}/resume")
+    suspend fun resumeRule(
+        @Path("ledgerId") ledgerId: String,
+        @Path("ruleId") ruleId: String,
+        @Header("Idempotency-Key") key: String,
+        @Body body: ExpectedVersion,
+    ): RecurringRule
+
+    /** Deletes a rule (the entries it made stay); the server answers 204. */
+    @HTTP(method = "DELETE", path = "api/v1/ledgers/{ledgerId}/recurring-rules/{ruleId}", hasBody = true)
+    suspend fun deleteRule(
+        @Path("ledgerId") ledgerId: String,
+        @Path("ruleId") ruleId: String,
+        @Header("Idempotency-Key") key: String,
+        @Body body: ExpectedVersion,
+    )
+
+    /** Skips an occurrence that needs attention: it is not tried again and nothing is created for it. */
+    @POST("api/v1/ledgers/{ledgerId}/recurring-runs/{runId}/skip")
+    suspend fun skipRun(
+        @Path("ledgerId") ledgerId: String,
+        @Path("runId") runId: String,
+        @Header("Idempotency-Key") key: String,
+        @Body body: ExpectedVersion,
+    ): RecurringRun
+
     /** The push (ADR 0042): each mutation is its own idempotent write, so a batch may be sent again safely. */
     @POST("api/v1/ledgers/{ledgerId}/sync")
     suspend fun push(@Path("ledgerId") ledgerId: String, @Body body: SyncPush): SyncPushResponse
