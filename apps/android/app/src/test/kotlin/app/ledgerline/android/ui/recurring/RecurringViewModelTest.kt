@@ -514,4 +514,30 @@ class RecurringViewModelTest {
         harness.until { writes().size == 2 && model.sheet.value?.busy == false }
         assertEquals(writes()[0].idempotencyKey, writes()[1].idempotencyKey)
     }
+
+    @Test
+    fun theSamePauseOfTwoRulesAtOneVersionHasTwoKeys() {
+        twoRules()
+        harness.route("^$Base/recurring-rules/rule-1/pause$") { harness.json(500, "{}") }
+        harness.route("^$Base/recurring-rules/rule-2/pause$") { harness.json(500, "{}") }
+        model.open(data().rules.first())
+        model.togglePaused()
+        harness.until { writes().size == 1 && model.sheet.value?.busy == false }
+        model.open(data().rules.last())
+        model.togglePaused()
+        harness.until { writes().size == 2 && model.sheet.value?.busy == false }
+        assertNotEquals(writes()[0].idempotencyKey, writes()[1].idempotencyKey)
+    }
+
+    @Test
+    fun twoOccurrencesSkippedAndRefusedHaveTwoKeys() {
+        opened()
+        harness.route("^$Base/recurring-runs/run-1/skip$") { harness.json(500, "{}") }
+        harness.route("^$Base/recurring-runs/run-3/skip$") { harness.json(500, "{}") }
+        model.skip(recurringRun(id = "run-1", status = "attention"))
+        harness.until { writes().size == 1 && model.sheet.value?.busy == false }
+        model.skip(recurringRun(id = "run-3", status = "attention"))
+        harness.until { writes().size == 2 && model.sheet.value?.busy == false }
+        assertNotEquals(writes()[0].idempotencyKey, writes()[1].idempotencyKey)
+    }
 }
