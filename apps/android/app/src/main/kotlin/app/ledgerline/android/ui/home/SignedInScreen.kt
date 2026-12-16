@@ -219,6 +219,7 @@ fun SignedInScreen(
                 val month by budgets.month.collectAsStateWithLifecycle()
                 val state by budgets.budgets.collectAsStateWithLifecycle()
                 val limit by budgets.limit.collectAsStateWithLifecycle()
+                val copy by budgets.copy.collectAsStateWithLifecycle()
                 BudgetsContent(
                     month.toString(),
                     state,
@@ -227,6 +228,8 @@ fun SignedInScreen(
                     budgets::retry,
                     limit = limit,
                     limitActions = budgets.limitActions(),
+                    copy = copy,
+                    onCopy = budgets::copyFromPrevious,
                 )
             }
             Tab.Insights -> PullToRefreshBox(

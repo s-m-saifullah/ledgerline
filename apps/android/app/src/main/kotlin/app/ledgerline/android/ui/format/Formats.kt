@@ -103,6 +103,10 @@ fun formatDayHead(date: String, locale: Locale = Locale.getDefault()): String =
 fun monthLabel(month: String, locale: Locale = Locale.getDefault()): String =
     YearMonth.parse(month).format(formatterFor(locale, "yMMMM"))
 
+/** "October" for "2026-10", in the phone's language: the month alone, as a button names the month it copies from. */
+fun monthName(month: String, locale: Locale = Locale.getDefault()): String =
+    YearMonth.parse(month).format(formatterFor(locale, "MMMM"))
+
 /** "Oct" for "2026-10", in the phone's language: the label under a month in a chart. */
 fun shortMonth(month: String, locale: Locale = Locale.getDefault()): String =
     YearMonth.parse(month).format(formatterFor(locale, "MMM"))

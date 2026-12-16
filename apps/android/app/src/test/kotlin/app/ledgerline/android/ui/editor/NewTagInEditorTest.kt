@@ -461,6 +461,8 @@ class NewTagInEditorTest {
         harness.route(TagsRoute) { answer(created(32, "Holiday")) }
         showScreen(editor())
         compose.waitUntil(5_000) { compose.onAllNodesWithContentDescription("Remove tag Holiday").fetchSemanticsNodes().isNotEmpty() }
+        // The sheet closes in the frame after the chip appears, not in the same one: wait for it.
+        compose.waitUntil(5_000) { compose.onAllNodes(tagBox).fetchSemanticsNodes().isEmpty() }
         compose.onNode(tagBox).assertDoesNotExist()
         assertEquals("""{"name":"Holiday"}""", harness.recorded.single().body)
     }

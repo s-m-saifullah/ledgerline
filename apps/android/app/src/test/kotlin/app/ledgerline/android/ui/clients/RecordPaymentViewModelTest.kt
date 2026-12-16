@@ -746,8 +746,9 @@ class RecordPaymentViewModelTest {
         viewModel.save()
         viewModel.confirm()
         harness.until { viewModel.sheet.value == null }
+        // The draft and the keys are dropped by collectors that run just after the sheet closes: wait for them, then restart.
+        harness.until { handle.keys().isEmpty() }
         val back = restartedModel()
-        Thread.sleep(300)
         assertNull(back.sheet.value)
         assertEquals(emptySet<String>(), handle.keys())
     }

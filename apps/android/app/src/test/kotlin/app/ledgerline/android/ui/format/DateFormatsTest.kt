@@ -71,6 +71,9 @@ class DateFormatsTest {
         assertEquals("Oktober 2026", monthLabel("2026-10", de))
         assertEquals("2026年10月", monthLabel("2026-10", ja))
         assertEquals("Oct", shortMonth("2026-10", us))
+        assertEquals("October", monthName("2026-10", us))
+        assertEquals("Oktober", monthName("2026-10", de))
+        assertEquals("octubre", monthName("2026-10", Locale.forLanguageTag("es")))
         assertEquals("Okt", shortMonth("2026-10", de))
     }
 

@@ -84,3 +84,9 @@ fun limitPresets(currency: String): List<Long> {
 
 /** The sheet as the screen sees it: the form, whether a write is in flight, how the last one ended, and whether Remove is being asked. */
 data class LimitUi(val form: LimitForm, val saving: Boolean = false, val error: WriteError? = null, val askRemove: Boolean = false)
+
+/**
+ * The Copy from last month button as the screen sees it (the web's empty month): whether the call is in flight, whether it
+ * found nothing to copy, and why it did not go through.
+ */
+data class CopyUi(val copying: Boolean = false, val nothing: Boolean = false, val error: WriteError? = null)

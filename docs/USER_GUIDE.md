@@ -31,7 +31,7 @@ Open **Budgets** to plan spending month by month.
 2. Each category shows how much is left, with a bar. It turns red only when you have overspent. At the top, **Left this month** sums every budget.
 3. **Spent** adds up cleared expenses and split lines in that month, in your base currency. Transfers and pending entries are not counted.
 4. Turn on **carry over** for a category and what is left (or overspent, as a negative) moves into the next month. It is worked out from your entries each time, so editing an old entry or budget updates later months by itself.
-5. **Copy from last month** fills in a new month from the previous one. Amounts are hidden in privacy mode like everywhere else.
+5. **Copy from last month** fills in a new month from the previous one. On the phone a month with no budgets has a **Copy from** button (for example **Copy from October**) in its first card; it copies each budget, with its carry-over switch, for the categories that have none yet, and needs a connection. Amounts are hidden in privacy mode like everywhere else.
 
 ## Insights
 
