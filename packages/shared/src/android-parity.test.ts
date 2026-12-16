@@ -7,6 +7,12 @@ import {
   rateFromInverse,
 } from "./currency";
 import { datePresets, presetOf, presetRange } from "./date-ranges";
+import {
+  firstOccurrenceOnOrAfter,
+  occurrence,
+  occurrencesBetween,
+  type RecurringFrequency,
+} from "./recurring";
 import { hourlyTotal, hoursToHundredths } from "./receivables";
 import { hoursFromTyped, rateFromTyped } from "./typed";
 
@@ -373,7 +379,113 @@ function dateRangeParity() {
   };
 }
 
+/**
+ * The recurring schedule's calendar arithmetic (`recurring.ts`): the nth occurrence of a schedule, the first one on or after a
+ * date, and the occurrences between two dates. Starts on the 29th to 31st, a leap day and the end of a year are in on purpose
+ * (a day a month lacks clamps to its last day and the schedule never drifts); the ends of the range (year 9999) give `null`.
+ */
+function scheduleParity() {
+  const frequencies: RecurringFrequency[] = ["day", "week", "month", "year"];
+  const starts = [
+    "2026-01-01",
+    "2026-01-29",
+    "2026-01-30",
+    "2026-01-31",
+    "2024-02-29",
+    "2026-12-31",
+    "2026-10-11",
+    "9998-12-31",
+  ];
+  const intervals = [1, 2, 12, 365];
+  const indexes = [0, 1, 2, 11, 12, 13, 100];
+  const occurrences: {
+    frequency: string;
+    interval: number;
+    startDate: string;
+    n: number;
+    date: string | null;
+  }[] = [];
+  const first: {
+    frequency: string;
+    interval: number;
+    startDate: string;
+    from: string;
+    result: { index: number; date: string } | null;
+  }[] = [];
+  const between: {
+    frequency: string;
+    interval: number;
+    startDate: string;
+    from: string;
+    to: string;
+    limit: number;
+    dates: string[];
+  }[] = [];
+  const probes = [
+    "2026-01-01",
+    "2026-02-01",
+    "2026-10-11",
+    "2027-02-28",
+    "2028-02-29",
+    "2030-06-15",
+    "9999-12-31",
+  ];
+  for (const frequency of frequencies) {
+    for (const interval of intervals) {
+      for (const startDate of starts) {
+        const schedule = { frequency, interval, startDate };
+        for (const n of indexes)
+          occurrences.push({
+            frequency,
+            interval,
+            startDate,
+            n,
+            date: occurrence(schedule, n),
+          });
+        for (const from of probes) {
+          first.push({
+            frequency,
+            interval,
+            startDate,
+            from,
+            result: firstOccurrenceOnOrAfter(schedule, from),
+          });
+          between.push({
+            frequency,
+            interval,
+            startDate,
+            from,
+            to: "2027-12-31",
+            limit: 5,
+            dates: occurrencesBetween(schedule, from, "2027-12-31", 5),
+          });
+        }
+      }
+    }
+  }
+  return { occurrences, first, between };
+}
+
 describe("the phone's fixtures follow the shared code", () => {
+  it("schedule-parity.json holds what recurring.ts gives", () => {
+    expectFixture("schedule-parity.json", scheduleParity());
+  });
+
+  it("the schedule cases include dates that clamp, run past year 9999 and have none on or after", () => {
+    const schedule = scheduleParity();
+    expect(schedule.occurrences.some((c) => c.date === null)).toBe(true);
+    expect(schedule.occurrences.some((c) => c.date?.endsWith("-28"))).toBe(
+      true,
+    );
+    expect(schedule.occurrences.some((c) => c.date?.endsWith("-29"))).toBe(
+      true,
+    );
+    expect(schedule.first.some((c) => c.result === null)).toBe(true);
+    expect(schedule.first.some((c) => c.result !== null)).toBe(true);
+    expect(schedule.between.some((c) => c.dates.length === 0)).toBe(true);
+    expect(schedule.between.some((c) => c.dates.length === 5)).toBe(true);
+  });
+
   it("rate-parity.json holds what currency.ts and typed.ts give", () => {
     expectFixture(
       "rate-parity.json",

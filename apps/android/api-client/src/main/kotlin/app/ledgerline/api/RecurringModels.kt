@@ -84,3 +84,58 @@ data class RecurringRun(
 
 @Serializable
 data class RecurringRunList(val items: List<RecurringRun>)
+
+/**
+ * `POST /ledgers/{ledgerId}/recurring-rules`: what the rule creates and when. The server reads the fields as the reply has them
+ * (see [RecurringRule]); the nullable ones that do not apply are sent as `null`, not left out, because the contract requires
+ * them. An expense's [amount] is negative and an income's positive; a transfer's fields ([toAccountId], [receivedAmount], [bonus]
+ * and [fee]) come with the transfer form. [tagIds] and [fee] are left out when empty. Occurrences from [startDate] up to today
+ * are created at once, at most 100.
+ */
+@Serializable
+data class CreateRecurringRule(
+    val title: String,
+    val kind: String,
+    val accountId: String,
+    val toAccountId: String?,
+    val categoryId: String?,
+    val amount: Money,
+    val receivedAmount: Money?,
+    val bonus: RuleBonus?,
+    val fee: RuleFee? = null,
+    val payee: String?,
+    val note: String?,
+    val tagIds: List<String> = emptyList(),
+    val frequency: String,
+    val interval: Int,
+    val startDate: String,
+    val endDate: String?,
+)
+
+/** `PATCH /ledgers/{ledgerId}/recurring-rules/{ruleId}`: the whole rule again with the version the phone read (as the web sends it). */
+@Serializable
+data class UpdateRecurringRule(
+    val title: String,
+    val kind: String,
+    val accountId: String,
+    val toAccountId: String?,
+    val categoryId: String?,
+    val amount: Money,
+    val receivedAmount: Money?,
+    val bonus: RuleBonus?,
+    val fee: RuleFee? = null,
+    val payee: String?,
+    val note: String?,
+    val tagIds: List<String> = emptyList(),
+    val frequency: String,
+    val interval: Int,
+    val startDate: String,
+    val endDate: String?,
+    val expectedVersion: Int,
+)
+
+/** The edit body for [rule]'s changed fields: every field of [body] and the version the phone read. */
+fun CreateRecurringRule.toUpdate(expectedVersion: Int) = UpdateRecurringRule(
+    title, kind, accountId, toAccountId, categoryId, amount, receivedAmount, bonus, fee, payee, note, tagIds,
+    frequency, interval, startDate, endDate, expectedVersion,
+)
