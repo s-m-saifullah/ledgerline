@@ -2,14 +2,15 @@ package app.ledgerline.android.ui.recurring
 
 import app.ledgerline.android.mirror.AccountRow
 import app.ledgerline.android.ui.design.Choice
+import app.ledgerline.android.ui.clients.BaseCurrency
 import app.ledgerline.android.ui.editor.AmountInput
+import app.ledgerline.android.ui.editor.amountProblem
 import app.ledgerline.android.ui.editor.amountText
 import app.ledgerline.android.ui.editor.parseAmount
 import app.ledgerline.api.Money
 import app.ledgerline.api.CreateRecurringRule
 import app.ledgerline.api.RecurringRule
 import java.time.LocalDate
-import kotlin.math.abs
 
 /** The longest name, payee and note the server takes. */
 const val MaxRuleName = 80
@@ -57,7 +58,7 @@ fun ruleFormFor(rule: RecurringRule?, accounts: List<AccountRow>, today: LocalDa
         title = rule.title,
         accountId = rule.accountId,
         categoryId = rule.categoryId,
-        amount = amountText(abs(rule.amount.amount), rule.amount.currency),
+        amount = amountText(rule.amount.amount, rule.amount.currency),
         frequency = rule.frequency,
         interval = rule.interval.toString(),
         startDate = rule.startDate,
@@ -84,14 +85,7 @@ fun checkRuleForm(form: RuleForm, accounts: List<AccountRow>): Set<RuleIssue> = 
     val account = accounts.firstOrNull { it.id == form.accountId }
     if (account == null) add(RuleIssue.AccountMissing)
     if (form.categoryId.isNullOrEmpty()) add(RuleIssue.CategoryMissing)
-    when (parseAmount(form.amount, account?.currency ?: "USD")) {
-        AmountInput.Missing -> add(RuleIssue.AmountMissing)
-        AmountInput.Invalid -> add(RuleIssue.AmountInvalid)
-        AmountInput.TooPrecise -> add(RuleIssue.AmountTooPrecise)
-        AmountInput.Zero -> add(RuleIssue.AmountZero)
-        AmountInput.TooLarge -> add(RuleIssue.AmountTooLarge)
-        is AmountInput.Valid -> Unit
-    }
+    parseAmount(form.amount, account?.currency ?: BaseCurrency).amountProblem<RuleIssue>()?.let { add(it) }
     if (form.count() == null) add(RuleIssue.IntervalInvalid)
     if (form.startDate.isEmpty()) add(RuleIssue.StartMissing)
     if (form.endDate.isNotEmpty() && form.startDate.isNotEmpty() && form.endDate < form.startDate) add(RuleIssue.EndBeforeStart)

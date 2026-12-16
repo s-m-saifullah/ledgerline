@@ -96,8 +96,8 @@ class RuleFormViewModel @Inject constructor(
 
     // A rule made twice would make its occurrences twice: a save sent again after Android ended the app carries the key it had.
     private val keys = WriteKeys("rule", keysDraft(saved))
-    private val categoryKeys = WriteKeys("cat")
-    private val tagKeys = WriteKeys("tag")
+    private val categoryKeys = WriteKeys("cat", keysDraft(saved, "categoryKeys"))
+    private val tagKeys = WriteKeys("tag", keysDraft(saved, "tagKeys"))
     private var ledgerId = ""
 
     /** Counts the openings, so an answer that arrives after the form was closed (or opened again) changes nothing. */

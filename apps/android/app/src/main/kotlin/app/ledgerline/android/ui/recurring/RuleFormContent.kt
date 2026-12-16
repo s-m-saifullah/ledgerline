@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.ledgerline.android.R
+import app.ledgerline.android.ui.clients.BaseCurrency
 import app.ledgerline.android.ui.design.Choice
 import app.ledgerline.android.ui.design.DatePickerStep
 import app.ledgerline.android.ui.design.FoldRow
@@ -103,7 +104,7 @@ internal fun RuleFormContent(ui: RuleFormUi, actions: RuleFormActions, modifier:
     val problems = ui.showProblems
     val issues = ui.issues
     val account = ui.accounts.firstOrNull { it.id == form.accountId }
-    val currency = account?.currency ?: "USD"
+    val currency = account?.currency ?: BaseCurrency
     val categories = categoryChoices(ui.categories, form.kind, form.categoryId)
     val change = actions.change
     Column(modifier.fillMaxSize()) {
@@ -267,15 +268,8 @@ internal fun RuleFormContent(ui: RuleFormUi, actions: RuleFormActions, modifier:
     if (pickingEnd) DatePickerStep(form.endDate.ifEmpty { form.startDate }, onPick = { date -> change { it.copy(endDate = date) } }, onClose = { pickingEnd = false })
 }
 
-/** The amount problems of [RuleIssue] as the shared [AmountIssue], so every form says them the same way. */
-private fun RuleIssue.amountIssue(): AmountIssue? = when (this) {
-    RuleIssue.AmountMissing -> AmountIssue.Missing
-    RuleIssue.AmountInvalid -> AmountIssue.Invalid
-    RuleIssue.AmountTooPrecise -> AmountIssue.TooPrecise
-    RuleIssue.AmountZero -> AmountIssue.Zero
-    RuleIssue.AmountTooLarge -> AmountIssue.TooLarge
-    else -> null
-}
+/** The amount problems of [RuleIssue] (named `Amount` and the issue) as the shared [AmountIssue], so every form says them the same way. */
+private fun RuleIssue.amountIssue(): AmountIssue? = if (name.startsWith("Amount")) AmountIssue.valueOf(name.removePrefix("Amount")) else null
 
 /** What the form will do: the next dates, and for a new rule how many are already due (made when it is saved). */
 @Composable
