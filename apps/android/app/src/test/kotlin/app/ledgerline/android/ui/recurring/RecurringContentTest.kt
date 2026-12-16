@@ -102,7 +102,7 @@ class RecurringContentTest {
         show()
         compose.onNodeWithText("Rent").assertExists()
         compose.onNodeWithText("Expense · Every month · Next Nov 1").assertExists()
-        compose.onNode(hasText("1,200.00", substring = true)).assertExists()
+        compose.onNodeWithText("$1,200.00").assertExists()
         compose.onNodeWithText("Everyday").assertExists()
         compose.onNodeWithText("Salary").assertExists()
         compose.onNodeWithText("Income · Every 2 weeks · Next Nov 6").assertExists()

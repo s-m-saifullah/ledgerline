@@ -26,7 +26,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -91,14 +90,12 @@ class RecurringViewModel @Inject constructor(
 
     fun open(rule: RecurringRule) {
         if (_sheet.value?.busy == true) return
-        keys.clear()
         selected.value = rule.id
         _sheet.value = RuleSheetUi(rule.id)
     }
 
     fun close() {
         if (_sheet.value?.busy == true) return
-        keys.clear()
         _sheet.value = null
     }
 
@@ -113,8 +110,9 @@ class RecurringViewModel @Inject constructor(
         val rule = openRule() ?: return
         if (_sheet.value?.busy == true) return
         val resume = rule.paused
-        val key = keys.keyFor("${if (resume) "resume" else "pause"}|${rule.id}|${rule.version}")
-        send(closeWhenDone = true) { ledger -> if (resume) writes.resume(ledger, rule.id, key, rule.version) else writes.pause(ledger, rule.id, key, rule.version) }
+        // Pause and resume are one change of the rule at one version: the version moves on when either goes through.
+        val key = keys.keyFor("toggle|${rule.id}|${rule.version}")
+        send(rule.ledgerId, closeWhenDone = true) { ledger -> if (resume) writes.resume(ledger, rule.id, key, rule.version) else writes.pause(ledger, rule.id, key, rule.version) }
     }
 
     fun askDelete() = _sheet.update { it?.takeIf { sheet -> !sheet.busy }?.copy(askDelete = true, error = null) ?: it }
@@ -125,23 +123,25 @@ class RecurringViewModel @Inject constructor(
     fun confirmDelete() {
         val rule = openRule() ?: return
         val sheet = _sheet.value ?: return
-        if (!sheet.askDelete || sheet.busy) return
+        // Sending takes the question away, so a delete that is out cannot be confirmed again.
+        if (!sheet.askDelete) return
         val key = keys.keyFor("delete|${rule.id}|${rule.version}")
-        send(closeWhenDone = true) { ledger -> writes.delete(ledger, rule.id, key, rule.version) }
+        send(rule.ledgerId, closeWhenDone = true) { ledger -> writes.delete(ledger, rule.id, key, rule.version) }
     }
 
     /** Skips an occurrence that needs attention (the web's "Skip this one"); the runs and the rules are read again. */
     fun skip(run: RecurringRun) {
-        if (!canSkip(run) || _sheet.value == null || _sheet.value?.busy == true) return
-        val key = keys.keyFor("skip|${run.id}|${run.version}")
-        send(closeWhenDone = false) { ledger -> writes.skip(ledger, run.id, key, run.version) }
+        if (!canSkip(run) || _sheet.value?.busy == true) return
+        val rule = openRule() ?: return
+        // An occurrence is skipped once, so its id is the whole change.
+        val key = keys.keyFor("skip|${run.id}")
+        send(rule.ledgerId, closeWhenDone = false) { ledger -> writes.skip(ledger, run.id, key, run.version) }
     }
 
-    private fun send(closeWhenDone: Boolean, call: suspend (String) -> Written<*>) {
+    private fun send(ledger: String, closeWhenDone: Boolean, call: suspend (String) -> Written<*>) {
         _sheet.update { it?.copy(busy = true, error = null, askDelete = false) }
         viewModelScope.launch {
-            val ledger = reads.mirroredLedger().first()
-            val result = if (ledger == null) Written.Failed else call(ledger)
+            val result = call(ledger)
             if (result is Written.Done) {
                 keys.clear()
                 if (closeWhenDone) _sheet.value = null else _sheet.update { it?.copy(busy = false) }

@@ -38,6 +38,7 @@ class RecurringScreenTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val harness = OnlineHarness()
+    private lateinit var viewModel: RecurringViewModel
     private var left = 0
     private val rent = recurringRule(needsAttention = 0)
 
@@ -52,7 +53,7 @@ class RecurringScreenTest {
         harness.route("^$Base/recurring-rules/rule-1/runs$") {
             harness.json(200, runsJson(recurringRun(id = "run-2", date = "2026-10-01"), recurringRun(id = "run-1", date = "2026-09-01", status = "attention", reason = "No rate for that day")))
         }
-        val viewModel = RecurringViewModel(harness.reader(), harness.database.reads(), RecurringWrites(harness.writer()))
+        viewModel = RecurringViewModel(harness.reader(), harness.database.reads(), RecurringWrites(harness.writer()))
         compose.setContent {
             Box(Modifier.requiredHeight(3000.dp)) { RecurringScreen(refreshing = false, onRefresh = {}, onBack = { left += 1 }, bottomSpace = 0.dp, viewModel = viewModel) }
         }
@@ -117,6 +118,19 @@ class RecurringScreenTest {
         waitGone("Skip this one")
         waitFor("Skipped")
         assertEquals("$Base/recurring-runs/run-1/skip", writes().single().target)
+    }
+
+    @Test
+    fun backLeavesWhenTheRuleOfTheOpenSheetIsGone() {
+        compose.onNodeWithText("Rent").performClick()
+        waitFor("Delete rule")
+        // Deleted somewhere else: the next read has no such rule, and the sheet goes with it.
+        harness.recurringRoutes(rulesJson())
+        viewModel.retry()
+        waitFor("Nothing recurring yet.")
+        waitGone("Delete rule")
+        back()
+        compose.waitUntil(5_000) { left == 1 }
     }
 
     @Test

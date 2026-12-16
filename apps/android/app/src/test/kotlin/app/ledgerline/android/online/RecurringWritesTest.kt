@@ -76,6 +76,7 @@ class RecurringWritesTest {
         val sent = harness.recorded.single()
         assertEquals("POST", sent.method)
         assertEquals("$Base/recurring-runs/run-9/skip", sent.target)
+        assertEquals("rec-key-0004", sent.idempotencyKey)
         assertEquals("""{"expectedVersion":1}""", sent.body)
     }
 

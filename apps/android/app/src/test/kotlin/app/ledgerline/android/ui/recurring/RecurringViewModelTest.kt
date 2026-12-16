@@ -1,5 +1,7 @@
 package app.ledgerline.android.ui.recurring
 
+import androidx.lifecycle.SavedStateHandle
+import app.ledgerline.android.drafts.keysDraft
 import app.ledgerline.android.mirror.AccountRow
 import app.ledgerline.android.mirror.MirrorStore
 import app.ledgerline.android.mirror.Stamp
@@ -38,6 +40,7 @@ class RecurringViewModelTest {
     private lateinit var model: RecurringViewModel
     private val watching = mutableListOf<Job>()
     private val rent = recurringRule()
+    private val saved = SavedStateHandle()
 
     private fun problem(status: Int, detail: String) =
         harness.json(status, """{"type":"about:blank","title":"x","status":$status,"detail":"$detail","errors":[]}""")
@@ -46,7 +49,7 @@ class RecurringViewModelTest {
     private fun restart(reader: OnlineReader = harness.reader(), writer: OnlineWriter = harness.writer()) {
         watching.forEach { it.cancel() }
         watching.clear()
-        model = RecurringViewModel(reader, harness.database.reads(), RecurringWrites(writer))
+        model = RecurringViewModel(reader, harness.database.reads(), RecurringWrites(writer), saved)
         watch { model.rules.collect { } }
         watch { model.sheet.collect { } }
     }
@@ -66,7 +69,7 @@ class RecurringViewModelTest {
         harness.open()
         harness.recurringRoutes(rulesJson(rent))
         harness.route("^$Base/recurring-rules/rule-1/runs$") { harness.json(200, runsJson(recurringRun(id = "run-2", date = "2026-10-01"), recurringRun(id = "run-1", date = "2026-09-01", status = "attention", reason = "No rate"))) }
-        model = RecurringViewModel(harness.reader(), harness.database.reads(), RecurringWrites(harness.writer()))
+        model = RecurringViewModel(harness.reader(), harness.database.reads(), RecurringWrites(harness.writer()), saved)
         harness.pulled("2026-10-25T10:00:00.000Z")
         watch { model.rules.collect { } }
         watch { model.sheet.collect { } }
@@ -334,6 +337,7 @@ class RecurringViewModelTest {
         val sent = writes().single()
         assertEquals("$Base/recurring-runs/run-1/skip", sent.target)
         assertEquals("""{"expectedVersion":1}""", sent.body)
+        assertTrue(KeyPattern.matches(sent.idempotencyKey.orEmpty()))
         assertNull(model.sheet.value?.error)
     }
 
@@ -351,5 +355,163 @@ class RecurringViewModelTest {
         model.skip(recurringRun(id = "run-1", status = "attention"))
         harness.until { model.sheet.value?.error != null }
         assertEquals(WriteError.Rejected("That occurrence is gone."), model.sheet.value?.error)
+    }
+
+    // What the guards and the keys are for.
+
+    private fun twoRules() {
+        harness.recurringRoutes(rulesJson(rent, recurringRule(id = "rule-2", title = "Salary")))
+        harness.route("^$Base/recurring-rules/rule-2/runs$") { harness.json(200, runsJson(recurringRun(id = "run-7", ruleId = "rule-2"))) }
+        model.retry()
+        harness.until { (model.rules.value as? Online.Ready)?.value?.rules?.size == 2 }
+    }
+
+    @Test
+    fun theLedgerIsTheOneTheRulesWereReadFor() {
+        val other = app.ledgerline.api.LedgerSummary("ledger-b", "Other", "USD", null, 1, "viewer")
+        val mine = app.ledgerline.api.LedgerSummary("ledger-a", "Personal", "USD", "Europe/Paris", 1, "owner")
+        harness.recurringRoutes(rulesJson(rent), app.ledgerline.api.ApiJson.encodeToString(app.ledgerline.api.LedgerList.serializer(), app.ledgerline.api.LedgerList(listOf(other, mine))))
+        model.retry()
+        harness.until { data().timeZone == "Europe/Paris" }
+        assertTrue(data().canWrite)
+    }
+
+    @Test
+    fun theRunsAreThoseOfTheRuleThatWasOpened() {
+        twoRules()
+        model.open(data().rules.last())
+        watch { model.runs.collect { } }
+        harness.until { (model.runs.value as? Online.Ready)?.value?.firstOrNull()?.id == "run-7" }
+    }
+
+    @Test
+    fun anotherRuleCannotBeOpenedWhileAWriteIsOut() {
+        twoRules()
+        opened()
+        harness.delayMillis = 400
+        harness.route("^$Base/recurring-rules/rule-1/pause$") { harness.json(200, recurringRuleJson(recurringRule(paused = true, version = 5))) }
+        model.togglePaused()
+        model.open(data().rules.last())
+        assertEquals("rule-1", model.sheet.value?.ruleId)
+        harness.until { model.sheet.value == null }
+    }
+
+    @Test
+    fun theDeleteQuestionCannotBeAskedWhileAWriteIsOut() {
+        opened()
+        harness.delayMillis = 400
+        harness.route("^$Base/recurring-rules/rule-1/pause$") { harness.json(200, recurringRuleJson(recurringRule(paused = true, version = 5))) }
+        model.togglePaused()
+        model.askDelete()
+        assertFalse(model.sheet.value!!.askDelete)
+        harness.until { model.sheet.value == null }
+    }
+
+    @Test
+    fun askingToDeleteTakesAnOldErrorAway() {
+        opened()
+        harness.route("^$Base/recurring-rules/rule-1/pause$") { harness.json(500, "{}") }
+        model.togglePaused()
+        harness.until { model.sheet.value?.error != null }
+        model.askDelete()
+        assertEquals(RuleSheetUi("rule-1", askDelete = true), model.sheet.value)
+    }
+
+    @Test
+    fun aNewSendTakesAnOldErrorAwayWhileItIsOut() {
+        opened()
+        harness.route("^$Base/recurring-rules/rule-1/pause$") { harness.json(500, "{}") }
+        model.togglePaused()
+        harness.until { model.sheet.value?.error != null }
+        harness.delayMillis = 400
+        model.togglePaused()
+        assertEquals(RuleSheetUi("rule-1", busy = true), model.sheet.value)
+        harness.until { model.sheet.value?.busy == false }
+    }
+
+    @Test
+    fun anOccurrenceCannotBeSkippedWithNoSheetOpen() {
+        model.skip(recurringRun(id = "run-1", status = "attention"))
+        assertNothingSent()
+    }
+
+    @Test
+    fun aSecondSkipWhileTheFirstIsOutSendsNothingMore() {
+        opened()
+        harness.delayMillis = 300
+        harness.route("^$Base/recurring-runs/run-1/skip$") { harness.json(200, recurringRunJson(recurringRun(id = "run-1", status = "skipped", version = 2))) }
+        val attention = recurringRun(id = "run-1", status = "attention")
+        model.skip(attention)
+        model.skip(attention)
+        harness.until { model.sheet.value?.busy == false }
+        assertEquals(1, writes().size)
+    }
+
+    @Test
+    fun aPauseAndADeleteThatFailedAreTwoChangesWithTwoKeys() {
+        opened()
+        harness.route("^$Base/recurring-rules/rule-1/pause$") { harness.json(500, "{}") }
+        harness.route("^$Base/recurring-rules/rule-1$") { harness.json(500, "{}") }
+        model.togglePaused()
+        harness.until { model.sheet.value?.error != null }
+        model.askDelete()
+        model.confirmDelete()
+        harness.until { writes().size == 2 && model.sheet.value?.busy == false }
+        assertNotEquals(writes()[0].idempotencyKey, writes()[1].idempotencyKey)
+    }
+
+    @Test
+    fun theSameDeleteOfTwoRulesAtOneVersionHasTwoKeys() {
+        twoRules()
+        harness.route("^$Base/recurring-rules/rule-1$") { harness.json(500, "{}") }
+        harness.route("^$Base/recurring-rules/rule-2$") { harness.json(500, "{}") }
+        model.open(data().rules.first())
+        model.askDelete()
+        model.confirmDelete()
+        harness.until { writes().size == 1 && model.sheet.value?.busy == false }
+        model.open(data().rules.last())
+        model.askDelete()
+        model.confirmDelete()
+        harness.until { writes().size == 2 && model.sheet.value?.busy == false }
+        assertNotEquals(writes()[0].idempotencyKey, writes()[1].idempotencyKey)
+    }
+
+    @Test
+    fun aSkipThatFailedAndIsSentAgainKeepsItsKey() {
+        opened()
+        harness.route("^$Base/recurring-runs/run-1/skip$") { harness.json(500, "{}") }
+        val attention = recurringRun(id = "run-1", status = "attention")
+        model.skip(attention)
+        harness.until { model.sheet.value?.error != null }
+        model.skip(attention)
+        harness.until { writes().size == 2 && model.sheet.value?.busy == false }
+        assertEquals(writes()[0].idempotencyKey, writes()[1].idempotencyKey)
+    }
+
+    @Test
+    fun aWriteThatWentThroughForgetsItsKeyEvenInTheKeptState() {
+        opened()
+        harness.route("^$Base/recurring-rules/rule-1/pause$") { harness.json(500, "{}") }
+        model.togglePaused()
+        harness.until { model.sheet.value?.error != null }
+        assertEquals(1, keysDraft(saved).load()?.size)
+        harness.route("^$Base/recurring-rules/rule-1/pause$") { harness.json(200, recurringRuleJson(recurringRule(paused = true, version = 5))) }
+        model.togglePaused()
+        harness.until { model.sheet.value == null }
+        assertNull(keysDraft(saved).load())
+    }
+
+    @Test
+    fun aKeyKeptBeforeAndroidEndedTheAppIsUsedAgain() {
+        opened()
+        harness.route("^$Base/recurring-rules/rule-1/pause$") { harness.json(500, "{}") }
+        model.togglePaused()
+        harness.until { model.sheet.value?.error != null }
+        restart()
+        harness.until { model.rules.value is Online.Ready }
+        opened()
+        model.togglePaused()
+        harness.until { writes().size == 2 && model.sheet.value?.busy == false }
+        assertEquals(writes()[0].idempotencyKey, writes()[1].idempotencyKey)
     }
 }
