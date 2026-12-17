@@ -179,13 +179,12 @@ export function TransferForm({
     if (open && uncertain) document.getElementById("retry-transfer")?.focus();
   }, [open, uncertain]);
   useEffect(() => {
-    // Open with a copy: fill the sheet from it. Closed: back to a blank one. Either way an unconfirmed save keeps its values.
+    // A copy fills the sheet (its own accounts, so account defaults must not overwrite it); closed, blank; a pending save is kept.
     if (baseline || attempt.current || inFlight.current || (open && !template))
       return;
     const fill = open ? template : undefined;
     reset(fill ?? defaults(undefined, accounts, actorId, ledgerId));
     lastTo.current = fill?.toAccountId || undefined;
-    // The accounts of a copy are its own: the account defaults must not overwrite its fee and bonus.
     lastFrom.current = fill?.fromAccountId || undefined;
     bonusEdited.current = false;
     setMoreOpen(false);
@@ -367,6 +366,7 @@ export function TransferForm({
                   <DeleteTrigger
                     id="delete-transfer"
                     label="Delete transfer"
+                    text="Delete"
                     disabled={busy}
                     onClick={() => setConfirmDelete(true)}
                   />

@@ -202,6 +202,7 @@ export function TransactionEditor({
                 <DeleteTrigger
                   id="delete-transaction"
                   label="Delete transaction"
+                  text="Delete"
                   disabled={busy}
                   onClick={() => setConfirmDelete(true)}
                 />

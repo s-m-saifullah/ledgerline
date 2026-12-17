@@ -2,10 +2,6 @@
 .ui-trigger {
   padding: 0 14px;
 }
-/* An icon-only trigger keeps that padding at every width. */
-.ui-trigger-icon {
-  padding: 0 14px;
-}
 .ui-trigger-label {
   position: absolute;
   width: 1px;
