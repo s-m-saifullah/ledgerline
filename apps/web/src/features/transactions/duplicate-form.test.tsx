@@ -4,7 +4,12 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { category, json, ledgerId } from "../../test-support/category-fixtures";
+import {
+  category,
+  chooseCategory,
+  json,
+  ledgerId,
+} from "../../test-support/category-fixtures";
 import type { TransactionFormValues } from "./form";
 import { QuickAddForm } from "./quick-add-form";
 import { defaults as transferDefaults, type Values } from "./transfer/schema";
@@ -428,4 +433,221 @@ it("fills the transfer form when a template arrives on a mounted sheet and forge
   );
   view.rerender(again(true));
   expect(await screen.findByLabelText("Fee (optional)")).toHaveValue("");
+});
+
+// ---- What the copy must not disturb, and what a closed sheet must forget ----
+const rated = { ...cash, inboundBonusBps: 250, bonusCategoryId: bonuses.id };
+const rerenderTransfer = (
+  view: ReturnType<typeof render>,
+  open: boolean,
+  values?: Values,
+  accounts: Account[] = [bank, cash],
+) =>
+  view.rerender(
+    wrap(
+      <TransferForm
+        {...transferProps}
+        accounts={accounts}
+        open={open}
+        template={values}
+      />,
+    ),
+  );
+const rerenderAdd = (
+  view: ReturnType<typeof render>,
+  open: boolean,
+  values?: TransactionFormValues,
+) =>
+  view.rerender(
+    wrap(<QuickAddForm {...formProps} open={open} template={values} />),
+  );
+
+it("a blank open transfer sheet keeps what is typed when the accounts are read again", async () => {
+  const view = render(
+    wrap(<TransferForm {...transferProps} accounts={[bank, cash]} />),
+  );
+  await userEvent.type(screen.getByLabelText("Amount (USD)"), "100");
+  rerenderTransfer(view, true, undefined, [{ ...bank }, { ...cash }]);
+  expect(screen.getByLabelText("Amount (USD)")).toHaveValue("100");
+});
+
+it("an edit sheet keeps its values when it is closed and opened again", async () => {
+  const view = render(
+    wrap(
+      <TransferForm
+        {...transferProps}
+        accounts={[bank, cash]}
+        transfer={sourceTransfer}
+        onDeleted={vi.fn()}
+      />,
+    ),
+  );
+  expect(screen.getByLabelText("Amount (USD)")).toHaveValue("100.00");
+  const again = (open: boolean) =>
+    view.rerender(
+      wrap(
+        <TransferForm
+          {...transferProps}
+          accounts={[bank, cash]}
+          transfer={sourceTransfer}
+          onDeleted={vi.fn()}
+          open={open}
+        />,
+      ),
+    );
+  again(false);
+  again(true);
+  expect(screen.getByLabelText("Amount (USD)")).toHaveValue("100.00");
+});
+
+it("a copy does not overwrite a transfer save that is waiting to be confirmed", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>().mockRejectedValue(new TypeError("Disconnected")),
+  );
+  const view = render(
+    wrap(<TransferForm {...transferProps} accounts={[bank, cash]} />),
+  );
+  await userEvent.type(screen.getByLabelText("Amount (USD)"), "100");
+  await userEvent.click(screen.getByRole("button", { name: "Save transfer" }));
+  await screen.findByText(/couldn't confirm this transfer/);
+  rerenderTransfer(
+    view,
+    true,
+    transferTemplate({ feeText: "2.50", feeCategoryId: fees.id }),
+  );
+  expect(screen.getByLabelText("Amount (USD)")).toHaveValue("100");
+  expect(screen.getByLabelText("Fee (optional)")).toHaveValue("");
+});
+
+it("a copy does not overwrite a transaction save that is waiting to be confirmed", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>().mockRejectedValue(new TypeError("Disconnected")),
+  );
+  const view = render(wrap(<QuickAddForm {...formProps} open />));
+  await userEvent.type(screen.getByLabelText("Amount (USD)"), "5");
+  await userEvent.type(screen.getByLabelText("Payee"), "Mine");
+  await chooseCategory("Category", "Food");
+  await userEvent.click(
+    screen.getByRole("button", { name: "Save transaction" }),
+  );
+  await screen.findByText(/couldn't confirm the save/);
+  rerenderAdd(view, true, template);
+  expect(screen.getByLabelText("Payee")).toHaveValue("Mine");
+  expect(screen.getByLabelText("Amount (USD)")).toHaveValue("5");
+});
+
+it("a sheet closed with a copy still passed forgets it when it opens again without one", () => {
+  const values = transferTemplate({ feeText: "2.50", feeCategoryId: fees.id });
+  const view = render(
+    wrap(
+      <TransferForm
+        {...transferProps}
+        accounts={[bank, cash]}
+        template={values}
+      />,
+    ),
+  );
+  expect(screen.getByLabelText("Fee (optional)")).toHaveValue("2.50");
+  rerenderTransfer(view, false, values);
+  rerenderTransfer(view, true);
+  expect(screen.getByLabelText("Fee (optional)")).toHaveValue("");
+});
+
+it("the sending account's usual fee does not replace a copy's fee when the copy starts from another account", () => {
+  const usual = {
+    ...cash,
+    defaultFee: { amount: { amount: 100, currency: "USD" } },
+    feeCategoryId: fees.id,
+  } as Account;
+  render(
+    wrap(
+      <TransferForm
+        {...transferProps}
+        accounts={[bank, usual]}
+        template={transferTemplate({
+          fromAccountId: usual.id,
+          toAccountId: bank.id,
+          feeText: "2.50",
+          feeCategoryId: fees.id,
+        })}
+      />,
+    ),
+  );
+  expect(screen.getByLabelText("From account")).toHaveValue(usual.id);
+  expect(screen.getByLabelText("Fee (optional)")).toHaveValue("2.50");
+});
+
+it("a bonus typed on an earlier sheet does not stop a copy's bonus being worked out again", async () => {
+  const accounts = [bank, rated as Account];
+  const view = render(
+    wrap(<TransferForm {...transferProps} accounts={accounts} />),
+  );
+  await userEvent.clear(screen.getByLabelText("Bonus (USD)"));
+  await userEvent.type(screen.getByLabelText("Bonus (USD)"), "9");
+  rerenderTransfer(view, false, undefined, accounts);
+  rerenderTransfer(
+    view,
+    true,
+    transferTemplate({
+      toAccountId: rated.id,
+      bonusOn: true,
+      bonusAmount: "9.99",
+      bonusCategoryId: bonuses.id,
+    }),
+    accounts,
+  );
+  await userEvent.type(screen.getByLabelText("Amount (USD)"), "200");
+  await waitFor(() =>
+    expect(screen.getByLabelText("Bonus (USD)")).toHaveValue("5.00"),
+  );
+});
+
+it("More is shut on a copy even if it was left open on the sheet before", async () => {
+  const view = render(
+    wrap(<TransferForm {...transferProps} accounts={[bank, cash]} />),
+  );
+  await userEvent.click(screen.getByText(/^More/));
+  expect(screen.getByText(/^More/).closest("details")).toHaveAttribute("open");
+  rerenderTransfer(view, false);
+  rerenderTransfer(
+    view,
+    true,
+    transferTemplate({ feeText: "2.50", feeCategoryId: fees.id }),
+  );
+  expect(screen.getByText(/^More/).closest("details")).not.toHaveAttribute(
+    "open",
+  );
+});
+
+it("an error left on a closed transfer sheet is gone when it opens again", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>().mockResolvedValue(
+      json(
+        {
+          type: "about:blank",
+          title: "Conflict",
+          status: 409,
+          detail: "Not allowed here.",
+          errors: [],
+        },
+        409,
+      ),
+    ),
+  );
+  const view = render(
+    wrap(<TransferForm {...transferProps} accounts={[bank, cash]} />),
+  );
+  await userEvent.type(screen.getByLabelText("Amount (USD)"), "100");
+  await userEvent.click(screen.getByRole("button", { name: "Save transfer" }));
+  expect(await screen.findByText("Not allowed here.")).toBeInTheDocument();
+  rerenderTransfer(view, false);
+  rerenderTransfer(
+    view,
+    true,
+    transferTemplate({ feeText: "2.50", feeCategoryId: fees.id }),
+  );
+  expect(screen.queryByText("Not allowed here.")).not.toBeInTheDocument();
 });

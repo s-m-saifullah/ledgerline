@@ -73,10 +73,10 @@ export function TransactionEditor({
     !!baseline.feeTransferId ||
     !!baseline.relatedTransferId ||
     !!baseline.tipPaymentId;
-  // Only a plain transaction is copied: what belongs to a transfer, a payment or a client has its own screen.
+  // Only a plain transaction is copied (the footer is only shown to someone who can write): what belongs to a
+  // transfer, a payment or a client has its own screen.
   const canDuplicate =
     !!onDuplicate &&
-    canWrite &&
     !linkedToTransfer &&
     !baseline.receivablePaymentId &&
     !baseline.receivableId;

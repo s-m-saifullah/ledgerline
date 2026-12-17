@@ -85,8 +85,7 @@ export function TransferForm({
     inFlight = useRef(false);
   const operation = useRef<"save" | "delete">("save");
   const schema = useMemo(() => makeSchema(accounts), [accounts]);
-  // A copy starts from the original's accounts, so the account defaults must not overwrite its fee and bonus.
-  const copy = transfer ? undefined : template;
+
   const {
     register,
     reset,
@@ -98,7 +97,7 @@ export function TransferForm({
     formState: { errors, isSubmitted },
   } = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: copy ?? defaults(transfer, accounts, actorId, ledgerId),
+    defaultValues: template ?? defaults(transfer, accounts, actorId, ledgerId),
   });
   const currencyOf = (id: string) =>
     accounts.find((row) => row.id === id)?.currency ?? "USD";
@@ -117,7 +116,7 @@ export function TransferForm({
     toCurrency,
   );
   const bonusEdited = useRef(false);
-  const lastTo = useRef(copy?.toAccountId || undefined);
+  const lastTo = useRef<string | undefined>(undefined);
   const hasBonus = !!baseline?.bonus && !baseline.bonus.deletedAt;
   const [alsoDeleteBonus, setAlsoDeleteBonus] = useState(true);
   useEffect(() => {
@@ -145,7 +144,7 @@ export function TransferForm({
   const fromAccount = accounts.find((row) => row.id === watch("fromAccountId"));
   const fromId = fromAccount?.id;
   const feeEdited = useRef(false);
-  const lastFrom = useRef(copy?.fromAccountId || undefined);
+  const lastFrom = useRef<string | undefined>(undefined);
   const hasFee = !!baseline?.fee && !baseline.fee.deletedAt;
   const [alsoDeleteFee, setAlsoDeleteFee] = useState(true);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -186,8 +185,8 @@ export function TransferForm({
     const fill = open ? template : undefined;
     reset(fill ?? defaults(undefined, accounts, actorId, ledgerId));
     lastTo.current = fill?.toAccountId || undefined;
+    // The accounts of a copy are its own: the account defaults must not overwrite its fee and bonus.
     lastFrom.current = fill?.fromAccountId || undefined;
-    feeEdited.current = false;
     bonusEdited.current = false;
     setMoreOpen(false);
     setError("");

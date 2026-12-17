@@ -49,14 +49,12 @@ export function duplicateTransactionValues(
   const accountId = activeAccountId(row.accountId, accounts);
   return {
     amount: "",
-    currency:
-      accounts.find((account) => account.id === accountId)?.currency ??
-      row.amount.currency,
+    // A transaction is in its account's currency, so the copy starts in it even when the account is left empty.
+    currency: row.amount.currency,
     fxRate: "",
     accountId,
-    categoryId: row.isSplit
-      ? ""
-      : activeCategoryId(row.categoryId, kind, categories),
+    // A split has no category of its own (the server keeps it null): its lines carry them.
+    categoryId: activeCategoryId(row.categoryId, kind, categories),
     splitEnabled: row.isSplit,
     splits: row.splits.map((line) => ({
       categoryId: activeCategoryId(line.categoryId, kind, categories),

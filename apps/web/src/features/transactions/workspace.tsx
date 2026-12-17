@@ -148,8 +148,6 @@ export function TransactionWorkspace({
   const startDuplicate = (template: DuplicateTemplate) => {
     setOpen(false);
     setSelected(null);
-    setEditorLocked(false);
-    setNotice("");
     setDuplicate(template);
   };
   const linkedOpened = useCallback(() => {

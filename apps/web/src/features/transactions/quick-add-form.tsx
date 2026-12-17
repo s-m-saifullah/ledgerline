@@ -92,10 +92,9 @@ export function QuickAddForm({
   const choices = categoryOptions(categories, kind, "");
   useEffect(() => {
     // A copy arrives on the sheet that is already mounted: fill it, and keep what an unconfirmed save holds.
-    if (!open || !template || attempt.current || inFlight.current) return;
+    if (!template || attempt.current) return;
     reset(template);
-    setError("");
-  }, [open, template, reset]);
+  }, [template, reset]);
   useEffect(() => {
     // Keep every original payload intact across close/resume while its outcome is unknown.
     if (!open && !attempt.current && !inFlight.current && !categoryUncertain) {

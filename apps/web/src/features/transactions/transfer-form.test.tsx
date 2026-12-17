@@ -214,3 +214,37 @@ it("has no Duplicate while the details need a reload", async () => {
     screen.queryByRole("button", { name: "Duplicate transfer" }),
   ).not.toBeInTheDocument();
 });
+
+it("duplicates the reloaded transfer after a conflict, not the one first opened", async () => {
+  const onDuplicate = vi.fn();
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        json({ title: "Conflict", detail: "Changed", errors: [] }, 409),
+      )
+      .mockResolvedValueOnce(json({ ...row, version: 3, note: "Fresh" }))
+      .mockResolvedValueOnce(json({ marker: "m" })),
+  );
+  render(
+    <QueryClientProvider client={client()}>
+      <TransferForm {...props} onDuplicate={onDuplicate} />
+    </QueryClientProvider>,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Reload latest details" }),
+  );
+  await waitFor(() =>
+    expect(screen.getByLabelText("Note")).toHaveValue("Fresh"),
+  );
+  await userEvent.click(
+    screen.getByRole("button", { name: "Duplicate transfer" }),
+  );
+  expect(onDuplicate).toHaveBeenCalledTimes(1);
+  expect(onDuplicate.mock.calls[0]?.[0]).toMatchObject({
+    version: 3,
+    note: "Fresh",
+  });
+});

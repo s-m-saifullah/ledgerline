@@ -57,7 +57,7 @@ export function QuickAdd({
   if (duplicate !== seen) {
     setSeen(duplicate);
     if (duplicate) {
-      setBefore(before ?? { type, kind });
+      setBefore({ type, kind });
       changeType(
         duplicate.kind === "transfer" ? "transfer" : duplicate.values.kind,
       );

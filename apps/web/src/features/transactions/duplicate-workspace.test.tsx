@@ -134,6 +134,7 @@ function route(created?: unknown) {
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
 }
+const dismissAdd = vi.fn();
 const tree = (writable: boolean, addOpen: boolean) => (
   <QueryClientProvider
     client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
@@ -150,7 +151,7 @@ const tree = (writable: boolean, addOpen: boolean) => (
         ledgerId={ledgerId}
         writable={writable}
         open={addOpen}
-        onDismiss={vi.fn()}
+        onDismiss={dismissAdd}
         returnFocusId="add-transaction"
       />
     </TransactionWorkspace>
@@ -159,6 +160,7 @@ const tree = (writable: boolean, addOpen: boolean) => (
 const setup = (writable = true) => render(tree(writable, false));
 afterEach(() => {
   cleanup();
+  dismissAdd.mockClear();
   vi.unstubAllGlobals();
   localStorage.clear();
 });
@@ -219,6 +221,7 @@ it("Duplicate on a transfer opens the transfer form with its fee, not its amount
   expect(screen.getByLabelText("From account")).toHaveValue(bank.id);
   expect(screen.getByLabelText("To account")).toHaveValue(cash.id);
   expect(screen.getByLabelText("Fee (optional)")).toHaveValue("2.50");
+  expect(screen.getByLabelText("Fee category")).toHaveValue("Bank fees");
   expect(screen.getByLabelText("Amount (USD)")).toHaveValue("");
   expect(screen.getByLabelText("Note")).toHaveValue("");
 });
@@ -248,4 +251,92 @@ it("a viewer gets no Duplicate", async () => {
   expect(
     screen.queryByRole("button", { name: "Duplicate transaction" }),
   ).toBeNull();
+});
+
+it("closing a plain Add tells whoever opened it", async () => {
+  route();
+  const view = setup();
+  view.rerender(tree(true, true));
+  await screen.findByRole("dialog", { name: "Add transaction" });
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(dismissAdd).toHaveBeenCalledTimes(1);
+});
+
+it("focus goes back to the row that was copied, for a transaction and for a transfer", async () => {
+  route();
+  setup();
+  await userEvent.click(screen.getByRole("button", { name: "Open expense" }));
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Duplicate transaction" }),
+  );
+  await screen.findByRole("dialog", { name: "Duplicate transaction" });
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await waitFor(() =>
+    expect(document.getElementById(`transaction-${expense.id}`)).toHaveFocus(),
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Open transfer" }));
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Duplicate transfer" }),
+  );
+  await screen.findByRole("dialog", { name: "Duplicate transfer" });
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await waitFor(() =>
+    expect(
+      document.getElementById(`transaction-${transferLeg.id}`),
+    ).toHaveFocus(),
+  );
+});
+
+it("the next plain Add opens on the kind it had before a copy", async () => {
+  route();
+  const view = setup();
+  view.rerender(tree(true, true));
+  await screen.findByRole("dialog", { name: "Add transaction" });
+  await userEvent.click(screen.getByRole("radio", { name: "Income" }));
+  expect(screen.getByRole("radio", { name: "Income" })).toBeChecked();
+  view.rerender(tree(true, false));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await userEvent.click(screen.getByRole("button", { name: "Open expense" }));
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Duplicate transaction" }),
+  );
+  await screen.findByRole("dialog", { name: "Duplicate transaction" });
+  expect(screen.getByRole("radio", { name: "Expense" })).toBeChecked();
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  view.rerender(tree(true, true));
+  await screen.findByRole("dialog", { name: "Add transaction" });
+  expect(screen.getByRole("radio", { name: "Income" })).toBeChecked();
+});
+
+it("a copy of a transaction does not fill the transfer form when the type is moved to Transfer", async () => {
+  route();
+  setup();
+  await userEvent.click(screen.getByRole("button", { name: "Open expense" }));
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Duplicate transaction" }),
+  );
+  await screen.findByRole("dialog", { name: "Duplicate transaction" });
+  await userEvent.click(screen.getByRole("radio", { name: "Transfer" }));
+  await screen.findByRole("dialog", { name: "Add transaction" });
+  expect(screen.getByLabelText("From account")).toHaveValue(bank.id);
+  expect(screen.getByLabelText("To account")).toHaveValue(cash.id);
+  expect(screen.getByLabelText("Fee (optional)")).toHaveValue("");
+});
+
+it("opening the row again after a copy shows the saved transaction, not what was typed before", async () => {
+  route();
+  setup();
+  await userEvent.click(screen.getByRole("button", { name: "Open expense" }));
+  const payee = await screen.findByLabelText("Payee");
+  await userEvent.clear(payee);
+  await userEvent.type(payee, "Typed and not saved");
+  await userEvent.click(
+    screen.getByRole("button", { name: "Duplicate transaction" }),
+  );
+  await screen.findByRole("dialog", { name: "Duplicate transaction" });
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await userEvent.click(screen.getByRole("button", { name: "Open expense" }));
+  expect(await screen.findByLabelText("Payee")).toHaveValue("Corner Shop");
 });
