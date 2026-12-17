@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { DeleteTrigger } from "../../components/delete-trigger";
+import { DuplicateTrigger } from "../../components/duplicate-trigger";
 import { LoadError } from "../../components/load-error";
 import { Loading } from "../../components/loading";
 import { Overlay } from "../../components/overlay";
@@ -31,6 +32,7 @@ import {
   getReceiptPreview,
 } from "./api";
 import { paymentDefault, tipDefault } from "./form";
+import { duplicateOf, isCopy, settleCopy } from "./operations/copy";
 import { derivePayment } from "./operations/derive";
 import type { OperationForm } from "./operations/form-context";
 import {
@@ -204,7 +206,14 @@ export function ClientsWorkspace({
           queryKeys.categories(ledgerId),
           freshCategories,
         );
-        if (!(loaded.kind === "payment" ? loaded.payment : loaded.receipt)) {
+        if (isCopy(loaded))
+          Object.assign(
+            fields,
+            settleCopy(fields, freshAccounts, freshCategories),
+          );
+        else if (
+          !(loaded.kind === "payment" ? loaded.payment : loaded.receipt)
+        ) {
           fields.accountId = freshAccounts.find((a) => !a.archivedAt)?.id ?? "";
           fields.categoryId = paymentDefault(
             freshCategories,
@@ -371,6 +380,7 @@ export function ClientsWorkspace({
             receiptId: op.receipt.id,
           }
         : null;
+  const copyOp = duplicateOf(op);
   const footer =
     loading || !op ? undefined : uncertain ? (
       <button
@@ -396,8 +406,21 @@ export function ClientsWorkspace({
           <DeleteTrigger
             id="delete-client-item"
             label={names[deleteOp.action]}
+            text="Delete"
             disabled={busy}
             onClick={() => setConfirmDelete(true)}
+          />
+        )}
+        {copyOp && (
+          <DuplicateTrigger
+            id="duplicate-client-item"
+            label={
+              copyOp.kind === "receipt"
+                ? "Duplicate receipt"
+                : "Duplicate payment"
+            }
+            disabled={busy || blocked}
+            onClick={() => void begin(copyOp, trigger)}
           />
         )}
         <button

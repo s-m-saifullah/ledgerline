@@ -16,6 +16,7 @@ export async function loadOperation(
       ...(next.service
         ? { service: await getService(ledgerId, next.service.id) }
         : {}),
+      ...(next.from ? { from: await getService(ledgerId, next.from.id) } : {}),
     };
   else if (next.kind === "receipt")
     loaded = {
@@ -29,6 +30,7 @@ export async function loadOperation(
             ),
           }
         : {}),
+      ...(next.from ? { from: await getReceipt(ledgerId, next.from.id) } : {}),
     };
   else if (next.kind === "payment") {
     const service = await getService(ledgerId, next.service.id);
@@ -40,6 +42,9 @@ export async function loadOperation(
         ? {
             payment: await getPayment(ledgerId, service.id, next.payment.id),
           }
+        : {}),
+      ...(next.from
+        ? { from: await getPayment(ledgerId, service.id, next.from.id) }
         : {}),
     };
   } else if (next.kind === "action") {

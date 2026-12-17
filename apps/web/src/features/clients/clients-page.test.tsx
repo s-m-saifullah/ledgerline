@@ -849,6 +849,7 @@ describe("a client's services", () => {
     expect(names).toEqual([
       "Record payment",
       "Edit service",
+      "Duplicate service",
       "Write off remainder",
       "Delete service",
     ]);
@@ -869,6 +870,46 @@ describe("a client's services", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
+  it("asks the editor for a copy of the service, for the same client, and closes the sheet", async () => {
+    mountSam();
+    fireEvent.click(await screen.findByText("Website work"));
+    const sheet = await screen.findByRole("dialog", { name: "Website work" });
+    fireEvent.click(within(sheet).getByText("Duplicate service"));
+    expect(open).toHaveBeenLastCalledWith(
+      {
+        kind: "service",
+        client: expect.objectContaining({ id: sam.id }),
+        from: expect.objectContaining({ id: unpaid.id }),
+      },
+      `service-${unpaid.id}`,
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("copies a paid or a written-off service too", async () => {
+    mountSam();
+    fireEvent.click(await screen.findByText("Lost cause"));
+    const sheet = await screen.findByRole("dialog", { name: "Lost cause" });
+    fireEvent.click(within(sheet).getByText("Duplicate service"));
+    expect(open).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        kind: "service",
+        from: expect.objectContaining({ id: written.id }),
+      }),
+      `service-${written.id}`,
+    );
+  });
+
+  it("offers no copy of a service of an archived client", async () => {
+    const gone = owing("Gone", 100, { archivedAt: stamp });
+    const old = serviceOf(gone, "Old job");
+    params.clientId = gone.id;
+    mount({ clients: [gone], services: { [gone.id]: [old] } });
+    fireEvent.click(await screen.findByText("Old job"));
+    const sheet = await screen.findByRole("dialog", { name: "Old job" });
+    expect(within(sheet).queryByText("Duplicate service")).toBeNull();
+  });
+
   it("offers Reopen instead of Edit and Write off for a written-off service", async () => {
     mountSam();
     fireEvent.click(await screen.findByText("Lost cause"));
@@ -877,7 +918,11 @@ describe("a client's services", () => {
       .getAllByRole("button")
       .map((b) => b.textContent)
       .filter((t) => t !== "Cancel");
-    expect(names).toEqual(["Reopen service", "Delete service"]);
+    expect(names).toEqual([
+      "Duplicate service",
+      "Reopen service",
+      "Delete service",
+    ]);
   });
 
   it("has no Record payment or Write off on a paid service", async () => {
@@ -888,7 +933,11 @@ describe("a client's services", () => {
       .getAllByRole("button")
       .map((b) => b.textContent)
       .filter((t) => t !== "Cancel");
-    expect(names).toEqual(["Edit service", "Delete service"]);
+    expect(names).toEqual([
+      "Edit service",
+      "Duplicate service",
+      "Delete service",
+    ]);
   });
 
   it("lets a viewer read a service but not act on it", async () => {
