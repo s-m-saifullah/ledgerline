@@ -43,3 +43,11 @@ data class RefreshRates(val code: String? = null)
 /** What a refresh did: rates stored, manual rates kept, and the currencies the public source could not give. The answer is 200 either way. */
 @Serializable
 data class RefreshRatesResult(val updated: Long, val keptManual: Long, val failed: List<String>)
+
+/**
+ * `PUT /ledgers/{ledgerId}/exchange-rates`: sets the rate of [code] on [date] by hand. Without [expectedVersion] it makes the
+ * rate (201); with the version of the stored rate for that day it edits it (200). The rate is marked `manual` and a refresh
+ * never replaces it. [rate] is exact decimal text of base-currency units per unit of [code].
+ */
+@Serializable
+data class SetExchangeRate(val code: String, val date: String, val rate: String, val expectedVersion: Int? = null)

@@ -986,6 +986,34 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
         app.ledgerline.android.ui.currencies.CurrenciesView(error = app.ledgerline.android.online.WriteError.Offline),
     )
 
+    private fun currencySheetShot(name: String, item: app.ledgerline.android.ui.currencies.CurrencyItem, typed: String, problem: Boolean = false, error: app.ledgerline.android.online.WriteError? = null) =
+        sheetShot(name) {
+            app.ledgerline.android.ui.currencies.CurrencySheetContent(
+                item, app.ledgerline.android.ui.currencies.CurrencySheet(item.code, typed, problem), false, error, currencyActions,
+            )
+        }
+
+    @Test
+    fun currencySheetOfAFetchedRate() = currencySheetShot("currency-sheet", currencyItems[1], "0.8915")
+
+    @Test
+    fun currencySheetOfARateSetByYou() = currencySheetShot("currency-sheet-manual", currencyItems[0], "122")
+
+    @Test
+    fun currencySheetWithNoRateYet() = currencySheetShot("currency-sheet-none", currencyItems[3], "")
+
+    @Test
+    fun currencySheetWithAProblemAndAnError() =
+        currencySheetShot("currency-sheet-problem", currencyItems[1], "abc", problem = true, error = app.ledgerline.android.online.WriteError.Offline)
+
+    @Test
+    fun currencyDeleteQuestion() = fullShot("currency-delete") {
+        QuestionCard(
+            androidx.compose.ui.res.stringResource(R.string.currency_delete_title, "EUR"),
+            androidx.compose.ui.res.stringResource(R.string.currency_delete_confirm), {}, {}, danger = true,
+        ) { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.currency_delete_body)) }
+    }
+
     @Test
     fun currencyAddSheet() = sheetShot("currency-add") {
         app.ledgerline.android.ui.currencies.AddCurrencyContent(app.ledgerline.android.ui.currencies.AddCurrencyForm(), false, null, currencyActions)

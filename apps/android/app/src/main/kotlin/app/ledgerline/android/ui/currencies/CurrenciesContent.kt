@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -22,6 +24,8 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.ledgerline.android.R
@@ -37,15 +41,20 @@ import app.ledgerline.android.ui.design.LoadingNote
 import app.ledgerline.android.ui.design.PickRow
 import app.ledgerline.android.ui.design.PickerContent
 import app.ledgerline.android.ui.design.PillTone
+import app.ledgerline.android.ui.design.InputRow
 import app.ledgerline.android.ui.design.PrimaryButton
+import app.ledgerline.android.ui.design.Question
 import app.ledgerline.android.ui.design.ScreenMargin
 import app.ledgerline.android.ui.design.SecondaryButton
 import app.ledgerline.android.ui.design.SheetTitle
 import app.ledgerline.android.ui.design.StatusPill
 import app.ledgerline.android.ui.design.TopBar
+import app.ledgerline.android.ui.design.tabular
 import app.ledgerline.android.ui.design.TouchTarget
 import app.ledgerline.android.ui.design.WriteCopy
 import app.ledgerline.android.ui.design.text
+import app.ledgerline.android.ui.format.dayClock
+import app.ledgerline.android.ui.format.formatDay
 import app.ledgerline.android.ui.theme.LocalPalette
 
 internal val CurrencyWriteCopy = WriteCopy(forbidden = R.string.currency_error_forbidden, offline = R.string.write_error_offline)
@@ -60,6 +69,14 @@ class CurrenciesActions(
     val closeForm: () -> Unit,
     val save: () -> Unit,
     val refreshRates: () -> Unit,
+    /** A currency's row was tapped: its sheet opens. */
+    val open: (CurrencyItem) -> Unit = {},
+    val closeSheet: () -> Unit = {},
+    val changeRate: (String) -> Unit = {},
+    val saveRate: () -> Unit = {},
+    val askDelete: () -> Unit = {},
+    val dismissDelete: () -> Unit = {},
+    val confirmDelete: () -> Unit = {},
 )
 
 /**
@@ -75,6 +92,20 @@ fun CurrenciesContent(
     bottomSpace: Dp,
     modifier: Modifier = Modifier,
 ) {
+    // The sheet of the currency a row opened; one whose currency is no longer listed shows nothing.
+    val sheetItem = view.sheet?.let { sheet -> items?.firstOrNull { it.code == sheet.code }?.let { sheet to it } }
+    sheetItem?.let { (sheet, item) ->
+        LedgerSheet(actions.closeSheet) { CurrencySheetContent(item, sheet, view.saving, view.error, actions) }
+        if (view.deleteAsk) {
+            Question(
+                title = stringResource(R.string.currency_delete_title, item.code),
+                confirm = stringResource(R.string.currency_delete_confirm),
+                onConfirm = actions.confirmDelete,
+                onDismiss = actions.dismissDelete,
+                danger = true,
+            ) { Text(stringResource(R.string.currency_delete_body)) }
+        }
+    }
     view.form?.let { form ->
         LedgerSheet(actions.closeForm) {
             if (form.picking) {
@@ -109,7 +140,7 @@ fun CurrenciesContent(
             verticalArrangement = Arrangement.spacedBy(CardGap),
         ) {
             // A sheet's own error is said in the sheet; one with no sheet open (a refresh) is said here.
-            val problem = if (view.form == null) view.error else null
+            val problem = if (view.form == null && view.sheet == null) view.error else null
             if (problem != null) item { Message(problem.text(CurrencyWriteCopy), isError = true) }
             else view.notice?.let { notice -> item { Message(notice.text(), isError = false) } }
             if (items == null) {
@@ -124,7 +155,7 @@ fun CurrenciesContent(
                                 badge = { StatusPill(stringResource(R.string.currency_base), PillTone.Accent) },
                             )
                         }
-                        items.forEach { item -> row { CurrencyRowView(item) } }
+                        items.forEach { item -> row { CurrencyRowView(item, actions.open) } }
                     }
                 }
                 if (items.isEmpty()) {
@@ -144,14 +175,95 @@ fun CurrenciesContent(
     }
 }
 
-/** One added currency: its name and one hint, with its code in the tile. */
+/** One added currency: its name and one hint, with its code in the tile; a tap opens its sheet. */
 @Composable
-private fun CurrencyRowView(item: CurrencyItem) {
+private fun CurrencyRowView(item: CurrencyItem, open: (CurrencyItem) -> Unit) {
     val hint = item.latest?.let { rate ->
         val sentence = rateLine(item, BaseCurrency).orEmpty()
         stringResource(if (rate.source == "manual") R.string.currency_rate_manual else R.string.currency_rate_fetched, sentence)
     } ?: stringResource(R.string.currency_no_rate)
-    ListRow(title = currencyName(item.code), subtitle = hint, leading = { CodeAvatar(item.code) })
+    ListRow(
+        title = currencyName(item.code),
+        subtitle = hint,
+        leading = { CodeAvatar(item.code) },
+        trailing = { Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+        onClick = { open(item) },
+        onClickLabel = stringResource(R.string.currency_row_open, currencyName(item.code)),
+    )
+}
+
+/**
+ * A currency's sheet (the web's rate sheet): its name, the stored rate read base first with where it came from and its day,
+ * the box to set the rate yourself ("1 USD is worth 122.5"; what is wrong with it is said once a Save found it), Save and
+ * Delete currency. A rate set by hand is kept by every refresh.
+ */
+@Composable
+internal fun CurrencySheetContent(item: CurrencyItem, sheet: CurrencySheet, saving: Boolean, error: WriteError?, actions: CurrenciesActions, modifier: Modifier = Modifier) {
+    val clock = dayClock()
+    val palette = LocalPalette.current
+    val side = Modifier.padding(horizontal = ScreenMargin)
+    Column(
+        modifier = modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(side) { SheetTitle(currencyName(item.code), actions.closeSheet) }
+        GroupedListCard {
+            row {
+                ListRow(
+                    title = stringResource(R.string.currency_sheet_rate),
+                    subtitle = stringResource(R.string.currency_sheet_rate_hint, BaseCurrency, item.code),
+                    trailing = {
+                        Text(rateFigure(item) ?: stringResource(R.string.currency_sheet_none), style = MaterialTheme.typography.titleMedium.tabular())
+                    },
+                )
+            }
+            item.latest?.let { rate ->
+                row {
+                    ListRow(
+                        title = stringResource(R.string.currency_sheet_source),
+                        subtitle = formatDay(rate.date, clock.today),
+                        trailing = {
+                            if (rate.source == "manual") StatusPill(stringResource(R.string.currency_source_manual), PillTone.Accent)
+                            else Text(stringResource(R.string.currency_source_fetched), style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+                        },
+                    )
+                }
+            }
+            row {
+                InputRow(
+                    label = stringResource(R.string.payment_rate_field, BaseCurrency, item.code),
+                    value = sheet.rate,
+                    onChange = actions.changeRate,
+                    enabled = !saving,
+                    stacked = true,
+                    error = if (sheet.problem) stringResource(R.string.payment_rate_invalid) else null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { actions.saveRate() }),
+                )
+            }
+        }
+        error?.let {
+            Text(
+                it.text(CurrencyWriteCopy),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = side.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+        PrimaryButton(
+            stringResource(if (saving) R.string.currency_saving_rate else R.string.currency_save_rate),
+            onClick = actions.saveRate,
+            modifier = side.fillMaxWidth(),
+            enabled = !saving,
+        )
+        SecondaryButton(
+            stringResource(R.string.currency_delete),
+            onClick = actions.askDelete,
+            modifier = side.fillMaxWidth(),
+            enabled = !saving,
+            danger = true,
+        )
+    }
 }
 
 /** The Add currency sheet's content: a title, the Currency row that opens the list, and one button that is off until one is chosen. */
@@ -163,17 +275,15 @@ internal fun AddCurrencyContent(form: AddCurrencyForm, saving: Boolean, error: W
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(side) { SheetTitle(stringResource(R.string.currency_form_title), actions.closeForm) }
-        Column(side) {
-            GroupedListCard {
-                row {
-                    PickRow(
-                        stringResource(R.string.currency_form_currency),
-                        form.code.takeIf { it.isNotEmpty() }?.let { "${currencyName(it)} ($it)" }.orEmpty(),
-                        stringResource(R.string.currency_form_choose),
-                        null,
-                        actions.showList,
-                    )
-                }
+        GroupedListCard {
+            row {
+                PickRow(
+                    stringResource(R.string.currency_form_currency),
+                    form.code.takeIf { it.isNotEmpty() }?.let { "${currencyName(it)} ($it)" }.orEmpty(),
+                    stringResource(R.string.currency_form_choose),
+                    null,
+                    actions.showList,
+                )
             }
         }
         error?.let {
@@ -196,6 +306,8 @@ internal fun AddCurrencyContent(form: AddCurrencyForm, saving: Boolean, error: W
 @Composable
 private fun CurrencyNotice.text(): String = when (this) {
     is CurrencyNotice.Added -> stringResource(R.string.currency_notice_added, code)
+    CurrencyNotice.RateSaved -> stringResource(R.string.currency_notice_rate_saved)
+    is CurrencyNotice.Deleted -> stringResource(R.string.currency_notice_deleted, code)
     is CurrencyNotice.Refreshed -> buildList {
         val updated = result.updated.toInt()
         add(if (updated > 0) pluralStringResource(R.plurals.currency_refresh_updated, updated, updated) else stringResource(R.string.currency_refresh_current))

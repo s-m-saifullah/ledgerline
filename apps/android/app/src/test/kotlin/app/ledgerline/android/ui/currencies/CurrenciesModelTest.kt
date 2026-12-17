@@ -63,6 +63,13 @@ class CurrenciesModelTest {
     }
 
     @Test
+    fun theRateFigureIsTheNewestRateReadBaseFirstAndNullWithoutOne() {
+        assertEquals("2", rateFigure(CurrencyItem(currency(1, "EUR"), rate(10, "EUR", "2026-11-10", "0.5"))))
+        assertEquals(invertRate("1.1217"), rateFigure(CurrencyItem(currency(1, "EUR"), rate(10, "EUR", "2026-11-10", "1.1217"))))
+        assertNull(rateFigure(CurrencyItem(currency(1, "EUR"), null)))
+    }
+
+    @Test
     fun theAddableListHasNamesAndLeavesOutWhatIsTaken() {
         val all = addableCurrencies(listOf("USD", "EUR"))
         val codes = all.map { it.id }

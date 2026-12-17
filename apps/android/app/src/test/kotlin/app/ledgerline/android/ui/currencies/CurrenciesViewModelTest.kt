@@ -38,6 +38,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -50,6 +51,8 @@ import java.util.concurrent.atomic.AtomicInteger
 private const val Ledger = "ledger-a"
 private const val CurrenciesRoute = "/api/v1/ledgers/ledger-a/currencies"
 private const val RefreshRoute = "/api/v1/ledgers/ledger-a/exchange-rates/refresh"
+private const val RatesRoute = "/api/v1/ledgers/ledger-a/exchange-rates"
+private val EuroRoute = "/api/v1/ledgers/ledger-a/currencies/${id(2)}"
 private val KeyPattern = Regex("^currency-[A-Za-z0-9._:-]{4,124}$")
 
 /** Currencies against a mock server and the real mirror: what is listed, what is sent, and what stays on screen. */
@@ -458,6 +461,372 @@ class CurrenciesViewModelTest {
         assertFalse(viewModel.view.value.saving)
         finished()
         assertEquals(listOf(RefreshRoute), harness.recorded.map { it.target })
+    }
+
+    // The currency sheet: setting a rate and deleting the currency.
+
+    private fun euro() = viewModel.items.value!!.single { it.code == "EUR" }
+
+    private fun answerRate(date: String, rate: String, version: Int = 1, status: Int = 201) = harness.json(
+        status,
+        ApiJson.encodeToString(
+            app.ledgerline.api.ExchangeRate.serializer(),
+            app.ledgerline.api.ExchangeRate(id(30), Ledger, "EUR", date, rate, "manual", version, Stamp, Stamp),
+        ),
+    )
+
+    private fun setRate(typed: String) {
+        viewModel.open(euro())
+        viewModel.changeRate(typed)
+        viewModel.saveRate()
+    }
+
+    @Test
+    fun aCurrencysSheetOpensWithTheNewestRateReadBaseFirstAndNoNoticeOrProblem() {
+        viewModel.open(euro())
+        assertEquals(CurrencySheet("EUR", app.ledgerline.android.ui.editor.invertRate("1.1217")), viewModel.view.value.sheet)
+        assertFalse(viewModel.view.value.deleteAsk)
+        viewModel.closeSheet()
+        assertNull(viewModel.view.value.sheet)
+        viewModel.open(viewModel.items.value!!.single { it.code == "GBP" })
+        assertEquals(CurrencySheet("GBP", ""), viewModel.view.value.sheet)
+    }
+
+    @Test
+    fun openingASheetForgetsTheNoticeAndTheProblemOfBefore() {
+        harness.route(RefreshRoute) { harness.json(500, "{}") }
+        viewModel.refreshRates()
+        finished()
+        assertEquals(WriteError.Failed, viewModel.view.value.error)
+        viewModel.open(euro())
+        assertNull(viewModel.view.value.error)
+    }
+
+    @Test
+    fun openingASheetForgetsTheNoticeOfBefore() {
+        harness.route(RefreshRoute) { answerRefresh() }
+        viewModel.refreshRates()
+        finished()
+        assertNotNull(viewModel.view.value.notice)
+        viewModel.open(euro())
+        assertNull(viewModel.view.value.notice)
+    }
+
+    @Test
+    fun aSheetClosedAndOpenedAgainDoesNotReplayTheKeyOfTheFailedRate() {
+        harness.route(RatesRoute) { harness.json(500, "{}") }
+        setRate("2")
+        finished()
+        viewModel.closeSheet()
+        setRate("2")
+        finished()
+        val keys = harness.recorded.map { it.idempotencyKey }
+        assertEquals(2, keys.size)
+        assertNotEquals(keys[0], keys[1])
+    }
+
+    @Test
+    fun theKeyOfARateFollowsTheCurrencyTheDayTheRateAndTheStoredVersion() {
+        harness.route(RatesRoute) { harness.json(500, "{}") }
+        viewModel.today = { "2026-12-17" }
+        setRate("2")
+        finished()
+        // Another currency, the same day and rate.
+        viewModel.open(viewModel.items.value!!.single { it.code == "GBP" })
+        viewModel.changeRate("2")
+        viewModel.saveRate()
+        finished()
+        // The same currency and rate on another day.
+        viewModel.today = { "2026-12-18" }
+        viewModel.open(euro())
+        viewModel.changeRate("2")
+        viewModel.saveRate()
+        finished()
+        // The same day and rate, but the stored rate it edits has moved on (a pull brought a newer version).
+        viewModel.today = { "2026-11-10" }
+        viewModel.open(euro())
+        viewModel.changeRate("2")
+        viewModel.saveRate()
+        finished()
+        runBlocking {
+            val stored = harness.database.dao().allRates(Ledger).single { it.id == id(11) }
+            harness.database.dao().putRates(listOf(stored.copy(version = 2)))
+        }
+        harness.until { euro().latest?.version == 2 }
+        viewModel.saveRate()
+        finished()
+        val keys = harness.recorded.map { it.idempotencyKey }
+        assertEquals(5, keys.size)
+        assertEquals(5, keys.toSet().size)
+    }
+
+    @Test
+    fun typingARateKeepsItAndClearsTheProblemAndTheError() {
+        viewModel.open(euro())
+        viewModel.changeRate("abc")
+        viewModel.saveRate()
+        assertTrue(viewModel.view.value.sheet!!.problem)
+        viewModel.changeRate("123")
+        assertEquals(CurrencySheet("EUR", "123", problem = false), viewModel.view.value.sheet)
+    }
+
+    @Test
+    fun aRateThatIsNotAPositiveNumberSendsNothingAndSaysSo() {
+        for (typed in listOf("", "   ", "0", "0.0", ".", "abc", "1.2.3", "-5", "1,5")) {
+            viewModel.open(euro())
+            viewModel.changeRate(typed)
+            viewModel.saveRate()
+            assertTrue(typed, viewModel.view.value.sheet!!.problem)
+            assertFalse(viewModel.view.value.saving)
+        }
+        assertTrue(harness.quiet())
+        assertTrue(harness.recorded.isEmpty())
+    }
+
+    @Test
+    fun aRateForANewDayIsMadeWithTheRateStoredInverted() {
+        viewModel.today = { "2026-12-17" }
+        harness.route(RatesRoute) { answerRate("2026-12-17", "1.25") }
+        setRate(".8")
+        finished()
+        val sent = harness.recorded.single()
+        assertEquals("PUT", sent.method)
+        assertEquals(RatesRoute, sent.target)
+        assertEquals("""{"code":"EUR","date":"2026-12-17","rate":"1.25"}""", sent.body)
+        assertTrue(KeyPattern.matches(sent.idempotencyKey.orEmpty()))
+        assertEquals("Bearer tok", harness.tokens.single())
+        assertNull(viewModel.view.value.sheet)
+        assertEquals(CurrencyNotice.RateSaved, viewModel.view.value.notice)
+        harness.until { euro().latest?.rate == "1.25" }
+        assertEquals("manual", euro().latest?.source)
+    }
+
+    @Test
+    fun aRateSetOnTheDayOfTheStoredOneEditsItWithItsVersion() {
+        viewModel.today = { "2026-11-10" }
+        harness.route(RatesRoute) { answerRate("2026-11-10", "0.5", version = 2, status = 200) }
+        setRate("2")
+        finished()
+        assertEquals("""{"code":"EUR","date":"2026-11-10","rate":"0.5","expectedVersion":1}""", harness.recorded.single().body)
+        harness.until { euro().latest?.rate == "0.5" }
+    }
+
+    @Test
+    fun aRateSetOnAnotherDayThanTheStoredOneMakesANewOne() {
+        viewModel.today = { "2026-11-11" }
+        harness.route(RatesRoute) { answerRate("2026-11-11", "0.5") }
+        setRate("2")
+        finished()
+        assertEquals("""{"code":"EUR","date":"2026-11-11","rate":"0.5"}""", harness.recorded.single().body)
+    }
+
+    @Test
+    fun aCurrencyWithNoRateGetsItsFirstOne() {
+        viewModel.today = { "2026-12-17" }
+        harness.route(RatesRoute) { answerRate("2026-12-17", "0.01") }
+        viewModel.open(viewModel.items.value!!.single { it.code == "GBP" })
+        viewModel.changeRate("100")
+        viewModel.saveRate()
+        finished()
+        assertEquals("""{"code":"GBP","date":"2026-12-17","rate":"0.01"}""", harness.recorded.single().body)
+    }
+
+    @Test
+    fun noConnectionKeepsTheSheetAndTheTypedRate() {
+        val database = harness.database
+        val offline = CurrenciesViewModel(
+            database.reads(), CurrencyWrites(harness.writer(harness.closedOrigin()), MirrorStore(database)),
+            syncFor(object : PullSource { override suspend fun pull(ledgerId: String, cursor: String?, limit: Int) = page() }, database),
+        )
+        val collecting = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).launch { offline.items.collect { } }
+        harness.until { offline.items.value != null }
+        offline.open(offline.items.value!!.single { it.code == "EUR" })
+        offline.changeRate("2")
+        offline.saveRate()
+        harness.until { !offline.view.value.saving }
+        collecting.cancel()
+        assertEquals(CurrencySheet("EUR", "2"), offline.view.value.sheet)
+        assertEquals(WriteError.Offline, offline.view.value.error)
+        assertNull(offline.view.value.notice)
+    }
+
+    @Test
+    fun aRefusedRateKeepsTheSheetSaysTheServersSentenceAndBringsAPull() {
+        harness.route(RatesRoute) { problem(409, "That rate changed. Reopen it.") }
+        setRate("2")
+        finished()
+        assertEquals(WriteError.Rejected("That rate changed. Reopen it."), viewModel.view.value.error)
+        assertEquals(CurrencySheet("EUR", "2"), viewModel.view.value.sheet)
+        pulled()
+    }
+
+    @Test
+    fun aViewerSettingARateIsToldAndNothingIsPulled() {
+        harness.route(RatesRoute) { problem(403, "no") }
+        setRate("2")
+        finished()
+        assertEquals(WriteError.Forbidden, viewModel.view.value.error)
+        assertEquals(0, pulls.get())
+    }
+
+    @Test
+    fun theSameRateKeepsItsKeyAfterAFailureAndAChangedRateGetsAnother() {
+        harness.route(RatesRoute) { harness.json(500, "{}") }
+        setRate("2")
+        finished()
+        viewModel.saveRate()
+        harness.until { harness.recorded.size == 2 }
+        finished()
+        viewModel.changeRate("3")
+        viewModel.saveRate()
+        harness.until { harness.recorded.size == 3 }
+        finished()
+        val keys = harness.recorded.map { it.idempotencyKey }
+        assertEquals(keys[0], keys[1])
+        assertNotEquals(keys[1], keys[2])
+    }
+
+    @Test
+    fun aSecondTapWhileSavingSendsNothingMoreAndTheSheetStaysOpen() {
+        harness.delayMillis = 400
+        viewModel.today = { "2026-12-17" }
+        harness.route(RatesRoute) { answerRate("2026-12-17", "0.5") }
+        setRate("2")
+        assertTrue(viewModel.view.value.saving)
+        viewModel.saveRate()
+        viewModel.closeSheet()
+        viewModel.askDelete()
+        viewModel.changeRate("5")
+        assertEquals(CurrencySheet("EUR", "2"), viewModel.view.value.sheet)
+        assertFalse(viewModel.view.value.deleteAsk)
+        finished()
+        assertEquals(1, harness.recorded.size)
+    }
+
+    @Test
+    fun aRateIsNotSentWhileARefreshIsOut() {
+        harness.delayMillis = 400
+        harness.route(RefreshRoute) { answerRefresh() }
+        viewModel.refreshRates()
+        viewModel.open(euro())
+        viewModel.changeRate("2")
+        viewModel.saveRate()
+        finished()
+        assertEquals(listOf(RefreshRoute), harness.recorded.map { it.target })
+    }
+
+    @Test
+    fun theSheetClosesWhenItsCurrencyIsRemovedElsewhere() {
+        viewModel.open(euro())
+        assertNotNull(viewModel.view.value.sheet)
+        runBlocking {
+            val row = harness.database.dao().allCurrencies(Ledger).single { it.code == "EUR" }
+            harness.database.dao().putCurrencies(listOf(row.copy(version = 2, deletedAt = Stamp)))
+        }
+        harness.until { viewModel.view.value.sheet == null }
+    }
+
+    @Test
+    fun closingTheSheetClosesItsQuestionAndForgetsTheProblem() {
+        viewModel.open(euro())
+        viewModel.askDelete()
+        assertTrue(viewModel.view.value.deleteAsk)
+        viewModel.closeSheet()
+        assertNull(viewModel.view.value.sheet)
+        assertFalse(viewModel.view.value.deleteAsk)
+    }
+
+    @Test
+    fun theDeleteQuestionOpensAndClosesAndNeedsASheet() {
+        viewModel.askDelete()
+        assertFalse(viewModel.view.value.deleteAsk)
+        viewModel.open(euro())
+        viewModel.askDelete()
+        assertTrue(viewModel.view.value.deleteAsk)
+        viewModel.dismissDelete()
+        assertFalse(viewModel.view.value.deleteAsk)
+        assertNotNull(viewModel.view.value.sheet)
+    }
+
+    @Test
+    fun deletingSendsTheVersionClosesEverythingSaysSoAndTheCurrencyLeavesTheListButItsRatesStay() {
+        harness.route(EuroRoute) { harness.json(204, "") }
+        viewModel.open(euro())
+        viewModel.askDelete()
+        viewModel.confirmDelete()
+        finished()
+        val sent = harness.recorded.single()
+        assertEquals("DELETE", sent.method)
+        assertEquals(EuroRoute, sent.target)
+        assertEquals("""{"expectedVersion":1}""", sent.body)
+        assertTrue(KeyPattern.matches(sent.idempotencyKey.orEmpty()))
+        assertNull(viewModel.view.value.sheet)
+        assertFalse(viewModel.view.value.deleteAsk)
+        assertEquals(CurrencyNotice.Deleted("EUR"), viewModel.view.value.notice)
+        harness.until { viewModel.items.value!!.none { it.code == "EUR" } }
+        assertTrue(runBlocking { harness.database.dao().allRates(Ledger) }.any { it.code == "EUR" })
+        assertEquals(2, runBlocking { harness.database.dao().allCurrencies(Ledger) }.single { it.code == "EUR" }.version)
+    }
+
+    @Test
+    fun deletingNeedsTheQuestionFirst() {
+        viewModel.open(euro())
+        viewModel.confirmDelete()
+        assertTrue(harness.quiet())
+        assertTrue(harness.recorded.isEmpty())
+    }
+
+    @Test
+    fun aRefusedDeleteKeepsTheSheetSaysWhyAndBringsAPull() {
+        harness.route(EuroRoute) { problem(409, "That currency changed.") }
+        viewModel.open(euro())
+        viewModel.askDelete()
+        viewModel.confirmDelete()
+        finished()
+        assertEquals(WriteError.Rejected("That currency changed."), viewModel.view.value.error)
+        assertNotNull(viewModel.view.value.sheet)
+        assertFalse(viewModel.view.value.deleteAsk)
+        assertTrue(viewModel.items.value!!.any { it.code == "EUR" })
+        pulled()
+    }
+
+    @Test
+    fun aViewerDeletingIsToldAndNothingIsPulled() {
+        harness.route(EuroRoute) { problem(403, "no") }
+        viewModel.open(euro())
+        viewModel.askDelete()
+        viewModel.confirmDelete()
+        finished()
+        assertEquals(WriteError.Forbidden, viewModel.view.value.error)
+        assertEquals(0, pulls.get())
+    }
+
+    @Test
+    fun aDeleteThatFailedIsTriedAgainWithTheSameKey() {
+        harness.route(EuroRoute) { harness.json(500, "{}") }
+        viewModel.open(euro())
+        viewModel.askDelete()
+        viewModel.confirmDelete()
+        finished()
+        viewModel.askDelete()
+        viewModel.confirmDelete()
+        harness.until { harness.recorded.size == 2 }
+        finished()
+        assertEquals(harness.recorded[0].idempotencyKey, harness.recorded[1].idempotencyKey)
+        assertEquals(WriteError.Failed, viewModel.view.value.error)
+    }
+
+    @Test
+    fun aSecondDeleteWhileOneIsOutSendsNothingMore() {
+        harness.delayMillis = 400
+        harness.route(EuroRoute) { harness.json(204, "") }
+        viewModel.open(euro())
+        viewModel.askDelete()
+        viewModel.confirmDelete()
+        assertTrue(viewModel.view.value.saving)
+        viewModel.confirmDelete()
+        finished()
+        assertEquals(1, harness.recorded.size)
     }
 
     @Test
