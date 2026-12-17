@@ -19,6 +19,11 @@ import { useCategories } from "../../lib/use-categories";
 import { CategoryMergeWorkspace } from "../categories/merge-workspace";
 import { ClientsWorkspace } from "../clients/workspace";
 import { getTransaction, prepareTransactionRestore } from "./api";
+import {
+  type DuplicateTemplate,
+  transactionTemplate,
+  transferTemplate,
+} from "./duplicate";
 import { TransactionEditor } from "./editor";
 import { TransferForm } from "./transfer-form";
 import { getTransfer } from "./transfers";
@@ -28,6 +33,9 @@ type Workspace = {
   editorLocked: boolean;
   setQuickAddLocked: (value: boolean) => void;
   openTransaction: (row: Transaction) => void;
+  /** The copy Add is showing (ADR 0058): set by Duplicate, cleared when the Add sheet closes. */
+  duplicate: DuplicateTemplate | null;
+  endDuplicate: () => void;
 };
 const TransactionContext = createContext<Workspace | null>(null);
 export const useTransactionWorkspace = () => useContext(TransactionContext);
@@ -53,6 +61,7 @@ export function TransactionWorkspace({
   const [quickAddLocked, setQuickAddLocked] = useState(false);
   const [deleted, setDeleted] = useState<Transaction | null>(null);
   const [notice, setNotice] = useState("");
+  const [duplicate, setDuplicate] = useState<DuplicateTemplate | null>(null);
   // The toast closes itself; a deletion stays undoable from a small pill until used or replaced.
   const [dismissedId, setDismissedId] = useState<string | null>(null);
   const toastId = deleted?.id ?? notice;
@@ -135,6 +144,12 @@ export function TransactionWorkspace({
     setOpen(false);
     if (!editorLocked) setSelected(null);
   };
+  // Duplicate closes the edit sheet and opens Add filled from the saved row (ADR 0058).
+  const startDuplicate = (template: DuplicateTemplate) => {
+    setOpen(false);
+    setSelected(null);
+    setDuplicate(template);
+  };
   const linkedOpened = useCallback(() => {
     setSelected(null);
     setOpen(false);
@@ -166,6 +181,8 @@ export function TransactionWorkspace({
               clientsLocked ||
               mergeLocked,
             setQuickAddLocked,
+            duplicate,
+            endDuplicate: () => setDuplicate(null),
             openTransaction: (row) => {
               if (blocked) return;
               setSelectionSequence((sequence) => sequence + 1);
@@ -191,7 +208,10 @@ export function TransactionWorkspace({
           {selected &&
             !selected.receivableId &&
             ledgerId &&
-            (selected.transferId && transfer.data && accounts.data ? (
+            (selected.transferId &&
+            transfer.data &&
+            accounts.data &&
+            categories.data ? (
               <TransferForm
                 key={selected.id}
                 ledgerId={ledgerId}
@@ -202,6 +222,16 @@ export function TransactionWorkspace({
                 onDismiss={dismiss}
                 onLock={setEditorLocked}
                 returnFocusId={`transaction-${selected.id}`}
+                onDuplicate={(row) =>
+                  startDuplicate(
+                    transferTemplate(
+                      row,
+                      selected.id,
+                      accounts.data,
+                      categories.data,
+                    ),
+                  )
+                }
                 onSaved={() => {
                   setOpen(false);
                   setSelected(null);
@@ -235,6 +265,11 @@ export function TransactionWorkspace({
                 open={open}
                 onDismiss={dismiss}
                 onLock={setEditorLocked}
+                onDuplicate={(row) =>
+                  startDuplicate(
+                    transactionTemplate(row, accounts.data, categories.data),
+                  )
+                }
                 onSaved={() => {
                   setOpen(false);
                   setSelected(null);

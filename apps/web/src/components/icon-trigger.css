@@ -1,8 +1,8 @@
-/* The delete trigger shows only its trash on a phone; the words come back from 700 px. */
-.entry-delete {
+/* A footer trigger (Delete, Duplicate) shows only its icon on a phone; the words come back from 700 px. */
+.ui-trigger {
   padding: 0 14px;
 }
-.entry-delete-label {
+.ui-trigger-label {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -11,10 +11,10 @@
   white-space: nowrap;
 }
 @container app (min-width: 700px) {
-  .entry-delete {
+  .ui-trigger {
     padding: 0 18px;
   }
-  .entry-delete-label {
+  .ui-trigger-label {
     position: static;
     width: auto;
     height: auto;
