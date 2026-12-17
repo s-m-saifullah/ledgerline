@@ -108,6 +108,22 @@ class CurrenciesScreenTest {
         assertTrue(compose.onAllNodesWithTextCount("Add") == 0)
     }
 
+    @Test
+    fun refreshRatesAsksTheServerAndSaysWhatItDid() {
+        harness.route("/api/v1/ledgers/ledger-a/exchange-rates/refresh") {
+            harness.json(200, ApiJson.encodeToString(RefreshRatesResult.serializer(), RefreshRatesResult(0, 1, listOf("EUR"))))
+        }
+        compose.setContent {
+            LedgerlineTheme { CurrenciesScreen(refreshing = false, onRefresh = {}, onBack = {}, bottomSpace = 0.dp, viewModel = viewModel) }
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithTextCount("Refresh rates") == 1 }
+        compose.onNodeWithText("Refresh rates").performClick()
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithTextCount("Rates are already up to date. Kept 1 you set yourself. Couldn't fetch EUR. You can set those by hand.") == 1
+        }
+        assertEquals("{}", harness.recorded.single().body)
+    }
+
     private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllNodesWithTextCount(text: String) =
         onAllNodesWithText(text).fetchSemanticsNodes().size
 }

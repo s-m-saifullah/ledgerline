@@ -229,6 +229,15 @@ class CurrenciesContentTest {
     }
 
     @Test
+    fun theChosenCurrencyIsMarkedInTheList() {
+        show(view = CurrenciesView(form = AddCurrencyForm(code = "CAD", picking = true)))
+        compose.onNode(hasSetTextAction()).performTextReplacement("Canadian")
+        compose.onNodeWithContentDescription("Chosen").assertExists()
+        compose.onNode(hasSetTextAction()).performTextReplacement("Australian")
+        compose.onNodeWithContentDescription("Chosen").assertDoesNotExist()
+    }
+
+    @Test
     fun cancellingTheListGoesBackToTheForm() {
         show(view = CurrenciesView(form = AddCurrencyForm(picking = true)))
         compose.onNodeWithText("Cancel").performClick()

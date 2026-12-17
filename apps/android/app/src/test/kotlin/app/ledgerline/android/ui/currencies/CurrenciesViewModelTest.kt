@@ -93,12 +93,14 @@ class CurrenciesViewModelTest {
             MirrorStore(database).replaceAll(
                 Ledger,
                 changes(
-                    currencies = listOf(syncCurrency(1, "GBP"), syncCurrency(2, "EUR")),
+                    currencies = listOf(syncCurrency(1, "GBP"), syncCurrency(2, "EUR"), syncCurrency(5, "CHF", deletedAt = Stamp)),
                     rates = listOf(
                         syncRate(10, "EUR", "2026-11-08", "1.1000"),
                         syncRate(11, "EUR", "2026-11-10", "1.1217", source = "manual"),
                         syncRate(12, "EUR", "2026-11-09", "1.1100"),
                         syncRate(13, "GBP", "2026-11-10", "1.2658", deletedAt = Stamp),
+                        syncRate(14, "EUR", "2026-11-12", "9.9999", deletedAt = Stamp),
+                        syncRate(15, "CHF", "2026-11-10", "1.1000"),
                     ),
                 ).toRows(Ledger),
                 "c0", Stamp,
@@ -138,7 +140,8 @@ class CurrenciesViewModelTest {
     fun theListFollowsTheMirrorByCodeWithTheNewestRateByDateAndNothingSent() {
         val items = viewModel.items.value!!
         assertEquals(listOf("EUR", "GBP"), items.map { it.code })
-        // The newest DATE wins (not the last stored), and a removed rate counts for nothing.
+        // The newest DATE wins (not the last stored), a removed rate counts for nothing (a removed newer one does not hide
+        // an older one), and a removed currency is not listed.
         assertEquals("1.1217", items[0].latest?.rate)
         assertEquals("manual", items[0].latest?.source)
         assertNull(items[1].latest)
@@ -346,6 +349,83 @@ class CurrenciesViewModelTest {
         viewModel.refreshRates()
         finished()
         assertEquals(1, harness.recorded.size)
+    }
+
+    @Test
+    fun aCurrencyAddedAgainLaterDoesNotReplayTheFirstKey() {
+        harness.route(CurrenciesRoute) { answerPin(pinned(3, "JPY")) }
+        harness.route(RefreshRoute) { answerRefresh() }
+        add("JPY")
+        finished()
+        add("JPY")
+        finished()
+        val pins = harness.recorded.filter { it.target == CurrenciesRoute }
+        assertEquals(2, pins.size)
+        assertNotEquals(pins[0].idempotencyKey, pins[1].idempotencyKey)
+    }
+
+    @Test
+    fun aRefreshTheServerSaysIsStaleBringsAPull() {
+        harness.route(RefreshRoute) { problem(409, "Try again.") }
+        viewModel.refreshRates()
+        finished()
+        assertEquals(WriteError.Rejected("Try again."), viewModel.view.value.error)
+        pulled()
+    }
+
+    @Test
+    fun aViewerRefreshingIsToldAndNothingIsPulled() {
+        harness.route(RefreshRoute) { problem(403, "no") }
+        viewModel.refreshRates()
+        finished()
+        assertEquals(WriteError.Forbidden, viewModel.view.value.error)
+        assertEquals(0, pulls.get())
+    }
+
+    @Test
+    fun aRetryDoesNotShowTheOldProblemWhileItIsSent() {
+        harness.route(CurrenciesRoute) { harness.json(500, "{}") }
+        add("JPY")
+        finished()
+        assertEquals(WriteError.Failed, viewModel.view.value.error)
+        harness.delayMillis = 400
+        viewModel.add()
+        assertTrue(viewModel.view.value.saving)
+        assertNull(viewModel.view.value.error)
+        finished()
+    }
+
+    @Test
+    fun nothingCanBeChosenOrOpenedWhileAnAddIsOut() {
+        harness.delayMillis = 400
+        harness.route(CurrenciesRoute) { answerPin(pinned(3, "JPY")) }
+        harness.route(RefreshRoute) { answerRefresh() }
+        add("JPY")
+        assertTrue(viewModel.view.value.saving)
+        viewModel.choose("CAD")
+        viewModel.showList()
+        assertEquals(AddCurrencyForm(code = "JPY"), viewModel.view.value.form)
+        finished()
+    }
+
+    @Test
+    fun aRefreshIsNotSentWhileAnAddIsOutAndAnAddIsNotSentWhileARefreshIsOut() {
+        harness.delayMillis = 400
+        harness.route(CurrenciesRoute) { answerPin(pinned(3, "JPY")) }
+        harness.route(RefreshRoute) { answerRefresh() }
+        add("JPY")
+        viewModel.refreshRates()
+        assertFalse(viewModel.view.value.refreshing)
+        finished()
+        assertEquals(listOf(CurrenciesRoute, RefreshRoute), harness.recorded.map { it.target })
+        harness.recorded.clear()
+        viewModel.refreshRates()
+        viewModel.startAdd()
+        viewModel.choose("CAD")
+        viewModel.add()
+        assertFalse(viewModel.view.value.saving)
+        finished()
+        assertEquals(listOf(RefreshRoute), harness.recorded.map { it.target })
     }
 
     @Test
