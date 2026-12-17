@@ -24,3 +24,7 @@ The same money moves happen again and again: the same shop, the same transfer wi
 - The web ships this in two pull requests (transactions and transfers, then service, payment and receipt) and the phone in two more, with the same rules. The phone copies offline too, as Add does.
 - A copy of a transfer with a bonus rate shows the copied bonus amount until the new amount is typed, then the worked-out one. Accepted: it is the same rule as a new transfer.
 - Not done: copying the note, copying a recurring rule, and a "copy again" shortcut after saving.
+
+## Checked
+
+A deliberate-mutation run over the web pieces (97 changes to the copy rules, the button's conditions, the form fills and resets, and the workspace wiring): the first run left 41 standing, which became tests or deleted code that could never matter (the account-currency lookup, a split's empty category, two redundant guards, a never-read fee flag); all are caught in the end except five that stand on purpose: the copy as the form's first values (the form is also filled by an effect, so only a one-frame blank flash depends on it, which a jsdom test cannot see; two changes), an income copy's remembered kind (the form's own values already carry it), the categories read for a copy (the edit sheet has just read them under the same key) and the categories check before a copy of a transfer opens (the compiler requires it). The edit sheet's selected row cleared by Duplicate also stands: a closed sheet remounts when the row is opened again.
