@@ -3,6 +3,7 @@ package app.ledgerline.android.ui.currencies
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -122,6 +123,64 @@ class CurrenciesScreenTest {
             compose.onAllNodesWithTextCount("Rates are already up to date. Kept 1 you set yourself. Couldn't fetch EUR. You can set those by hand.") == 1
         }
         assertEquals("{}", harness.recorded.single().body)
+    }
+
+    @Test
+    fun aRateIsTypedSavedAndTheRowReadsIt() {
+        viewModel.today = { "2026-12-17" }
+        harness.route("/api/v1/ledgers/ledger-a/exchange-rates") {
+            harness.json(
+                201,
+                ApiJson.encodeToString(
+                    app.ledgerline.api.ExchangeRate.serializer(),
+                    app.ledgerline.api.ExchangeRate(id(30), Ledger, "EUR", "2026-12-17", "0.25", "manual", 1, Stamp, Stamp),
+                ),
+            )
+        }
+        compose.setContent {
+            LedgerlineTheme { CurrenciesScreen(refreshing = false, onRefresh = {}, onBack = {}, bottomSpace = 0.dp, viewModel = viewModel) }
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithTextCount("Euro") == 1 }
+        compose.onNodeWithText("Euro").performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement("4")
+        compose.onNodeWithText("Save").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTextCount("Rate saved.") == 1 }
+        assertEquals("""{"code":"EUR","date":"2026-12-17","rate":"0.25"}""", harness.recorded.single().body)
+        compose.waitUntil(5_000) { compose.onAllNodesWithTextCount("1 USD = 4 EUR · set by you") == 1 }
+        assertTrue(compose.onAllNodesWithTextCount("Save") == 0)
+    }
+
+    @Test
+    fun aCurrencyIsDeletedAfterTheQuestionAndLeavesTheList() {
+        harness.route("/api/v1/ledgers/ledger-a/currencies/${id(1)}") { harness.json(204, "") }
+        compose.setContent {
+            LedgerlineTheme { CurrenciesScreen(refreshing = false, onRefresh = {}, onBack = {}, bottomSpace = 0.dp, viewModel = viewModel) }
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithTextCount("Euro") == 1 }
+        compose.onNodeWithText("Euro").performClick()
+        compose.onNodeWithText("Delete currency").performClick()
+        compose.onNodeWithText("Delete EUR?").assertExists()
+        compose.onNodeWithText("Delete").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTextCount("Deleted EUR.") == 1 }
+        assertEquals("DELETE", harness.recorded.single().method)
+        compose.waitUntil(5_000) { compose.onAllNodesWithTextCount("Euro") == 0 }
+    }
+
+    @Test
+    fun cancelClosesTheSheetAndTheQuestionClosesOnlyItself() {
+        compose.setContent {
+            LedgerlineTheme { CurrenciesScreen(refreshing = false, onRefresh = {}, onBack = {}, bottomSpace = 0.dp, viewModel = viewModel) }
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithTextCount("Euro") == 1 }
+        compose.onNodeWithText("Euro").performClick()
+        compose.onNodeWithText("Delete currency").performClick()
+        compose.onNodeWithText("Delete EUR?").assertExists()
+        compose.onAllNodesWithText("Cancel").onLast().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTextCount("Delete EUR?") == 0 }
+        compose.onNodeWithText("Save").assertExists()
+        compose.onAllNodesWithText("Cancel").onLast().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTextCount("Save") == 0 }
+        assertTrue(harness.recorded.isEmpty())
     }
 
     private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllNodesWithTextCount(text: String) =

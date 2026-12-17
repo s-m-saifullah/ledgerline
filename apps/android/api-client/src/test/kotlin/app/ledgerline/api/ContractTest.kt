@@ -619,6 +619,48 @@ class ContractTest {
     )
 
     @Test
+    fun theSetRateRequestMatches() = assertMatches(
+        SchemaContract.differences(
+            SetExchangeRate.serializer().descriptor,
+            SchemaContract.request("/api/v1/ledgers/{ledgerId}/exchange-rates", "put"),
+            request = true,
+        ),
+    )
+
+    @Test
+    fun theStoredRateMatchesTheContractOnBothAnswers() {
+        for (status in listOf("200", "201")) {
+            assertMatches(
+                SchemaContract.differences(
+                    ExchangeRate.serializer().descriptor,
+                    SchemaContract.response("/api/v1/ledgers/{ledgerId}/exchange-rates", "put", status),
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun theRemoveCurrencyRequestMatches() = assertMatches(
+        SchemaContract.differences(
+            ExpectedVersion.serializer().descriptor,
+            SchemaContract.request("/api/v1/ledgers/{ledgerId}/currencies/{currencyId}", "delete"),
+            request = true,
+        ),
+    )
+
+    @Test
+    fun aNewRateSendsNoVersionAndAnEditedOneSendsIt() {
+        assertEquals(
+            """{"code":"EUR","date":"2026-11-10","rate":"1.1217"}""",
+            ApiJson.encodeToString(SetExchangeRate.serializer(), SetExchangeRate("EUR", "2026-11-10", "1.1217")),
+        )
+        assertEquals(
+            """{"code":"EUR","date":"2026-11-10","rate":"1.1217","expectedVersion":3}""",
+            ApiJson.encodeToString(SetExchangeRate.serializer(), SetExchangeRate("EUR", "2026-11-10", "1.1217", 3)),
+        )
+    }
+
+    @Test
     fun aRefreshOfEveryCurrencySendsAnEmptyObjectAndOfOneSendsItsCode() {
         assertEquals("{}", ApiJson.encodeToString(RefreshRates.serializer(), RefreshRates()))
         assertEquals("""{"code":"EUR"}""", ApiJson.encodeToString(RefreshRates.serializer(), RefreshRates("EUR")))

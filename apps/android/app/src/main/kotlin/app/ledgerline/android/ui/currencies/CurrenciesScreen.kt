@@ -30,6 +30,8 @@ fun CurrenciesScreen(
     val items by viewModel.items.collectAsStateWithLifecycle()
     BackHandler {
         when {
+            view.deleteAsk -> viewModel.dismissDelete()
+            view.sheet != null -> viewModel.closeSheet()
             view.form?.picking == true -> viewModel.hideList()
             view.form != null -> viewModel.closeForm()
             else -> onBack()
@@ -48,6 +50,13 @@ fun CurrenciesScreen(
                 closeForm = viewModel::closeForm,
                 save = viewModel::add,
                 refreshRates = viewModel::refreshRates,
+                open = viewModel::open,
+                closeSheet = viewModel::closeSheet,
+                changeRate = viewModel::changeRate,
+                saveRate = viewModel::saveRate,
+                askDelete = viewModel::askDelete,
+                dismissDelete = viewModel::dismissDelete,
+                confirmDelete = viewModel::confirmDelete,
             ),
             bottomSpace = bottomSpace,
             modifier = Modifier.fillMaxSize(),

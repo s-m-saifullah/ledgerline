@@ -386,6 +386,23 @@ interface LedgerlineApi {
         @Body body: PinCurrency,
     ): PinnedCurrency
 
+    /** Sets a rate by hand (ADR 0043, currencies PRs): one idempotent write, 201 when it makes the day's rate and 200 when it edits it. */
+    @PUT("api/v1/ledgers/{ledgerId}/exchange-rates")
+    suspend fun setRate(
+        @Path("ledgerId") ledgerId: String,
+        @Header("Idempotency-Key") key: String,
+        @Body body: SetExchangeRate,
+    ): ExchangeRate
+
+    /** Removes a currency from the ledger (a soft delete); its stored rates and the entries in it are kept. The server answers 204. */
+    @HTTP(method = "DELETE", path = "api/v1/ledgers/{ledgerId}/currencies/{currencyId}", hasBody = true)
+    suspend fun unpinCurrency(
+        @Path("ledgerId") ledgerId: String,
+        @Path("currencyId") currencyId: String,
+        @Header("Idempotency-Key") key: String,
+        @Body body: ExpectedVersion,
+    )
+
     /** Fetches the newest rates from the public source; manual rates are kept and a currency it cannot give is listed, the answer still 200. */
     @POST("api/v1/ledgers/{ledgerId}/exchange-rates/refresh")
     suspend fun refreshRates(

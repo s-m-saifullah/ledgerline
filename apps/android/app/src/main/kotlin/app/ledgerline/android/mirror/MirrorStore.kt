@@ -88,6 +88,19 @@ class MirrorStore @Inject constructor(private val database: MirrorDatabase) {
         }
     }
 
+    /** Puts a stored rate the server just returned; an older copy never replaces a newer one. */
+    suspend fun putRate(row: RateRow) {
+        database.withTransaction {
+            dao.putRates(newer(listOf(row), { it.id }, { it.version }) { dao.rateVersions(row.ledgerId, it) })
+        }
+    }
+
+    /**
+     * Marks a currency removed after the server accepted it, as a pull would: a tombstone one version newer, so a later pull
+     * bringing the server's own tombstone changes nothing. Its stored rates stay (the server keeps them).
+     */
+    suspend fun deleteCurrency(row: CurrencyRow, at: String) = putPinned(row.copy(version = row.version + 1, updatedAt = at, deletedAt = at), null)
+
     /** Replaces everything held for [ledgerId] (and drops any other ledger's rows) with a full pull, or changes nothing. */
     suspend fun replaceAll(ledgerId: String, rows: MirrorRows, cursor: String, serverTime: String) {
         database.withTransaction {

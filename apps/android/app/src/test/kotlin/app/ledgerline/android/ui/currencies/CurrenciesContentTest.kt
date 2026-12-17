@@ -2,6 +2,7 @@ package app.ledgerline.android.ui.currencies
 
 import android.app.Application
 import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
@@ -11,7 +12,10 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import app.ledgerline.android.mirror.CurrencyRow
@@ -19,7 +23,10 @@ import app.ledgerline.android.mirror.RateRow
 import app.ledgerline.android.mirror.Stamp
 import app.ledgerline.android.mirror.id
 import app.ledgerline.android.online.WriteError
+import app.ledgerline.android.ui.format.DayClock
+import app.ledgerline.android.ui.format.LocalDayClock
 import app.ledgerline.api.RefreshRatesResult
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -51,10 +58,21 @@ class CurrenciesContentTest {
         closeForm = { log += "close" },
         save = { log += "save" },
         refreshRates = { log += "refresh" },
+        open = { log += "open:${it.code}" },
+        closeSheet = { log += "closeSheet" },
+        changeRate = { log += "rate:$it" },
+        saveRate = { log += "saveRate" },
+        askDelete = { log += "askDelete" },
+        dismissDelete = { log += "dismissDelete" },
+        confirmDelete = { log += "confirmDelete" },
     )
 
     private fun show(view: CurrenciesView = CurrenciesView(), all: List<CurrencyItem>? = items) =
-        compose.setContent { CurrenciesContent(view, all, actions(), 0.dp, Modifier.requiredHeight(3000.dp)) }
+        compose.setContent {
+            CompositionLocalProvider(LocalDayClock provides DayClock(LocalDate.of(2026, 12, 17), false)) {
+                CurrenciesContent(view, all, actions(), 0.dp, Modifier.requiredHeight(3000.dp))
+            }
+        }
 
     @Test
     fun beforeTheMirrorIsReadySaysSoAndHasNoAddOrRefreshButton() {
@@ -165,6 +183,132 @@ class CurrenciesContentTest {
     fun theServersOwnSentenceWins() {
         show(view = CurrenciesView(error = WriteError.Rejected("That currency is already added.")))
         compose.onNodeWithText("That currency is already added.").assertExists()
+    }
+
+    // A currency's sheet.
+
+    private fun sheet(code: String = "EUR", typed: String = "3", problem: Boolean = false, deleteAsk: Boolean = false, saving: Boolean = false, error: WriteError? = null) =
+        CurrenciesView(sheet = CurrencySheet(code, typed, problem), deleteAsk = deleteAsk, saving = saving, error = error)
+
+    @Test
+    fun aRowOpensItsSheet() {
+        show()
+        compose.onNodeWithText("Euro").performClick()
+        compose.onNodeWithText("Japanese Yen").performClick()
+        assertEquals(listOf("open:EUR", "open:JPY"), log)
+    }
+
+    @Test
+    fun theSheetNamesTheCurrencyAndShowsTheRateBaseFirstWithItsSourceAndDay() {
+        show(view = sheet())
+        compose.onAllNodesWithText("Euro").assertCountEquals(2)
+        compose.onNodeWithText("Rate").assertExists()
+        compose.onNodeWithText("1 USD in EUR").assertExists()
+        compose.onNodeWithText("2").assertExists()
+        compose.onNodeWithText("Source").assertExists()
+        compose.onNodeWithText("Nov 10").assertExists()
+        compose.onNodeWithText("Fetched").assertExists()
+    }
+
+    @Test
+    fun aRateSetByYouSaysSo() {
+        show(view = sheet("GBP"))
+        compose.onNodeWithText("Set by you").assertExists()
+        compose.onNodeWithText("Fetched").assertDoesNotExist()
+        compose.onNodeWithText("1.25").assertExists()
+    }
+
+    @Test
+    fun aCurrencyWithNoRateSaysNoneYetAndHasNoSource() {
+        show(view = sheet("JPY", typed = ""))
+        compose.onNodeWithText("None yet").assertExists()
+        compose.onNodeWithText("Source").assertDoesNotExist()
+    }
+
+    @Test
+    fun theRateFieldIsLabelledBaseFirstHoldsWhatIsTypedAndReports() {
+        show(view = sheet())
+        compose.onNodeWithText("1 USD is worth (EUR)").assertExists()
+        compose.onNode(hasSetTextAction()).performTextReplacement("5")
+        assertEquals(listOf("rate:5"), log)
+    }
+
+    @Test
+    fun theKeyboardsDoneSavesTheRate() {
+        show(view = sheet())
+        compose.onNode(hasSetTextAction()).performImeAction()
+        assertEquals(listOf("saveRate"), log)
+    }
+
+    @Test
+    fun theProblemWithTheRateIsSaidOnlyOnceASaveFoundIt() {
+        show(view = sheet(problem = false))
+        compose.onNodeWithText("Enter a positive amount such as 122.5.").assertDoesNotExist()
+    }
+
+    @Test
+    fun aRateASaveFoundUnusableIsSaidUnderTheField() {
+        show(view = sheet(problem = true))
+        compose.onNodeWithText("Enter a positive amount such as 122.5.").assertExists()
+    }
+
+    @Test
+    fun saveAndDeleteCurrencyReport() {
+        show(view = sheet())
+        compose.onNodeWithText("Save").assertIsEnabled().performClick()
+        compose.onNodeWithText("Delete currency").assertIsEnabled().performScrollTo().performClick()
+        assertEquals(listOf("saveRate", "askDelete"), log)
+    }
+
+    @Test
+    fun whileSavingTheButtonSaysSoAndBothAreOff() {
+        show(view = sheet(saving = true))
+        compose.onNodeWithText("Saving…").assertIsNotEnabled()
+        compose.onNodeWithText("Delete currency").assertIsNotEnabled()
+        // A box that is off takes no typing at all.
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+    }
+
+    @Test
+    fun aProblemOfTheCurrencySheetIsSaidInTheSheetOnce() {
+        show(view = sheet(error = WriteError.Failed))
+        compose.onAllNodesWithText("Couldn't save this. Try again.").assertCountEquals(1)
+    }
+
+    @Test
+    fun theDeleteQuestionSaysWhatIsKeptAndReports() {
+        show(view = sheet(deleteAsk = true))
+        compose.onNodeWithText("Delete EUR?").assertExists()
+        compose.onNodeWithText("Its stored rates and the transactions in it are kept.").assertExists()
+        compose.onNodeWithText("Delete").performClick()
+        // The sheet behind has its own Cancel; the question's is the one on top.
+        compose.onAllNodesWithText("Cancel").onLast().performClick()
+        assertEquals(listOf("confirmDelete", "dismissDelete"), log)
+    }
+
+    @Test
+    fun noQuestionUntilDeleteIsAsked() {
+        show(view = sheet())
+        compose.onNodeWithText("Delete EUR?").assertDoesNotExist()
+    }
+
+    @Test
+    fun aSheetForACurrencyNoLongerListedShowsNothing() {
+        show(view = sheet("CHF"))
+        compose.onNodeWithText("Rate").assertDoesNotExist()
+        compose.onNodeWithText("Save").assertDoesNotExist()
+    }
+
+    @Test
+    fun aRateSavedAndADeletedCurrencyAreSaid() {
+        show(view = CurrenciesView(notice = CurrencyNotice.RateSaved))
+        compose.onNodeWithText("Rate saved.").assertExists()
+    }
+
+    @Test
+    fun aDeletedCurrencyIsSaid() {
+        show(view = CurrenciesView(notice = CurrencyNotice.Deleted("EUR")))
+        compose.onNodeWithText("Deleted EUR.").assertExists()
     }
 
     // The Add currency sheet.
