@@ -312,6 +312,18 @@ fun Avatar(name: String) {
     }
 }
 
+/** A tile like [Avatar] with a currency's code in it ("EUR"), whole: the code is never cut to initials. */
+@Composable
+fun CodeAvatar(code: String) {
+    val palette = LocalPalette.current
+    Box(
+        modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 40.dp).background(palette.accentSoft, MaterialTheme.shapes.small).padding(horizontal = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(code, style = MaterialTheme.typography.labelLarge, color = palette.accent, maxLines = 1)
+    }
+}
+
 /** A tile like [Avatar] with an icon in it, for a row that is not a person or an account (a transfer). */
 @Composable
 fun IconAvatar(icon: Int) {

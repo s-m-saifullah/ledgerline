@@ -51,6 +51,8 @@ internal data class HomeActions(
     val onRetrySync: () -> Unit,
     val onOpenAttention: () -> Unit,
     val onAddAccount: () -> Unit = {},
+    /** The note about a currency with no exchange rate was tapped: Currencies opens, where a rate is added. */
+    val onAddRate: () -> Unit = {},
 )
 
 /**
@@ -91,7 +93,7 @@ internal fun HomeContent(
                     Note(pluralStringResource(R.plurals.home_pending, count, count), actions.onOpenPending, stringResource(R.string.home_show_pending))
                 }
             }
-            item { MonthCard(month, actions.onRetry, actions.onOpenInsights) }
+            item { MonthCard(month, actions.onRetry, actions.onOpenInsights, actions.onAddRate) }
             when (accounts) {
                 Mirrored.Waiting -> item { LoadingNote(stringResource(R.string.mirror_waiting)) }
                 is Mirrored.Ready -> accountItems(accounts.items, currency, actions.onSelectCurrency, actions.onAddAccount)

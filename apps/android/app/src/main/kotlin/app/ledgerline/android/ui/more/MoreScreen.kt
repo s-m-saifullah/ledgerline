@@ -40,6 +40,7 @@ class MoreActions(
     val openSettings: () -> Unit,
     val openAccounts: () -> Unit = {},
     val openRecurring: () -> Unit = {},
+    val openCurrencies: () -> Unit = {},
 )
 
 /**
@@ -160,6 +161,15 @@ fun MoreContent(
                                 ?: stringResource(R.string.more_tags_detail),
                             null,
                             actions.openTags,
+                        )
+                    }
+                    row {
+                        MoreRow(
+                            R.drawable.ic_coins,
+                            stringResource(R.string.more_currencies_title),
+                            stringResource(R.string.more_currencies_detail),
+                            null,
+                            actions.openCurrencies,
                         )
                     }
                     row {

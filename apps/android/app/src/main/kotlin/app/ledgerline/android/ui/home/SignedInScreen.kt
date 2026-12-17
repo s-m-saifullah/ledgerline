@@ -58,6 +58,7 @@ import app.ledgerline.android.ui.design.LinkButton
 import app.ledgerline.android.ui.design.ScreenMargin
 import app.ledgerline.android.ui.design.SecondaryButton
 import app.ledgerline.android.ui.accounts.AccountsScreen
+import app.ledgerline.android.ui.currencies.CurrenciesScreen
 import app.ledgerline.android.ui.recurring.RecurringScreen
 import app.ledgerline.android.ui.editor.EditorScreen
 import app.ledgerline.android.ui.editor.EditorTarget
@@ -114,7 +115,7 @@ fun SignedInScreen(
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     // What is open on Insights (a category's subcategories, a chart's figures); a list, so it can be saved.
     var openInsights by rememberSaveable { mutableStateOf(listOf<String>()) }
-    // What More has open: "clients", "loans", "recurring", "accounts" ("accounts-add" opens its Add form at once), "categories", "tags", "update", "settings" or nothing (More itself).
+    // What More has open: "clients", "loans", "recurring", "currencies", "accounts" ("accounts-add" opens its Add form at once), "categories", "tags", "update", "settings" or nothing (More itself).
     var moreOpen by rememberSaveable { mutableStateOf<String?>(null) }
     // Whether Transactions' "Filter entries" section is open.
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
@@ -175,6 +176,7 @@ fun SignedInScreen(
                             onRetrySync = viewModel::refresh,
                             onOpenAttention = { showAttention = true },
                             onAddAccount = { tab = Tab.More; moreOpen = "accounts-add" },
+                            onAddRate = { tab = Tab.More; moreOpen = "currencies" },
                         ),
                         banner = notice?.let { release ->
                             {
@@ -268,6 +270,7 @@ fun SignedInScreen(
                     line.running, viewModel::refresh, onBack = { moreOpen = null },
                     bottomSpace = ListBottomSpace, modifier = inside, startWithAdd = moreOpen == "accounts-add",
                 )
+                "currencies" -> CurrenciesScreen(line.running, viewModel::refresh, onBack = { moreOpen = null }, bottomSpace = ListBottomSpace, modifier = inside)
                 "recurring" -> RecurringScreen(line.running, viewModel::refresh, onBack = { moreOpen = null }, bottomSpace = ListBottomSpace, modifier = inside)
                 "loans" -> LoansScreen(line.running, viewModel::refresh, onBack = { moreOpen = null }, modifier = inside)
                 "settings" -> SettingsScreen(
@@ -283,7 +286,7 @@ fun SignedInScreen(
                 )
                 "update" -> UpdateScreen(onBack = { moreOpen = "settings" }, bottomSpace = ListBottomSpace, modifier = inside)
                 else -> MoreContent(
-                    MoreActions({ moreOpen = "clients" }, { moreOpen = "loans" }, { moreOpen = "categories" }, { moreOpen = "tags" }, { moreOpen = "settings" }, { moreOpen = "accounts" }, { moreOpen = "recurring" }),
+                    MoreActions({ moreOpen = "clients" }, { moreOpen = "loans" }, { moreOpen = "categories" }, { moreOpen = "tags" }, { moreOpen = "settings" }, { moreOpen = "accounts" }, { moreOpen = "recurring" }, { moreOpen = "currencies" }),
                     moreSummary(
                         home.month.collectAsStateWithLifecycle().value,
                         viewModel.categories.collectAsStateWithLifecycle().value,

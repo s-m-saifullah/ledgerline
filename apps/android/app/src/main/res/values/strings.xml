@@ -375,6 +375,7 @@
     <string name="accounts_cash">Cash and banking</string>
     <string name="accounts_debt">Cards and loans</string>
     <string name="home_owed">Owed to you</string>
+    <string name="home_add_rate">Add a rate</string>
     <string name="home_owed_rates">At today\'s rates</string>
     <string name="home_owed_rates_missing">At today\'s rates. Not counting %1$s until it has a rate.</string>
     <string name="home_lent">Lent out</string>
@@ -782,6 +783,33 @@
     <string name="account_error_fee_amount" formatted="false">Enter a fee as an amount like 2 or 1.50, or a percentage like 2%.</string>
     <string name="account_error_fee_whole" formatted="false">Enter a fee as a whole amount like 2, or a percentage like 2%.</string>
     <string name="account_error_fee_large">Enter a smaller fee.</string>
+    <string name="more_currencies_title">Currencies</string>
+    <string name="more_currencies_detail">Rates for your other currencies</string>
+    <string name="currencies_title">Currencies</string>
+    <string name="currencies_add">Add currency</string>
+    <string name="currencies_opening">Opening your currencies…</string>
+    <string name="currencies_only_base">Only %1$s so far.</string>
+    <string name="currencies_add_first">Add a currency</string>
+    <string name="currency_base">Base</string>
+    <string name="currency_rate_fetched">%1$s · fetched</string>
+    <string name="currency_rate_manual">%1$s · set by you</string>
+    <string name="currency_no_rate">No rate yet</string>
+    <string name="currencies_refresh">Refresh rates</string>
+    <string name="currencies_refreshing">Refreshing…</string>
+    <string name="currency_notice_added">Added %1$s.</string>
+    <plurals name="currency_refresh_updated">
+        <item quantity="one">Updated %1$d rate.</item>
+        <item quantity="other">Updated %1$d rates.</item>
+    </plurals>
+    <string name="currency_refresh_current">Rates are already up to date.</string>
+    <string name="currency_refresh_kept">Kept %1$d you set yourself.</string>
+    <string name="currency_refresh_failed">Couldn\'t fetch %1$s. You can set those by hand.</string>
+    <string name="currency_error_forbidden">Your account can\'t change currencies in this ledger.</string>
+    <string name="currency_form_title">Add currency</string>
+    <string name="currency_form_currency">Currency</string>
+    <string name="currency_form_choose">Choose…</string>
+    <string name="currency_save_add">Add</string>
+    <string name="currency_saving">Adding…</string>
     <string name="tags_title">Tags</string>
     <string name="tags_add">Add tag</string>
     <string name="tags_search">Search tags</string>

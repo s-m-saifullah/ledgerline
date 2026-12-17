@@ -47,8 +47,9 @@ class DraftsAreKeptTest {
         // Not covered yet (not part of WP-18b): the delete-service question, which has no typed text, the Budgets limit sheet,
         // the category sheets (Categories and the editor's New category) and the tag ones (the Tags screen's Add and the editor's
         // Create tag): a repeated name is refused by the server ("a sibling category already has this name", "a tag with this
-        // name already exists"), not recorded twice, so a lost key costs a refusal, not money.
-        val notYet = setOf("WriteKeys.kt", "DeleteServiceViewModel.kt", "BudgetsViewModel.kt", "CategoriesViewModel.kt", "EditorViewModel.kt", "TagsViewModel.kt")
+        // name already exists"), not recorded twice, so a lost key costs a refusal, not money. The same holds for the Currencies
+        // screen: adding a currency already added is refused (409), and a rate refresh stores what is newest, so a second one changes nothing.
+        val notYet = setOf("WriteKeys.kt", "DeleteServiceViewModel.kt", "BudgetsViewModel.kt", "CategoriesViewModel.kt", "EditorViewModel.kt", "TagsViewModel.kt", "CurrenciesViewModel.kt")
         val bare = sources.filter { it.name !in notYet && Regex("""WriteKeys\("\w+"\)""").containsMatchIn(it.readText()) }.map { it.name }
         assertEquals("a screen whose keys would be lost with the app", emptyList<String>(), bare)
     }

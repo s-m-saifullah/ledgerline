@@ -30,6 +30,7 @@ import app.ledgerline.android.online.Online
 import app.ledgerline.android.ui.design.CardGap
 import app.ledgerline.android.ui.design.HeroCard
 import app.ledgerline.android.ui.design.HeroFigure
+import app.ledgerline.android.ui.design.HeroLink
 import app.ledgerline.android.ui.design.LedgerCard
 import app.ledgerline.android.ui.design.LimitState
 import app.ledgerline.android.ui.design.LoadingNote
@@ -43,22 +44,24 @@ import app.ledgerline.api.HomeSummary
 
 /** This month, above the mirrored accounts: the In hand hero and one money in and out card that opens Insights. */
 @Composable
-internal fun MonthCard(state: Online<HomeSummary>, onRetry: () -> Unit, onOpenInsights: () -> Unit) {
+internal fun MonthCard(state: Online<HomeSummary>, onRetry: () -> Unit, onOpenInsights: () -> Unit, onAddRate: () -> Unit = {}) {
     when (state) {
         Online.Loading -> LoadingNote(stringResource(R.string.home_loading))
         Online.Offline -> RetryNote(stringResource(R.string.home_offline), onRetry)
         Online.Failed -> RetryNote(stringResource(R.string.home_failed), onRetry)
-        is Online.Ready -> if (state.value.setup.hasActiveAccount) Month(state.value, onOpenInsights)
+        is Online.Ready -> if (state.value.setup.hasActiveAccount) Month(state.value, onOpenInsights, onAddRate)
     }
 }
 
 @Composable
-private fun Month(home: HomeSummary, onOpenInsights: () -> Unit) {
+private fun Month(home: HomeSummary, onOpenInsights: () -> Unit, onAddRate: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(CardGap)) {
+        // A note about a missing rate is a button that opens Currencies, where one is added (the web's "No exchange rate" row); the others only say.
+        val addRate = stringResource(R.string.home_add_rate)
+        val owedMissing = home.owed.otherCurrencies.isNotEmpty() && home.owed.unconvertedCurrencies.isNotEmpty()
         val rates = when {
             home.owed.otherCurrencies.isEmpty() -> null
-            home.owed.unconvertedCurrencies.isNotEmpty() ->
-                stringResource(R.string.home_owed_rates_missing, home.owed.unconvertedCurrencies.joinToString(", "))
+            owedMissing -> stringResource(R.string.home_owed_rates_missing, home.owed.unconvertedCurrencies.joinToString(", "))
             else -> stringResource(R.string.home_owed_rates)
         }
         HeroCard(
@@ -73,10 +76,11 @@ private fun Month(home: HomeSummary, onOpenInsights: () -> Unit) {
                 HeroFigure(stringResource(label), money(amount.amount, amount.currency))
             },
             // Only what the figures need said: a missing rate or an account left out. No explanation of what In hand counts.
-            notes = listOfNotNull(
-                rates,
+            notes = listOfNotNull(rates.takeUnless { owedMissing }),
+            links = listOfNotNull(
+                rates?.takeIf { owedMissing }?.let { HeroLink(it, addRate, onAddRate) },
                 home.unconvertedCurrencies.takeIf { it.isNotEmpty() }?.let {
-                    pluralStringResource(R.plurals.home_unconverted, it.size, it.joinToString(", "))
+                    HeroLink(pluralStringResource(R.plurals.home_unconverted, it.size, it.joinToString(", ")), addRate, onAddRate)
                 },
             ),
         )

@@ -378,6 +378,22 @@ interface LedgerlineApi {
         @Query("date") date: String,
     ): RateLookup
 
+    /** Adds a currency to the ledger (ADR 0043, currencies PRs): one idempotent write; the server answers 201 with it and its newest rate, null until one is fetched. */
+    @POST("api/v1/ledgers/{ledgerId}/currencies")
+    suspend fun pinCurrency(
+        @Path("ledgerId") ledgerId: String,
+        @Header("Idempotency-Key") key: String,
+        @Body body: PinCurrency,
+    ): PinnedCurrency
+
+    /** Fetches the newest rates from the public source; manual rates are kept and a currency it cannot give is listed, the answer still 200. */
+    @POST("api/v1/ledgers/{ledgerId}/exchange-rates/refresh")
+    suspend fun refreshRates(
+        @Path("ledgerId") ledgerId: String,
+        @Header("Idempotency-Key") key: String,
+        @Body body: RefreshRates,
+    ): RefreshRatesResult
+
     /** Recurring rules (ADR 0043): read online, newest rules as the server lists them; the list is not paged. */
     @GET("api/v1/ledgers/{ledgerId}/recurring-rules")
     suspend fun recurringRules(@Path("ledgerId") ledgerId: String): RecurringRuleList

@@ -2,6 +2,7 @@ package app.ledgerline.android.ui.design
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -11,8 +12,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -22,6 +25,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -29,6 +34,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.ledgerline.android.R
 import app.ledgerline.android.ui.privacy.ShownMoney
 import app.ledgerline.android.ui.theme.LocalPalette
 
@@ -77,12 +83,16 @@ fun heroFiguresPerRow(fontScale: Float, amounts: List<String>): Int = if (fontSc
 /** A figure shown small inside the hero: a label over an amount. */
 class HeroFigure(val label: String, val amount: ShownMoney)
 
+/** A note in the hero that opens something when tapped (a currency with no rate opens Currencies); [clickLabel] says what a tap does. */
+class HeroLink(val text: String, val clickLabel: String, val onClick: () -> Unit)
+
 /**
  * The hero (ADR 0046): the one figure that matters most on a solid deep tint of the accent, light text, with
- * smaller figures under it (two to a row) and muted notes. No border and no shadow.
+ * smaller figures under it (two to a row) and muted notes. No border and no shadow. A [links] note is a button of its own
+ * (48 dp tall, a chevron at its end), read apart from the figures so a screen reader finds it as something to tap.
  */
 @Composable
-fun HeroCard(label: String, amount: ShownMoney, notes: List<String>, figures: List<HeroFigure> = emptyList()) {
+fun HeroCard(label: String, amount: ShownMoney, notes: List<String>, figures: List<HeroFigure> = emptyList(), links: List<HeroLink> = emptyList()) {
     val palette = LocalPalette.current
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = ScreenMargin),
@@ -90,39 +100,56 @@ fun HeroCard(label: String, amount: ShownMoney, notes: List<String>, figures: Li
         color = palette.accentDeep,
         contentColor = palette.accentDeepForeground,
     ) {
-        Column(
-            modifier = Modifier
-                .padding(20.dp)
-                .clearAndSetSemantics {
+        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(
+                modifier = Modifier.clearAndSetSemantics {
                     contentDescription = (listOf(label, amount.spoken) + figures.map { "${it.label} ${it.amount.spoken}" } + notes).joinToString(", ")
                 },
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(label, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = MaterialTheme.typography.titleSmall.fontWeight))
-            Text(amount.text, style = MaterialTheme.typography.displayMedium.tabular(), maxLines = 1, softWrap = false, modifier = Modifier.padding(bottom = 4.dp))
-            // Two to a row, unless the text is enlarged or an amount is long: then one to a row, so no amount is cut off.
-            val perRow = heroFiguresPerRow(LocalDensity.current.fontScale, figures.map { it.amount.text })
-            figures.chunked(perRow).forEach { row ->
-                Row(modifier = Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { figure ->
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .background(palette.accentDeepForeground.copy(alpha = 0.12f), MaterialTheme.shapes.small)
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                        ) {
-                            Text(figure.label, style = MaterialTheme.typography.bodySmall)
-                            Text(figure.amount.text, style = MaterialTheme.typography.titleMedium.tabular(), maxLines = 1, softWrap = false)
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(label, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = MaterialTheme.typography.titleSmall.fontWeight))
+                Text(amount.text, style = MaterialTheme.typography.displayMedium.tabular(), maxLines = 1, softWrap = false, modifier = Modifier.padding(bottom = 4.dp))
+                // Two to a row, unless the text is enlarged or an amount is long: then one to a row, so no amount is cut off.
+                val perRow = heroFiguresPerRow(LocalDensity.current.fontScale, figures.map { it.amount.text })
+                figures.chunked(perRow).forEach { row ->
+                    Row(modifier = Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { figure ->
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .background(palette.accentDeepForeground.copy(alpha = 0.12f), MaterialTheme.shapes.small)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                            ) {
+                                Text(figure.label, style = MaterialTheme.typography.bodySmall)
+                                Text(figure.amount.text, style = MaterialTheme.typography.titleMedium.tabular(), maxLines = 1, softWrap = false)
+                            }
                         }
+                        // A lone figure keeps half a row, so it lines up with the ones above.
+                        if (row.size == 1 && perRow == 2) Spacer(Modifier.weight(1f))
                     }
-                    // A lone figure keeps half a row, so it lines up with the ones above.
-                    if (row.size == 1 && perRow == 2) Spacer(Modifier.weight(1f))
+                }
+                if (notes.isNotEmpty()) Column(modifier = Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    notes.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
                 }
             }
-            if (notes.isNotEmpty()) Column(modifier = Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                notes.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
-            }
+            links.forEach { HeroLinkRow(it) }
         }
+    }
+}
+
+/** One tappable note of the hero: its words and a chevron, as tall as a touch target. */
+@Composable
+private fun HeroLinkRow(link: HeroLink) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClickLabel = link.clickLabel, role = Role.Button, onClick = link.onClick)
+            .heightIn(min = TouchTarget),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(link.text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+        Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, modifier = Modifier.size(20.dp))
     }
 }
 

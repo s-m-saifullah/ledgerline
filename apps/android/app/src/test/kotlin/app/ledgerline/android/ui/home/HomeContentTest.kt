@@ -4,7 +4,11 @@ import android.app.Application
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -247,7 +251,43 @@ class HomeContentTest {
     fun theOwedFigureKeepsItsRateNotes() {
         val owed = HomeOwed(usd(5000), 2, listOf("BDT"), listOf("BDT"))
         show(month = Online.Ready(homeSummary().copy(owed = owed)))
-        compose.onNodeWithContentDescription("Not counting BDT until it has a rate.", substring = true).assertExists()
+        compose.onNodeWithText("At today's rates. Not counting BDT until it has a rate.").assertExists()
+    }
+
+    private fun addRateLabel() = SemanticsMatcher("clicks with the label Add a rate") {
+        it.config.getOrNull(SemanticsActions.OnClick)?.label == "Add a rate"
+    }
+
+    @Test
+    fun theNoteAboutAnOwedCurrencyWithNoRateOpensCurrencies() {
+        var opened = 0
+        val owed = HomeOwed(usd(5000), 2, listOf("BDT"), listOf("BDT"))
+        show(month = Online.Ready(homeSummary().copy(owed = owed)), actions = noHomeActions.copy(onAddRate = { opened++ }))
+        compose.onNode(hasText("At today's rates. Not counting BDT until it has a rate.") and addRateLabel()).performClick()
+        assertEquals(1, opened)
+    }
+
+    @Test
+    fun theNoteAboutAnAccountLeftOutForWantOfARateOpensCurrencies() {
+        var opened = 0
+        show(month = Online.Ready(homeSummary().copy(unconvertedCurrencies = listOf("EUR"))), actions = noHomeActions.copy(onAddRate = { opened++ }))
+        compose.onNode(hasText("EUR has no exchange rate yet, so that account is left out of these totals.") and addRateLabel()).performClick()
+        assertEquals(1, opened)
+    }
+
+    @Test
+    fun theNoteThatSaysTheOwedFigureUsesTodaysRatesIsNotAButton() {
+        val owed = HomeOwed(usd(5000), 2, listOf("BDT"), emptyList())
+        show(month = Online.Ready(homeSummary().copy(owed = owed)))
+        compose.onNodeWithContentDescription("At today's rates", substring = true).assertExists()
+        compose.onNode(addRateLabel()).assertDoesNotExist()
+    }
+
+    @Test
+    fun theHeroDoesNotReadAMissingRateTwice() {
+        val owed = HomeOwed(usd(5000), 2, listOf("BDT"), listOf("BDT"))
+        show(month = Online.Ready(homeSummary().copy(owed = owed)))
+        compose.onNodeWithContentDescription("Not counting BDT", substring = true).assertDoesNotExist()
     }
 
     @Test
