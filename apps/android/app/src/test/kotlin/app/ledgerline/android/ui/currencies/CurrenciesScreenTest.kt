@@ -133,7 +133,7 @@ class CurrenciesScreenTest {
                 201,
                 ApiJson.encodeToString(
                     app.ledgerline.api.ExchangeRate.serializer(),
-                    app.ledgerline.api.ExchangeRate(id(30), Ledger, "EUR", "2026-12-17", "0.5", "manual", 1, Stamp, Stamp),
+                    app.ledgerline.api.ExchangeRate(id(30), Ledger, "EUR", "2026-12-17", "0.25", "manual", 1, Stamp, Stamp),
                 ),
             )
         }
@@ -142,11 +142,11 @@ class CurrenciesScreenTest {
         }
         compose.waitUntil(5_000) { compose.onAllNodesWithTextCount("Euro") == 1 }
         compose.onNodeWithText("Euro").performClick()
-        compose.onNode(hasSetTextAction()).performTextReplacement("2")
+        compose.onNode(hasSetTextAction()).performTextReplacement("4")
         compose.onNodeWithText("Save").performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithTextCount("Rate saved.") == 1 }
-        assertEquals("""{"code":"EUR","date":"2026-12-17","rate":"0.5"}""", harness.recorded.single().body)
-        compose.waitUntil(5_000) { compose.onAllNodesWithTextCount("1 USD = 2 EUR · set by you") == 1 }
+        assertEquals("""{"code":"EUR","date":"2026-12-17","rate":"0.25"}""", harness.recorded.single().body)
+        compose.waitUntil(5_000) { compose.onAllNodesWithTextCount("1 USD = 4 EUR · set by you") == 1 }
         assertTrue(compose.onAllNodesWithTextCount("Save") == 0)
     }
 

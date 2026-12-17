@@ -526,6 +526,40 @@ class CurrenciesViewModelTest {
     }
 
     @Test
+    fun aSheetCannotBeOpenedWhileATryIsOut() {
+        harness.delayMillis = 400
+        viewModel.today = { "2026-12-17" }
+        harness.route(RatesRoute) { answerRate("2026-12-17", "0.5") }
+        setRate("2")
+        assertTrue(viewModel.view.value.saving)
+        viewModel.open(viewModel.items.value!!.single { it.code == "GBP" })
+        assertEquals("EUR", viewModel.view.value.sheet!!.code)
+        finished()
+    }
+
+    @Test
+    fun closingTheSheetForgetsTheProblemOfAFailedTry() {
+        harness.route(RatesRoute) { harness.json(500, "{}") }
+        setRate("2")
+        finished()
+        assertEquals(WriteError.Failed, viewModel.view.value.error)
+        viewModel.closeSheet()
+        assertNull(viewModel.view.value.error)
+        assertNull(viewModel.view.value.sheet)
+    }
+
+    @Test
+    fun typingAfterAFailedTryClearsTheError() {
+        harness.route(RatesRoute) { harness.json(500, "{}") }
+        setRate("2")
+        finished()
+        assertEquals(WriteError.Failed, viewModel.view.value.error)
+        viewModel.changeRate("3")
+        assertNull(viewModel.view.value.error)
+        assertEquals("3", viewModel.view.value.sheet!!.rate)
+    }
+
+    @Test
     fun theKeyOfARateFollowsTheCurrencyTheDayTheRateAndTheStoredVersion() {
         harness.route(RatesRoute) { harness.json(500, "{}") }
         viewModel.today = { "2026-12-17" }
@@ -718,12 +752,79 @@ class CurrenciesViewModelTest {
     @Test
     fun theSheetClosesWhenItsCurrencyIsRemovedElsewhere() {
         viewModel.open(euro())
+        viewModel.askDelete()
         assertNotNull(viewModel.view.value.sheet)
+        assertTrue(viewModel.view.value.deleteAsk)
         runBlocking {
             val row = harness.database.dao().allCurrencies(Ledger).single { it.code == "EUR" }
             harness.database.dao().putCurrencies(listOf(row.copy(version = 2, deletedAt = Stamp)))
         }
         harness.until { viewModel.view.value.sheet == null }
+        assertFalse(viewModel.view.value.deleteAsk)
+    }
+
+    @Test
+    fun theDeleteQuestionForgetsTheProblemOfAFailedTry() {
+        harness.route(RatesRoute) { harness.json(500, "{}") }
+        setRate("2")
+        finished()
+        assertEquals(WriteError.Failed, viewModel.view.value.error)
+        viewModel.askDelete()
+        assertNull(viewModel.view.value.error)
+    }
+
+    @Test
+    fun aDeleteIsNotSentWhileARateIsBeingSaved() {
+        harness.delayMillis = 400
+        viewModel.today = { "2026-12-17" }
+        harness.route(RatesRoute) { answerRate("2026-12-17", "0.5") }
+        harness.route(EuroRoute) { harness.json(204, "") }
+        viewModel.open(euro())
+        viewModel.askDelete()
+        viewModel.changeRate("2")
+        viewModel.saveRate()
+        assertTrue(viewModel.view.value.saving)
+        viewModel.confirmDelete()
+        finished()
+        assertEquals(listOf(RatesRoute), harness.recorded.map { it.target })
+    }
+
+    @Test
+    fun aDeleteForgetsTheProblemOfARateThatFailedUnderItsQuestion() {
+        harness.route(RatesRoute) { harness.json(500, "{}") }
+        harness.route(EuroRoute) { harness.json(204, "") }
+        viewModel.open(euro())
+        viewModel.askDelete()
+        viewModel.changeRate("2")
+        viewModel.saveRate()
+        finished()
+        assertEquals(WriteError.Failed, viewModel.view.value.error)
+        harness.delayMillis = 400
+        viewModel.confirmDelete()
+        assertTrue(viewModel.view.value.saving)
+        assertNull(viewModel.view.value.error)
+        finished()
+    }
+
+    @Test
+    fun aDeleteTriedAgainAfterTheCurrencyMovedOnGetsANewKey() {
+        harness.route(EuroRoute) { harness.json(500, "{}") }
+        viewModel.open(euro())
+        viewModel.askDelete()
+        viewModel.confirmDelete()
+        finished()
+        runBlocking {
+            val row = harness.database.dao().allCurrencies(Ledger).single { it.code == "EUR" }
+            harness.database.dao().putCurrencies(listOf(row.copy(version = 2)))
+        }
+        harness.until { euro().row.version == 2 }
+        viewModel.askDelete()
+        viewModel.confirmDelete()
+        harness.until { harness.recorded.size == 2 }
+        finished()
+        val keys = harness.recorded.map { it.idempotencyKey }
+        assertNotEquals(keys[0], keys[1])
+        assertEquals("""{"expectedVersion":2}""", harness.recorded[1].body)
     }
 
     @Test

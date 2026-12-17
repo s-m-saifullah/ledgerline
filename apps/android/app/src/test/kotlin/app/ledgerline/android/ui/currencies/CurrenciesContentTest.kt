@@ -265,6 +265,8 @@ class CurrenciesContentTest {
         show(view = sheet(saving = true))
         compose.onNodeWithText("Saving…").assertIsNotEnabled()
         compose.onNodeWithText("Delete currency").assertIsNotEnabled()
+        // A box that is off takes no typing at all.
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
     }
 
     @Test

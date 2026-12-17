@@ -59,8 +59,7 @@ class CurrenciesViewModel @Inject constructor(
 
     /** A currency's row was tapped: its sheet opens with the newest rate read base first in the box. */
     fun open(item: CurrencyItem) {
-        val v = _view.value
-        if (v.saving || v.refreshing) return
+        if (_view.value.saving) return
         _view.update { it.copy(sheet = CurrencySheet(item.code, rateFigure(item).orEmpty()), deleteAsk = false, error = null, notice = null) }
     }
 
@@ -100,7 +99,6 @@ class CurrenciesViewModel @Inject constructor(
         viewModelScope.launch {
             val result = writes.setRate(ledgerId, key, sheet.code, date, stored, existing?.version)
             if (result is Written.Done) {
-                keys.clear()
                 _view.update { it.copy(saving = false, sheet = null, deleteAsk = false, notice = CurrencyNotice.RateSaved) }
             } else {
                 _view.update { it.copy(saving = false, error = result.toWriteError()) }
@@ -130,8 +128,8 @@ class CurrenciesViewModel @Inject constructor(
         viewModelScope.launch {
             val result = writes.delete(ledgerId, row, key)
             if (result is Written.Done) {
-                keys.clear()
-                _view.update { it.copy(saving = false, sheet = null, notice = CurrencyNotice.Deleted(sheet.code)) }
+                // The tombstone in the mirror takes the currency out of the list, and the sheet closes with it.
+                _view.update { it.copy(saving = false, notice = CurrencyNotice.Deleted(sheet.code)) }
             } else {
                 _view.update { it.copy(saving = false, error = result.toWriteError()) }
                 if (result.isStale()) sync.pullNow()
