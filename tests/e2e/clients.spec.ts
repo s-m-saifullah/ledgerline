@@ -559,6 +559,7 @@ test("the client card and the service sheet keep their actions reachable at 320 
   await expect(actions).toHaveText([
     "Record payment",
     "Edit service",
+    "Duplicate service",
     "Write off remainder",
     "Delete service",
   ]);

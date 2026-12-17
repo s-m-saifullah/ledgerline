@@ -153,7 +153,9 @@ test("Duplicate service opens Log service filled in and saves a second service, 
   await expect(page.getByRole("dialog")).toHaveCount(1);
   await expect(dialog.getByLabel("Description")).toHaveValue("Website work");
   await expect(dialog.getByLabel("Service amount (USD)")).toHaveValue("");
-  await expect(dialog.getByLabel("Due date (Optional)")).toHaveValue("");
+  await expect(
+    dialog.getByRole("textbox", { name: "Due date (Optional)", exact: true }),
+  ).toHaveValue("");
   await dialog.getByLabel("Service amount (USD)").fill("250");
   await dialog.getByRole("button", { name: "Save service" }).click();
   await expect(page.getByText("Service saved.")).toBeVisible();
