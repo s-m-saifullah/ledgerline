@@ -933,6 +933,83 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
     }
 
     @Test
+    fun homeWithMissingRatesAsButtons() = shot("home-missing-rates", Tab.Home) {
+        val month = homeSummary(590005).copy(
+            moneyIn = Money(250000, "USD"),
+            moneyOut = Money(71295, "USD"),
+            owed = HomeOwed(Money(35400, "USD"), 4, listOf("BDT"), listOf("BDT")),
+            loans = homeSummary().loans.copy(lent = Money(89189, "USD"), borrowed = Money(125000, "USD")),
+            unconvertedCurrencies = listOf("EUR"),
+        )
+        HomeContent(homeStatus, Online.Ready(month), Mirrored.Ready(accounts), null, false, homeActions)
+    }
+
+    private fun currencyFixture(n: Int, code: String, rate: String?, source: String = "api") = app.ledgerline.android.ui.currencies.CurrencyItem(
+        app.ledgerline.android.mirror.CurrencyRow("ledger-a", "cur-$n", 1, "2026-10-01T00:00:00Z", "2026-10-01T00:00:00Z", null, code),
+        rate?.let { app.ledgerline.android.mirror.RateRow("ledger-a", "rate-$n", 1, "2026-10-01T00:00:00Z", "2026-10-01T00:00:00Z", null, code, "2026-10-21", it, source) },
+    )
+
+    private val currencyItems = listOf(
+        currencyFixture(1, "BDT", "0.0081967213", "manual"), currencyFixture(2, "EUR", "1.1217"), currencyFixture(3, "GBP", "1.2658"),
+        currencyFixture(4, "JPY", null),
+    )
+    private val currencyActions = app.ledgerline.android.ui.currencies.CurrenciesActions({}, {}, {}, {}, {}, {}, {}, {})
+
+    private fun currenciesShot(
+        name: String,
+        view: app.ledgerline.android.ui.currencies.CurrenciesView = app.ledgerline.android.ui.currencies.CurrenciesView(),
+        items: List<app.ledgerline.android.ui.currencies.CurrencyItem>? = currencyItems,
+    ) = shot(name, Tab.More) {
+        app.ledgerline.android.ui.currencies.CurrenciesContent(view, items, currencyActions, ListBottomSpace)
+    }
+
+    @Test
+    fun currencies() = currenciesShot("currencies")
+
+    @Test
+    fun currenciesEmpty() = currenciesShot("currencies-empty", items = emptyList())
+
+    @Test
+    fun currenciesAfterARefresh() = currenciesShot(
+        "currencies-refreshed",
+        app.ledgerline.android.ui.currencies.CurrenciesView(
+            notice = app.ledgerline.android.ui.currencies.CurrencyNotice.Refreshed(app.ledgerline.api.RefreshRatesResult(2, 1, listOf("JPY"))),
+        ),
+    )
+
+    @Test
+    fun currenciesRefreshing() = currenciesShot("currencies-refreshing", app.ledgerline.android.ui.currencies.CurrenciesView(refreshing = true))
+
+    @Test
+    fun currenciesRefreshFailed() = currenciesShot(
+        "currencies-refresh-failed",
+        app.ledgerline.android.ui.currencies.CurrenciesView(error = app.ledgerline.android.online.WriteError.Offline),
+    )
+
+    @Test
+    fun currencyAddSheet() = sheetShot("currency-add") {
+        app.ledgerline.android.ui.currencies.AddCurrencyContent(app.ledgerline.android.ui.currencies.AddCurrencyForm(), false, null, currencyActions)
+    }
+
+    @Test
+    fun currencyAddSheetWithOneChosenAndAProblem() = sheetShot("currency-add-chosen") {
+        app.ledgerline.android.ui.currencies.AddCurrencyContent(
+            app.ledgerline.android.ui.currencies.AddCurrencyForm("CAD"), false, app.ledgerline.android.online.WriteError.Offline, currencyActions,
+        )
+    }
+
+    @Test
+    fun currencyList() = sheetShot("currency-list") {
+        PickerContent(
+            title = "Currency",
+            choices = app.ledgerline.android.ui.currencies.addableCurrencies(listOf("USD", "EUR")),
+            selected = null,
+            onSelect = {},
+            onCancel = {},
+        )
+    }
+
+    @Test
     fun tags() = tagsShot("tags")
 
     @Test

@@ -74,7 +74,11 @@ fun changes(
     links: List<SyncTransactionTag> = emptyList(),
     categories: List<SyncCategory> = emptyList(),
     currencies: List<app.ledgerline.api.SyncCurrency> = emptyList(),
-) = SyncChanges(accounts, categories, tags, currencies, emptyList(), transactions, emptyList(), links)
+    rates: List<app.ledgerline.api.SyncRate> = emptyList(),
+) = SyncChanges(accounts, categories, tags, currencies, rates, transactions, emptyList(), links)
+
+fun syncRate(n: Int, code: String, date: String, rate: String, source: String = "api", deletedAt: String? = null) =
+    app.ledgerline.api.SyncRate(id(n), Stamp, Stamp, deletedAt, 1, code, date, rate, source)
 
 fun syncCurrency(n: Int, code: String, deletedAt: String? = null) = app.ledgerline.api.SyncCurrency(id(n), Stamp, Stamp, deletedAt, 1, code)
 

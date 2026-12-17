@@ -35,6 +35,12 @@ fun app.ledgerline.api.Account.toRow() = AccountRow(
 
 fun SyncTag.toRow(ledgerId: String) = TagRow(ledgerId, id, version, createdAt, updatedAt, deletedAt, name, archivedAt)
 
+/** A currency as the API replies to a write, as the mirror holds it (its newest rate comes apart as [toRow] of the rate). */
+fun app.ledgerline.api.PinnedCurrency.toRow() = CurrencyRow(ledgerId, id, version, createdAt, updatedAt, null, code)
+
+/** A stored rate as the API replies to a write, as the mirror holds it. */
+fun app.ledgerline.api.ExchangeRate.toRow() = RateRow(ledgerId, id, version, createdAt, updatedAt, null, code, date, rate, source)
+
 fun SyncCurrency.toRow(ledgerId: String) = CurrencyRow(ledgerId, id, version, createdAt, updatedAt, deletedAt, code)
 
 fun SyncRate.toRow(ledgerId: String) = RateRow(ledgerId, id, version, createdAt, updatedAt, deletedAt, code, date, rate, source)

@@ -164,6 +164,20 @@ interface MirrorReads {
     @Query("SELECT code FROM currencies WHERE ledgerId = :ledgerId AND deletedAt IS NULL ORDER BY code")
     suspend fun liveCurrencyCodes(ledgerId: String): List<String>
 
+    /** The currencies the ledger has added besides the base one, as stored, by code. */
+    @Query("SELECT * FROM currencies WHERE ledgerId = :ledgerId AND deletedAt IS NULL ORDER BY code")
+    fun liveCurrencies(ledgerId: String): Flow<List<CurrencyRow>>
+
+    /** The newest stored rate of each currency (the server's `latestRate`: the latest date, a removed rate counting for nothing). */
+    @Query(
+        """
+        SELECT r.* FROM exchange_rates r
+        WHERE r.ledgerId = :ledgerId AND r.deletedAt IS NULL
+          AND r.date = (SELECT MAX(x.date) FROM exchange_rates x WHERE x.ledgerId = r.ledgerId AND x.code = r.code AND x.deletedAt IS NULL)
+        """,
+    )
+    fun newestRates(ledgerId: String): Flow<List<RateRow>>
+
     @Query("SELECT * FROM tags WHERE ledgerId = :ledgerId AND deletedAt IS NULL")
     fun liveTags(ledgerId: String): Flow<List<TagRow>>
 

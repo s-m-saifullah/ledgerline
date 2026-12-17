@@ -585,6 +585,61 @@ class ContractTest {
     )
 
     @Test
+    fun thePinnedCurrencyMatchesTheContract() = assertMatches(
+        SchemaContract.differences(
+            PinnedCurrency.serializer().descriptor,
+            SchemaContract.response("/api/v1/ledgers/{ledgerId}/currencies", "post", "201"),
+        ),
+    )
+
+    @Test
+    fun theRefreshResultMatchesTheContract() = assertMatches(
+        SchemaContract.differences(
+            RefreshRatesResult.serializer().descriptor,
+            SchemaContract.response("/api/v1/ledgers/{ledgerId}/exchange-rates/refresh", "post", "200"),
+        ),
+    )
+
+    @Test
+    fun theAddCurrencyRequestMatches() = assertMatches(
+        SchemaContract.differences(
+            PinCurrency.serializer().descriptor,
+            SchemaContract.request("/api/v1/ledgers/{ledgerId}/currencies", "post"),
+            request = true,
+        ),
+    )
+
+    @Test
+    fun theRefreshRequestMatches() = assertMatches(
+        SchemaContract.differences(
+            RefreshRates.serializer().descriptor,
+            SchemaContract.request("/api/v1/ledgers/{ledgerId}/exchange-rates/refresh", "post"),
+            request = true,
+        ),
+    )
+
+    @Test
+    fun aRefreshOfEveryCurrencySendsAnEmptyObjectAndOfOneSendsItsCode() {
+        assertEquals("{}", ApiJson.encodeToString(RefreshRates.serializer(), RefreshRates()))
+        assertEquals("""{"code":"EUR"}""", ApiJson.encodeToString(RefreshRates.serializer(), RefreshRates("EUR")))
+    }
+
+    @Test
+    fun aPinnedCurrencyReadsWithAndWithoutARate() {
+        val bare = ApiJson.decodeFromString(
+            PinnedCurrency.serializer(),
+            """{"id":"c1","ledgerId":"l1","code":"EUR","version":1,"latestRate":null,"createdAt":"2026-11-10T10:00:00.000Z","updatedAt":"2026-11-10T10:00:00.000Z"}""",
+        )
+        assertEquals(null, bare.latestRate)
+        val priced = ApiJson.decodeFromString(
+            PinnedCurrency.serializer(),
+            """{"id":"c1","ledgerId":"l1","code":"EUR","version":2,"latestRate":{"id":"r1","ledgerId":"l1","code":"EUR","date":"2026-11-10","rate":"1.1217","source":"manual","version":3,"createdAt":"2026-11-10T10:00:00.000Z","updatedAt":"2026-11-10T10:00:00.000Z"},"createdAt":"2026-11-10T10:00:00.000Z","updatedAt":"2026-11-10T10:00:00.000Z"}""",
+        )
+        assertEquals("1.1217", priced.latestRate?.rate)
+        assertEquals("manual", priced.latestRate?.source)
+    }
+
+    @Test
     fun aRateLookupReadsWithAndWithoutARate() {
         val found = ApiJson.decodeFromString(
             RateLookup.serializer(),
