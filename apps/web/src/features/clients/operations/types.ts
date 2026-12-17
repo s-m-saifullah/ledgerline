@@ -9,14 +9,27 @@ import { decimalFromCents } from "../../../lib/money";
 import { localToday } from "../../../lib/time";
 export type ClientOperation =
   | { kind: "contact"; client?: Contact }
-  | { kind: "service"; client: Contact; service?: Receivable }
+  // `from` is a saved record being duplicated (ADR 0058): a new one, filled in from it, never an edit.
+  | {
+      kind: "service";
+      client: Contact;
+      service?: Receivable;
+      from?: Receivable;
+    }
   | {
       kind: "payment";
       service: Receivable;
       client?: Contact;
       payment?: ReceivablePayment;
+      from?: ReceivablePayment;
     }
-  | { kind: "receipt"; client: Contact; receipt?: Receipt; receiptId?: string }
+  | {
+      kind: "receipt";
+      client: Contact;
+      receipt?: Receipt;
+      receiptId?: string;
+      from?: Receipt;
+    }
   | {
       kind: "action";
       action:
@@ -86,6 +99,10 @@ export const empty = (): Fields => ({
   contactId: "",
   reason: "",
 });
+/** The category of a tip that is still there (a deleted one is not copied). */
+const liveTipCategory = (
+  tip: { categoryId: string; deletedAt: string | null } | null | undefined,
+) => (tip && !tip.deletedAt ? tip.categoryId : "");
 export function fieldsFor(op: ClientOperation): Fields {
   const f = empty();
   if (op.kind === "contact" && op.client)
@@ -110,14 +127,29 @@ export function fieldsFor(op: ClientOperation): Fields {
               currencyDigits(op.service.amount.currency),
             ),
           }
-        : {}),
+        : op.from
+          ? {
+              description: op.from.description,
+              currency: op.from.amount.currency,
+            }
+          : {}),
     });
   if (op.kind === "payment")
     Object.assign(f, {
-      amount: decimalFromCents(
-        op.payment?.amount.amount ?? op.service.outstanding.amount,
-        currencyDigits(op.service.amount.currency),
-      ),
+      // A copy starts with no amount, not with what is outstanding.
+      amount: op.from
+        ? ""
+        : decimalFromCents(
+            op.payment?.amount.amount ?? op.service.outstanding.amount,
+            currencyDigits(op.service.amount.currency),
+          ),
+      ...(op.from
+        ? {
+            accountId: op.from.transaction.accountId,
+            categoryId: op.from.transaction.categoryId ?? "",
+            tipCategoryId: liveTipCategory(op.from.tip),
+          }
+        : {}),
       ...(op.payment
         ? {
             // What arrived, when the account's currency is not the service's.
@@ -140,11 +172,15 @@ export function fieldsFor(op: ClientOperation): Fields {
   if (op.kind === "receipt") {
     const first = op.receipt?.payments[0]?.transaction;
     const owed = op.client.openBalances;
+    const usual =
+      (owed.find((b) => b.currency === "USD") ?? owed[0])?.currency ?? "USD";
     Object.assign(f, {
+      // A copy keeps the receipt's currency while the client still owes in it.
       receiptCurrency: op.receipt
         ? op.receipt.amount.currency
-        : ((owed.find((b) => b.currency === "USD") ?? owed[0])?.currency ??
-          "USD"),
+        : op.from && owed.some((b) => b.currency === op.from?.amount.currency)
+          ? op.from.amount.currency
+          : usual,
       ...(op.receipt
         ? {
             amount: decimalFromCents(
@@ -172,6 +208,15 @@ export function fieldsFor(op: ClientOperation): Fields {
             note: first.note ?? "",
           }
         : {}),
+    });
+  }
+  if (op.kind === "receipt" && op.from) {
+    const first = op.from.payments[0]?.transaction;
+    Object.assign(f, {
+      accountId: first?.accountId ?? "",
+      categoryId: first?.categoryId ?? "",
+      tipCategoryId:
+        op.from.payments.map((p) => liveTipCategory(p.tip)).find(Boolean) ?? "",
     });
   }
   if (op.kind === "action")

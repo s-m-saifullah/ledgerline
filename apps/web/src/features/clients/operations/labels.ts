@@ -5,7 +5,9 @@ export function dialogTitle(op: ClientOperation | null) {
   return op?.kind === "receipt"
     ? op.receipt
       ? "Edit receipt"
-      : `Record payment from ${op.client.name}`
+      : op.from
+        ? "Duplicate receipt"
+        : `Record payment from ${op.client.name}`
     : op?.kind === "contact"
       ? op.client
         ? "Edit client"
@@ -13,11 +15,15 @@ export function dialogTitle(op: ClientOperation | null) {
       : op?.kind === "service"
         ? op.service
           ? "Edit service"
-          : "Log service"
+          : op.from
+            ? "Duplicate service"
+            : "Log service"
         : op?.kind === "payment"
           ? op.payment
             ? "Edit payment"
-            : "Record payment"
+            : op.from
+              ? "Duplicate payment"
+              : "Record payment"
           : op?.kind === "action"
             ? names[op.action]
             : "Payment details";

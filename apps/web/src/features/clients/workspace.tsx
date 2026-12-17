@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { DeleteTrigger } from "../../components/delete-trigger";
+import { DuplicateTrigger } from "../../components/duplicate-trigger";
 import { LoadError } from "../../components/load-error";
 import { Loading } from "../../components/loading";
 import { Overlay } from "../../components/overlay";
@@ -29,9 +30,9 @@ import {
   getPayment,
   getReceipt,
   getReceiptPreview,
-  getService,
 } from "./api";
 import { paymentDefault, tipDefault } from "./form";
+import { duplicateOf, isCopy, settleCopy } from "./operations/copy";
 import { derivePayment } from "./operations/derive";
 import type { OperationForm } from "./operations/form-context";
 import {
@@ -42,6 +43,7 @@ import {
   isDelete,
   submitLabel,
 } from "./operations/labels";
+import { loadOperation } from "./operations/load";
 import { prepareOperation } from "./operations/prepare";
 import {
   renderActionOperation,
@@ -188,75 +190,7 @@ export function ClientsWorkspace({
     }
     setLoading(true);
     try {
-      let loaded = next;
-      if (next.kind === "contact" && next.client)
-        loaded = { ...next, client: await getClient(ledgerId, next.client.id) };
-      else if (next.kind === "service")
-        loaded = {
-          ...next,
-          client: await getClient(ledgerId, next.client.id),
-          ...(next.service
-            ? { service: await getService(ledgerId, next.service.id) }
-            : {}),
-        };
-      else if (next.kind === "receipt")
-        loaded = {
-          ...next,
-          client: await getClient(ledgerId, next.client.id),
-          ...(next.receipt || next.receiptId
-            ? {
-                receipt: await getReceipt(
-                  ledgerId,
-                  (next.receipt?.id ?? next.receiptId) as string,
-                ),
-              }
-            : {}),
-        };
-      else if (next.kind === "payment") {
-        const service = await getService(ledgerId, next.service.id);
-        loaded = {
-          ...next,
-          service,
-          client: await getClient(ledgerId, service.contactId),
-          ...(next.payment
-            ? {
-                payment: await getPayment(
-                  ledgerId,
-                  service.id,
-                  next.payment.id,
-                ),
-              }
-            : {}),
-        };
-      } else if (next.kind === "action") {
-        loaded = {
-          ...next,
-          ...(next.client
-            ? { client: await getClient(ledgerId, next.client.id) }
-            : {}),
-          ...(next.service
-            ? { service: await getService(ledgerId, next.service.id) }
-            : {}),
-          ...(next.receipt || next.receiptId
-            ? {
-                receipt: await getReceipt(
-                  ledgerId,
-                  (next.receipt?.id ?? next.receiptId) as string,
-                ),
-              }
-            : {}),
-          ...(next.payment
-            ? {
-                payment: await getPayment(
-                  ledgerId,
-                  next.payment.receivableId,
-                  next.payment.id,
-                ),
-              }
-            : {}),
-        };
-        if (loaded.payment) loaded.service = loaded.payment.receivable;
-      }
+      const loaded = await loadOperation(ledgerId, next);
       const fields = fieldsFor(loaded);
       if (loaded.kind === "payment" || loaded.kind === "receipt") {
         const [freshAccounts, freshCategories] = await Promise.all([
@@ -272,7 +206,14 @@ export function ClientsWorkspace({
           queryKeys.categories(ledgerId),
           freshCategories,
         );
-        if (!(loaded.kind === "payment" ? loaded.payment : loaded.receipt)) {
+        if (isCopy(loaded))
+          Object.assign(
+            fields,
+            settleCopy(fields, freshAccounts, freshCategories),
+          );
+        else if (
+          !(loaded.kind === "payment" ? loaded.payment : loaded.receipt)
+        ) {
           fields.accountId = freshAccounts.find((a) => !a.archivedAt)?.id ?? "";
           fields.categoryId = paymentDefault(
             freshCategories,
@@ -439,6 +380,7 @@ export function ClientsWorkspace({
             receiptId: op.receipt.id,
           }
         : null;
+  const copyOp = duplicateOf(op);
   const footer =
     loading || !op ? undefined : uncertain ? (
       <button
@@ -464,8 +406,21 @@ export function ClientsWorkspace({
           <DeleteTrigger
             id="delete-client-item"
             label={names[deleteOp.action]}
+            text="Delete"
             disabled={busy}
             onClick={() => setConfirmDelete(true)}
+          />
+        )}
+        {copyOp && (
+          <DuplicateTrigger
+            id="duplicate-client-item"
+            label={
+              copyOp.kind === "receipt"
+                ? "Duplicate receipt"
+                : "Duplicate payment"
+            }
+            disabled={busy || blocked}
+            onClick={() => void begin(copyOp, trigger)}
           />
         )}
         <button

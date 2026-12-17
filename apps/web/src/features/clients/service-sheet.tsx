@@ -9,6 +9,7 @@ import {
 import { useInfiniteQuery } from "@tanstack/react-query";
 import {
   CircleAlert,
+  Copy,
   HandCoins,
   Pencil,
   RefreshCw,
@@ -301,6 +302,19 @@ export function ServiceSheet({
                 onPick={pick(() =>
                   workspace?.open(
                     { kind: "service", service: s, client },
+                    trigger,
+                  ),
+                )}
+              />
+            )}
+            {client && !client.archivedAt && (
+              <ActionRow
+                icon={<Copy size={20} aria-hidden="true" />}
+                title="Duplicate service"
+                disabled={blocked}
+                onPick={pick(() =>
+                  workspace?.open(
+                    { kind: "service", client, from: s },
                     trigger,
                   ),
                 )}
