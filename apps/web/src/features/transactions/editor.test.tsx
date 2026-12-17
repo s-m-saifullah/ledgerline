@@ -329,6 +329,9 @@ it("has no Duplicate for a viewer, without a handler, or for what belongs to a t
   cleanup();
   view({ onDuplicate: vi.fn() }, { receivablePaymentId: newId() });
   none();
+  cleanup();
+  view({ onDuplicate: vi.fn() }, { receivableId: newId() });
+  none();
 });
 it("has no Duplicate while a save needs a retry or the details need a reload", async () => {
   vi.stubGlobal(
@@ -349,4 +352,37 @@ it("has no Duplicate while a save needs a retry or the details need a reload", a
   expect(
     screen.queryByRole("button", { name: "Duplicate transaction" }),
   ).not.toBeInTheDocument();
+});
+it("duplicates the reloaded transaction after a conflict, not the one first opened", async () => {
+  const onDuplicate = vi.fn();
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        json({ title: "Conflict", detail: "Changed", errors: [] }, 409),
+      )
+      .mockResolvedValueOnce(json({ ...row, version: 3, payee: "Fresh" }))
+      .mockResolvedValueOnce(json({ marker: "m" })),
+  );
+  render(
+    <QueryClientProvider client={client()}>
+      <TransactionEditor {...props} onDuplicate={onDuplicate} />
+    </QueryClientProvider>,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Reload latest details" }),
+  );
+  await waitFor(() =>
+    expect(screen.getByLabelText("Payee")).toHaveValue("Fresh"),
+  );
+  await userEvent.click(
+    screen.getByRole("button", { name: "Duplicate transaction" }),
+  );
+  expect(onDuplicate).toHaveBeenCalledTimes(1);
+  expect(onDuplicate.mock.calls[0]?.[0]).toMatchObject({
+    version: 3,
+    payee: "Fresh",
+  });
 });
