@@ -30,6 +30,7 @@ import app.ledgerline.api.SyncResponse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -101,6 +102,7 @@ class CurrenciesViewModelTest {
                         syncRate(13, "GBP", "2026-11-10", "1.2658", deletedAt = Stamp),
                         syncRate(14, "EUR", "2026-11-12", "9.9999", deletedAt = Stamp),
                         syncRate(15, "CHF", "2026-11-10", "1.1000"),
+                        syncRate(16, "EUR", "2026-11-10", "7.7000", deletedAt = Stamp),
                     ),
                 ).toRows(Ledger),
                 "c0", Stamp,
@@ -146,6 +148,12 @@ class CurrenciesViewModelTest {
         assertEquals("manual", items[0].latest?.source)
         assertNull(items[1].latest)
         assertTrue(harness.recorded.isEmpty())
+    }
+
+    @Test
+    fun aRemovedRateOfTheNewestDayIsNotReadAsTheNewestRate() {
+        val newest = runBlocking { harness.database.reads().newestRates(Ledger).first() }
+        assertEquals(listOf("CHF" to "1.1000", "EUR" to "1.1217"), newest.map { it.code to it.rate }.sortedBy { it.first })
     }
 
     @Test
@@ -362,6 +370,30 @@ class CurrenciesViewModelTest {
         val pins = harness.recorded.filter { it.target == CurrenciesRoute }
         assertEquals(2, pins.size)
         assertNotEquals(pins[0].idempotencyKey, pins[1].idempotencyKey)
+    }
+
+    @Test
+    fun aSheetClosedAndOpenedAgainDoesNotReplayTheKeyOfTheFailedTry() {
+        harness.route(CurrenciesRoute) { harness.json(500, "{}") }
+        add("JPY")
+        finished()
+        viewModel.closeForm()
+        add("JPY")
+        finished()
+        val keys = harness.recorded.map { it.idempotencyKey }
+        assertEquals(2, keys.size)
+        assertNotEquals(keys[0], keys[1])
+    }
+
+    @Test
+    fun aNewSheetOpenedOverAFailedTryHasNoProblemInIt() {
+        harness.route(CurrenciesRoute) { harness.json(500, "{}") }
+        add("JPY")
+        finished()
+        assertEquals(WriteError.Failed, viewModel.view.value.error)
+        viewModel.startAdd()
+        assertNull(viewModel.view.value.error)
+        assertEquals(AddCurrencyForm(), viewModel.view.value.form)
     }
 
     @Test

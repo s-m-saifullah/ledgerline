@@ -54,7 +54,7 @@ fun rateLine(item: CurrencyItem, base: String): String? = item.latest?.let { rat
  * deutsche mark), minus [taken], by name: "Euro (EUR)". The web offers the browser's list the same way.
  */
 fun addableCurrencies(taken: Collection<String>): List<Choice> = inUse
-    .filter { it.currencyCode !in taken && it.defaultFractionDigits >= 0 }
+    .filter { it.currencyCode !in taken }
     .map { Choice(it.currencyCode, "${currencyName(it.currencyCode)} (${it.currencyCode})") }
     .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
 
