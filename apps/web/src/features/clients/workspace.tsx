@@ -29,7 +29,6 @@ import {
   getPayment,
   getReceipt,
   getReceiptPreview,
-  getService,
 } from "./api";
 import { paymentDefault, tipDefault } from "./form";
 import { derivePayment } from "./operations/derive";
@@ -42,6 +41,7 @@ import {
   isDelete,
   submitLabel,
 } from "./operations/labels";
+import { loadOperation } from "./operations/load";
 import { prepareOperation } from "./operations/prepare";
 import {
   renderActionOperation,
@@ -188,75 +188,7 @@ export function ClientsWorkspace({
     }
     setLoading(true);
     try {
-      let loaded = next;
-      if (next.kind === "contact" && next.client)
-        loaded = { ...next, client: await getClient(ledgerId, next.client.id) };
-      else if (next.kind === "service")
-        loaded = {
-          ...next,
-          client: await getClient(ledgerId, next.client.id),
-          ...(next.service
-            ? { service: await getService(ledgerId, next.service.id) }
-            : {}),
-        };
-      else if (next.kind === "receipt")
-        loaded = {
-          ...next,
-          client: await getClient(ledgerId, next.client.id),
-          ...(next.receipt || next.receiptId
-            ? {
-                receipt: await getReceipt(
-                  ledgerId,
-                  (next.receipt?.id ?? next.receiptId) as string,
-                ),
-              }
-            : {}),
-        };
-      else if (next.kind === "payment") {
-        const service = await getService(ledgerId, next.service.id);
-        loaded = {
-          ...next,
-          service,
-          client: await getClient(ledgerId, service.contactId),
-          ...(next.payment
-            ? {
-                payment: await getPayment(
-                  ledgerId,
-                  service.id,
-                  next.payment.id,
-                ),
-              }
-            : {}),
-        };
-      } else if (next.kind === "action") {
-        loaded = {
-          ...next,
-          ...(next.client
-            ? { client: await getClient(ledgerId, next.client.id) }
-            : {}),
-          ...(next.service
-            ? { service: await getService(ledgerId, next.service.id) }
-            : {}),
-          ...(next.receipt || next.receiptId
-            ? {
-                receipt: await getReceipt(
-                  ledgerId,
-                  (next.receipt?.id ?? next.receiptId) as string,
-                ),
-              }
-            : {}),
-          ...(next.payment
-            ? {
-                payment: await getPayment(
-                  ledgerId,
-                  next.payment.receivableId,
-                  next.payment.id,
-                ),
-              }
-            : {}),
-        };
-        if (loaded.payment) loaded.service = loaded.payment.receivable;
-      }
+      const loaded = await loadOperation(ledgerId, next);
       const fields = fieldsFor(loaded);
       if (loaded.kind === "payment" || loaded.kind === "receipt") {
         const [freshAccounts, freshCategories] = await Promise.all([
