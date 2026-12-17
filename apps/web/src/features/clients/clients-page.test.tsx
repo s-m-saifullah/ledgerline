@@ -900,6 +900,17 @@ describe("a client's services", () => {
     );
   });
 
+  it("holds the copy row while another action is open", async () => {
+    workspace.blocked = true;
+    mountSam();
+    fireEvent.click(await screen.findByText("Website work"));
+    const sheet = await screen.findByRole("dialog", { name: "Website work" });
+    const row = within(sheet)
+      .getByText("Duplicate service")
+      .closest("button") as HTMLButtonElement;
+    expect(row.disabled).toBe(true);
+  });
+
   it("offers no copy of a service of an archived client", async () => {
     const gone = owing("Gone", 100, { archivedAt: stamp });
     const old = serviceOf(gone, "Old job");

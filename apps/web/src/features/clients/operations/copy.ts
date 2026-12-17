@@ -33,20 +33,15 @@ export function settleCopy(
 
 /**
  * The copy the footer of a payment or receipt correction offers, or null: a payment only while its service
- * still has something outstanding (as Record payment is), a receipt only while the client owes something.
+ * still has something outstanding (as Record payment is; a written-off service has nothing), a receipt only
+ * while the client owes something. The client is read again when the copy opens.
  */
 export function duplicateOf(
   op: ClientOperation | null,
 ): ClientOperation | null {
   if (op?.kind === "payment" && op.payment)
-    return op.service.outstanding.amount > 0 &&
-      op.service.status !== "writtenOff"
-      ? {
-          kind: "payment",
-          service: op.service,
-          ...(op.client ? { client: op.client } : {}),
-          from: op.payment,
-        }
+    return op.service.outstanding.amount > 0
+      ? { kind: "payment", service: op.service, from: op.payment }
       : null;
   if (op?.kind === "receipt" && op.receipt)
     return op.client.openBalances.length > 0

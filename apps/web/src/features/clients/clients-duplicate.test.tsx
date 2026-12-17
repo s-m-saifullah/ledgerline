@@ -155,12 +155,16 @@ type World = {
   categories?: Category[];
   /** What a save answers with. */
   created?: unknown;
+  /** A save that never answers, to look at the sheet while it works. */
+  hangWrites?: boolean;
 };
 function server(world: World) {
   const contact = world.contact ?? person;
   const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
     const url = String(input);
     const method = init?.method ?? "GET";
+    if (method !== "GET" && world.hangWrites)
+      return new Promise<Response>(() => {});
     if (method === "POST") return json(world.created, 201);
     const page = (items: unknown[]) => json({ items, nextCursor: null });
     if (url.includes("/accounts?")) return page(world.accounts ?? [checking]);
@@ -217,27 +221,25 @@ function Opener({ op }: { op: ClientOperation }) {
     </button>
   );
 }
-function mount(op: ClientOperation, writable = true) {
-  return render(
-    <QueryClientProvider
-      client={
-        new QueryClient({ defaultOptions: { queries: { retry: false } } })
-      }
+const tree = (op: ClientOperation, writable = true, blocked = false) => (
+  <QueryClientProvider
+    client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+  >
+    <ClientsWorkspace
+      ledgerId={ledgerId}
+      actorId={actorId}
+      writable={writable}
+      blocked={blocked}
+      onLock={vi.fn()}
+      linkedTransaction={null}
+      onLinkedOpened={vi.fn()}
     >
-      <ClientsWorkspace
-        ledgerId={ledgerId}
-        actorId={actorId}
-        writable={writable}
-        blocked={false}
-        onLock={vi.fn()}
-        linkedTransaction={null}
-        onLinkedOpened={vi.fn()}
-      >
-        <Opener op={op} />
-      </ClientsWorkspace>
-    </QueryClientProvider>,
-  );
-}
+      <Opener op={op} />
+    </ClientsWorkspace>
+  </QueryClientProvider>
+);
+const mount = (op: ClientOperation, writable = true) =>
+  render(tree(op, writable));
 const open = async () => userEvent.click(screen.getByText("Open it"));
 afterEach(() => {
   cleanup();
@@ -528,5 +530,148 @@ describe("Duplicate a receipt", () => {
     await open();
     await screen.findByRole("dialog", { name: "Edit receipt" });
     none();
+  });
+});
+
+describe("what a copy reads again, and what an ordinary payment keeps", () => {
+  const svc = service();
+  const other = account("Savings");
+  const saved = payment(svc);
+  it("a service copy is made from the latest saved service, not the one the list held", async () => {
+    server({ services: [svc] });
+    mount({
+      kind: "service",
+      client: person,
+      from: { ...svc, description: "Old name" },
+    });
+    await open();
+    const sheet = await screen.findByRole("dialog", {
+      name: "Duplicate service",
+    });
+    expect(await within(sheet).findByLabelText("Description")).toHaveValue(
+      "Website work",
+    );
+  });
+
+  it("a payment copy is made from the latest saved payment", async () => {
+    server({
+      services: [svc],
+      payments: [saved],
+      accounts: [checking, other],
+    });
+    mount({
+      kind: "payment",
+      service: svc,
+      client: person,
+      from: payment(svc, {
+        id: saved.id,
+        transaction: leg({ accountId: other.id }),
+      }),
+    });
+    await open();
+    const sheet = await screen.findByRole("dialog", {
+      name: "Duplicate payment",
+    });
+    await within(sheet).findByLabelText("Payment amount (USD)");
+    expect(within(sheet).getByLabelText("Receiving account")).toHaveValue(
+      checking.id,
+    );
+  });
+
+  it("a receipt copy is made from the latest saved receipt", async () => {
+    const first = service({ description: "Logo" });
+    const pay = payment(first);
+    const receipt: Receipt = {
+      id: newId(),
+      contactId: person.id,
+      amount: usd(18000),
+      payments: [pay],
+    };
+    server({
+      services: [first],
+      receipts: [receipt],
+      accounts: [checking, other],
+    });
+    mount({
+      kind: "receipt",
+      client: person,
+      from: {
+        ...receipt,
+        payments: [{ ...pay, transaction: leg({ accountId: other.id }) }],
+      },
+    });
+    await open();
+    const sheet = await screen.findByRole("dialog", {
+      name: "Duplicate receipt",
+    });
+    await within(sheet).findByLabelText("Payment amount (USD)");
+    expect(within(sheet).getByLabelText("Receiving account")).toHaveValue(
+      checking.id,
+    );
+  });
+
+  it("an ordinary new payment still starts with the first account, the Services category and what is outstanding", async () => {
+    server({ services: [svc], accounts: [checking, other] });
+    mount({ kind: "payment", service: svc, client: person });
+    await open();
+    const sheet = await screen.findByRole("dialog", { name: "Record payment" });
+    expect(
+      await within(sheet).findByLabelText("Payment amount (USD)"),
+    ).toHaveValue("120.00");
+    expect(within(sheet).getByLabelText("Receiving account")).toHaveValue(
+      checking.id,
+    );
+    expect(
+      within(sheet).getByLabelText("Category for the payment"),
+    ).toHaveValue("Services");
+  });
+
+  it("an ordinary payment from a client starts with the first account and the Services category too", async () => {
+    const first = service({ description: "Logo" });
+    server({ services: [first], accounts: [checking, other] });
+    mount({ kind: "receipt", client: person });
+    await open();
+    const sheet = await screen.findByRole("dialog", {
+      name: "Record payment from Sam",
+    });
+    await within(sheet).findByLabelText("Payment amount (USD)");
+    expect(within(sheet).getByLabelText("Receiving account")).toHaveValue(
+      checking.id,
+    );
+    expect(
+      within(sheet).getByLabelText("Category for the payment"),
+    ).toHaveValue("Services");
+  });
+
+  it("Duplicate waits while a save is on its way", async () => {
+    server({ services: [svc], payments: [saved], hangWrites: true });
+    mount({ kind: "payment", service: svc, client: person, payment: saved });
+    await open();
+    const copy = await screen.findByRole("button", {
+      name: "Duplicate payment",
+    });
+    expect(copy).toBeEnabled();
+    await userEvent.click(screen.getByRole("button", { name: "Save payment" }));
+    await waitFor(() => expect(copy).toBeDisabled());
+  });
+
+  it("Duplicate waits while another action holds the page", async () => {
+    server({ services: [svc], payments: [saved] });
+    const op: ClientOperation = {
+      kind: "payment",
+      service: svc,
+      client: person,
+      payment: saved,
+    };
+    const view = render(tree(op));
+    await open();
+    const copy = await screen.findByRole("button", {
+      name: "Duplicate payment",
+    });
+    expect(copy).toBeEnabled();
+    view.rerender(tree(op, true, true));
+    expect(
+      screen.getByRole("button", { name: "Duplicate payment" }),
+    ).toBeDisabled();
   });
 });
