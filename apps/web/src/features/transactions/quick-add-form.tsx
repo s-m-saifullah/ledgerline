@@ -38,10 +38,13 @@ export function QuickAddForm({
   returnFocusId = "add-transaction",
   startKind = "expense",
   onTypeChange,
+  template,
 }: {
   /** The kind the form opens on: Add remembers it when the pill moves to Transfer and back. */
   startKind?: "expense" | "income";
   onTypeChange?: ((type: EntryType) => void) | undefined;
+  /** The values of a transaction being duplicated (ADR 0058); the sheet opens filled with them. */
+  template?: TransactionFormValues | undefined;
   returnFocusId?: string | undefined;
   actorId: string;
   ledgerId: string;
@@ -68,7 +71,7 @@ export function QuickAddForm({
   });
   const form = useForm<TransactionFormValues>({
     resolver: zodResolver(transactionFormSchema),
-    defaultValues: defaults(),
+    defaultValues: template ?? defaults(),
   });
   const { watch, reset, setError: fieldError, handleSubmit } = form;
   const kind = watch("kind");
@@ -87,6 +90,12 @@ export function QuickAddForm({
   const frozen = fieldsFrozen || categoryUncertain;
   const activeAccounts = accounts.filter((row) => !row.archivedAt);
   const choices = categoryOptions(categories, kind, "");
+  useEffect(() => {
+    // A copy arrives on the sheet that is already mounted: fill it, and keep what an unconfirmed save holds.
+    if (!open || !template || attempt.current || inFlight.current) return;
+    reset(template);
+    setError("");
+  }, [open, template, reset]);
   useEffect(() => {
     // Keep every original payload intact across close/resume while its outcome is unknown.
     if (!open && !attempt.current && !inFlight.current && !categoryUncertain) {
@@ -156,7 +165,7 @@ export function QuickAddForm({
   return (
     <Overlay
       open={open}
-      title="Add transaction"
+      title={template ? "Duplicate transaction" : "Add transaction"}
       description="Amount, category, save."
       busy={busy}
       onDismiss={onDismiss}

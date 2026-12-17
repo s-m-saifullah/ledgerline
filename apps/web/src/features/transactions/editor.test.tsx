@@ -264,3 +264,89 @@ it("sends a new rate only when it is set by hand", async () => {
   await waitFor(() => expect(props.onSaved).toHaveBeenCalled());
   expect(patched(fetchMock).fxRate).toBe("0.8");
 });
+
+it("offers Duplicate beside Delete and hands the saved transaction to onDuplicate", async () => {
+  const onDuplicate = vi.fn();
+  render(
+    <QueryClientProvider client={client()}>
+      <TransactionEditor {...props} onDuplicate={onDuplicate} />
+    </QueryClientProvider>,
+  );
+  await userEvent.click(
+    screen.getByRole("button", { name: "Duplicate transaction" }),
+  );
+  expect(onDuplicate).toHaveBeenCalledTimes(1);
+  expect(onDuplicate).toHaveBeenCalledWith(row);
+  expect(props.onSaved).not.toHaveBeenCalled();
+  expect(props.onDeleted).not.toHaveBeenCalled();
+});
+it("duplicates the saved transaction, not what was typed in the form", async () => {
+  const onDuplicate = vi.fn();
+  render(
+    <QueryClientProvider client={client()}>
+      <TransactionEditor {...props} onDuplicate={onDuplicate} />
+    </QueryClientProvider>,
+  );
+  await userEvent.clear(screen.getByLabelText("Payee"));
+  await userEvent.type(screen.getByLabelText("Payee"), "Typed");
+  await userEvent.click(
+    screen.getByRole("button", { name: "Duplicate transaction" }),
+  );
+  expect(onDuplicate.mock.calls[0]?.[0].payee).toBe("Shop");
+});
+it("has no Duplicate for a viewer, without a handler, or for what belongs to a transfer or a payment", () => {
+  const view = (extra: object, rowOver: Partial<Transaction> = {}) =>
+    render(
+      <QueryClientProvider client={client()}>
+        <TransactionEditor
+          {...props}
+          transaction={{ ...row, ...rowOver }}
+          {...extra}
+        />
+      </QueryClientProvider>,
+    );
+  const none = () =>
+    expect(
+      screen.queryByRole("button", { name: "Duplicate transaction" }),
+    ).not.toBeInTheDocument();
+  view({ writable: false, onDuplicate: vi.fn() });
+  none();
+  cleanup();
+  view({});
+  none();
+  cleanup();
+  view({ onDuplicate: vi.fn() }, { feeTransferId: newId() });
+  none();
+  cleanup();
+  view({ onDuplicate: vi.fn() }, { relatedTransferId: newId() });
+  none();
+  cleanup();
+  view({ onDuplicate: vi.fn() }, { tipPaymentId: newId() });
+  none();
+  cleanup();
+  view({ onDuplicate: vi.fn() }, { transferId: newId() });
+  none();
+  cleanup();
+  view({ onDuplicate: vi.fn() }, { receivablePaymentId: newId() });
+  none();
+});
+it("has no Duplicate while a save needs a retry or the details need a reload", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        json({ title: "Conflict", detail: "Changed", errors: [] }, 409),
+      ),
+  );
+  render(
+    <QueryClientProvider client={client()}>
+      <TransactionEditor {...props} onDuplicate={vi.fn()} />
+    </QueryClientProvider>,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await screen.findByRole("button", { name: "Reload latest details" });
+  expect(
+    screen.queryByRole("button", { name: "Duplicate transaction" }),
+  ).not.toBeInTheDocument();
+});

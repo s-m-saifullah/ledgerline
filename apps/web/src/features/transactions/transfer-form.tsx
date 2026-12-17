@@ -11,6 +11,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { DeleteTrigger } from "../../components/delete-trigger";
+import { DuplicateTrigger } from "../../components/duplicate-trigger";
 import { Overlay } from "../../components/overlay";
 import { ReadOnlyNote } from "../../components/read-only-note";
 import { amountMinor } from "../../lib/amount-input";
@@ -22,6 +23,7 @@ import { PrivacyContext } from "../../lib/preferences";
 import { prepareTransactionUndo } from "./api";
 import { rememberAccount } from "./form";
 import { buildTransferBody } from "./transfer/build-body";
+import { TransferDeleteQuestion } from "./transfer/delete-question";
 import {
   renderAccountsAndWhen,
   renderAmountFields,
@@ -44,9 +46,11 @@ export function TransferForm({
   onDismiss,
   onSaved,
   onDeleted,
+  onDuplicate,
   onLock,
   returnFocusId = "add-transaction",
   typeControl,
+  template,
 }: {
   actorId?: string;
   ledgerId: string;
@@ -60,10 +64,14 @@ export function TransferForm({
   onDismiss: () => void;
   onSaved: (row: Transaction, info?: { bonus: boolean; fee: boolean }) => void;
   onDeleted?: (row: Transaction) => void;
+  /** Duplicate: starts a new transfer from this one as it is saved (ADR 0058). Edit only. */
+  onDuplicate?: ((row: Transfer) => void) | undefined;
   onLock: (locked: boolean) => void;
   returnFocusId?: string;
   /** Add only: the type pill, with Transfer chosen. */
   typeControl?: React.ReactNode;
+  /** Add only: the values of a transfer being duplicated (ADR 0058); the sheet opens filled with them. */
+  template?: Values | undefined;
 }) {
   const client = useQueryClient();
   const privateMode = useContext(PrivacyContext);
@@ -77,6 +85,8 @@ export function TransferForm({
     inFlight = useRef(false);
   const operation = useRef<"save" | "delete">("save");
   const schema = useMemo(() => makeSchema(accounts), [accounts]);
+  // A copy starts from the original's accounts, so the account defaults must not overwrite its fee and bonus.
+  const copy = transfer ? undefined : template;
   const {
     register,
     reset,
@@ -88,7 +98,7 @@ export function TransferForm({
     formState: { errors, isSubmitted },
   } = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: defaults(transfer, accounts, actorId, ledgerId),
+    defaultValues: copy ?? defaults(transfer, accounts, actorId, ledgerId),
   });
   const currencyOf = (id: string) =>
     accounts.find((row) => row.id === id)?.currency ?? "USD";
@@ -107,7 +117,7 @@ export function TransferForm({
     toCurrency,
   );
   const bonusEdited = useRef(false);
-  const lastTo = useRef<string | undefined>(undefined);
+  const lastTo = useRef(copy?.toAccountId || undefined);
   const hasBonus = !!baseline?.bonus && !baseline.bonus.deletedAt;
   const [alsoDeleteBonus, setAlsoDeleteBonus] = useState(true);
   useEffect(() => {
@@ -135,7 +145,7 @@ export function TransferForm({
   const fromAccount = accounts.find((row) => row.id === watch("fromAccountId"));
   const fromId = fromAccount?.id;
   const feeEdited = useRef(false);
-  const lastFrom = useRef<string | undefined>(undefined);
+  const lastFrom = useRef(copy?.fromAccountId || undefined);
   const hasFee = !!baseline?.fee && !baseline.fee.deletedAt;
   const [alsoDeleteFee, setAlsoDeleteFee] = useState(true);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -170,14 +180,18 @@ export function TransferForm({
     if (open && uncertain) document.getElementById("retry-transfer")?.focus();
   }, [open, uncertain]);
   useEffect(() => {
-    if (!open && !baseline && !attempt.current && !inFlight.current) {
-      reset(defaults(undefined, accounts, actorId, ledgerId));
-      lastTo.current = undefined;
-      lastFrom.current = undefined;
-      setMoreOpen(false);
-      setError("");
-    }
-  }, [open, baseline, accounts, actorId, ledgerId, reset]);
+    // Open with a copy: fill the sheet from it. Closed: back to a blank one. Either way an unconfirmed save keeps its values.
+    if (baseline || attempt.current || inFlight.current || (open && !template))
+      return;
+    const fill = open ? template : undefined;
+    reset(fill ?? defaults(undefined, accounts, actorId, ledgerId));
+    lastTo.current = fill?.toAccountId || undefined;
+    lastFrom.current = fill?.fromAccountId || undefined;
+    feeEdited.current = false;
+    bonusEdited.current = false;
+    setMoreOpen(false);
+    setError("");
+  }, [open, template, baseline, accounts, actorId, ledgerId, reset]);
   const execute = async (mode: "save" | "delete", values?: Values) => {
     if (inFlight.current || !writable || blocked || conflict) return;
     if (!attempt.current) {
@@ -316,7 +330,9 @@ export function TransferForm({
             ? writable
               ? "Edit transfer"
               : "Transfer details"
-            : "Add transaction"
+            : template
+              ? "Duplicate transfer"
+              : "Add transaction"
         }
         description="Move money between accounts. Both balances change together; this does not count as income or spending."
         busy={busy}
@@ -354,6 +370,14 @@ export function TransferForm({
                     label="Delete transfer"
                     disabled={busy}
                     onClick={() => setConfirmDelete(true)}
+                  />
+                )}
+                {baseline && onDuplicate && (
+                  <DuplicateTrigger
+                    id="duplicate-transfer"
+                    label="Duplicate transfer"
+                    disabled={busy}
+                    onClick={() => onDuplicate(baseline)}
                   />
                 )}
                 <button
@@ -413,50 +437,23 @@ export function TransferForm({
           )}
         </form>
       </Overlay>
-      <Overlay
-        kind="question"
+      <TransferDeleteQuestion
         open={confirmDelete}
-        title="Delete this transfer?"
         busy={busy}
         onDismiss={() => setConfirmDelete(false)}
-        returnFocusId="delete-transfer"
-        fallbackFocusId="main-content"
-        footer={
-          <button
-            type="button"
-            className="ui-btn ui-btn-danger-filled"
-            disabled={busy}
-            onClick={() => {
-              setConfirmDelete(false);
-              void execute("delete");
-            }}
-          >
-            Delete
-          </button>
+        onDelete={() => {
+          setConfirmDelete(false);
+          void execute("delete");
+        }}
+        bonus={
+          hasBonus
+            ? { checked: alsoDeleteBonus, onChange: setAlsoDeleteBonus }
+            : null
         }
-      >
-        <p>Both legs will be deleted. You can undo the deletion.</p>
-        {hasBonus && (
-          <label className="split-toggle">
-            <input
-              type="checkbox"
-              checked={alsoDeleteBonus}
-              onChange={(event) => setAlsoDeleteBonus(event.target.checked)}
-            />{" "}
-            Also delete its bonus transaction
-          </label>
-        )}
-        {hasFee && (
-          <label className="split-toggle">
-            <input
-              type="checkbox"
-              checked={alsoDeleteFee}
-              onChange={(event) => setAlsoDeleteFee(event.target.checked)}
-            />{" "}
-            Also delete its fee transaction
-          </label>
-        )}
-      </Overlay>
+        fee={
+          hasFee ? { checked: alsoDeleteFee, onChange: setAlsoDeleteFee } : null
+        }
+      />
     </>
   );
 }

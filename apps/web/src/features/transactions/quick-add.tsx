@@ -5,6 +5,7 @@ import { LoadingSheet } from "../../components/loading-sheet";
 import { Toast, toastDuration } from "../../components/toast";
 import { ApiError } from "../../lib/api";
 import { prepareTransactionUndo } from "./api";
+import type { DuplicateTemplate } from "./duplicate";
 import { type EntryType, TypePill } from "./entry-sheet";
 import { TransferForm } from "./transfer-form";
 import { useTransactionWorkspace } from "./workspace";
@@ -40,15 +41,44 @@ export function QuickAdd({
     if (next !== "transfer") setKind(next);
   };
   const workspace = useTransactionWorkspace();
+  // Duplicate opens this same sheet, filled from the saved row (ADR 0058): it counts as open and closes with it.
+  const duplicate = workspace?.duplicate ?? null;
+  const isOpen = open || !!duplicate;
+  const dismiss = () => {
+    workspace?.endDuplicate();
+    onDismiss();
+  };
+  // A copy starts on its own kind (an expense, an income or a transfer); the next Add goes back to the kind it had.
+  const [seen, setSeen] = useState<DuplicateTemplate | null>(null);
+  const [before, setBefore] = useState<{
+    type: EntryType;
+    kind: "expense" | "income";
+  } | null>(null);
+  if (duplicate !== seen) {
+    setSeen(duplicate);
+    if (duplicate) {
+      setBefore(before ?? { type, kind });
+      changeType(
+        duplicate.kind === "transfer" ? "transfer" : duplicate.values.kind,
+      );
+    } else if (before) {
+      setType(before.type);
+      setKind(before.kind);
+      setBefore(null);
+    }
+  }
+  const focusId = duplicate
+    ? `transaction-${duplicate.sourceId}`
+    : returnFocusId;
   const externalBlocked = workspace?.editorLocked ?? false;
   const setQuickAddLocked = workspace?.setQuickAddLocked;
   const client = useQueryClient();
   // The same answers Home and the shell have loaded, so the sheet opens ready.
   const accounts = useActiveAccounts(ledgerId, {
     ownOnly: true,
-    enabled: open,
+    enabled: isOpen,
   });
-  const categories = useCategories(ledgerId, open);
+  const categories = useCategories(ledgerId, isOpen);
   const [saved, setSaved] = useState<Transaction | null>(null);
   // A saved transfer that came with a bonus or fee entry: Undo removes them too.
   const [savedBonus, setSavedBonus] = useState(false);
@@ -119,12 +149,15 @@ export function QuickAdd({
           ledgerId={ledgerId}
           accounts={accounts.data}
           categories={categories.data}
-          open={open}
+          open={isOpen}
           writable={writable}
           blocked={undoBusy || undoUncertain || externalBlocked}
-          onDismiss={onDismiss}
+          onDismiss={dismiss}
           onLock={setFormLocked}
-          returnFocusId={returnFocusId}
+          returnFocusId={focusId}
+          template={
+            duplicate?.kind === "transfer" ? duplicate.values : undefined
+          }
           typeControl={
             <TypePill
               value="transfer"
@@ -143,22 +176,25 @@ export function QuickAdd({
             setUndoUncertain(false);
             undoAttempt.current = null;
             invalidate();
-            onDismiss();
+            dismiss();
           }}
         />
       ) : hasData ? (
         <QuickAddForm
           startKind={kind}
           onTypeChange={changeType}
-          returnFocusId={returnFocusId}
+          returnFocusId={focusId}
+          template={
+            duplicate?.kind === "transaction" ? duplicate.values : undefined
+          }
           actorId={actorId}
           ledgerId={ledgerId}
           accounts={accounts.data}
           categories={categories.data}
-          open={open}
+          open={isOpen}
           writable={writable}
           blocked={undoBusy || undoUncertain || externalBlocked}
-          onDismiss={onDismiss}
+          onDismiss={dismiss}
           onLock={setFormLocked}
           onRefresh={refreshed}
           onCategorySaved={(category) => {
@@ -179,20 +215,20 @@ export function QuickAdd({
             setUndoUncertain(false);
             undoAttempt.current = null;
             invalidate();
-            onDismiss();
+            dismiss();
           }}
         />
       ) : (
         <LoadingSheet
-          open={open}
+          open={isOpen}
           title="Add transaction"
           description="Record money coming in or going out."
           loadingText="Opening transaction…"
           failedText="Couldn't load accounts and categories."
           failed={accounts.isError || categories.isError}
           onRetry={() => void refreshed()}
-          onDismiss={onDismiss}
-          returnFocusId={returnFocusId}
+          onDismiss={dismiss}
+          returnFocusId={focusId}
         />
       )}
       {saved && (

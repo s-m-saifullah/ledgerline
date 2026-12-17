@@ -152,3 +152,65 @@ it("masks amount and permits read-only historical archived details", () => {
     screen.queryByRole("button", { name: "Delete transfer" }),
   ).not.toBeInTheDocument();
 });
+
+it("offers Duplicate beside Delete and hands the saved transfer to onDuplicate", async () => {
+  const onDuplicate = vi.fn();
+  render(
+    <QueryClientProvider client={client()}>
+      <TransferForm {...props} onDuplicate={onDuplicate} />
+    </QueryClientProvider>,
+  );
+  await userEvent.click(
+    screen.getByRole("button", { name: "Duplicate transfer" }),
+  );
+  expect(onDuplicate).toHaveBeenCalledTimes(1);
+  expect(onDuplicate).toHaveBeenCalledWith(row);
+  expect(props.onSaved).not.toHaveBeenCalled();
+  expect(props.onDeleted).not.toHaveBeenCalled();
+});
+it("has no Duplicate for a viewer, without a handler, or when adding a transfer", () => {
+  const none = () =>
+    expect(
+      screen.queryByRole("button", { name: "Duplicate transfer" }),
+    ).not.toBeInTheDocument();
+  render(
+    <QueryClientProvider client={client()}>
+      <TransferForm {...props} writable={false} onDuplicate={vi.fn()} />
+    </QueryClientProvider>,
+  );
+  none();
+  cleanup();
+  render(
+    <QueryClientProvider client={client()}>
+      <TransferForm {...props} />
+    </QueryClientProvider>,
+  );
+  none();
+  cleanup();
+  render(
+    <QueryClientProvider client={client()}>
+      <TransferForm {...props} transfer={undefined} onDuplicate={vi.fn()} />
+    </QueryClientProvider>,
+  );
+  none();
+});
+it("has no Duplicate while the details need a reload", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        json({ title: "Conflict", detail: "Changed", errors: [] }, 409),
+      ),
+  );
+  render(
+    <QueryClientProvider client={client()}>
+      <TransferForm {...props} onDuplicate={vi.fn()} />
+    </QueryClientProvider>,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await screen.findByRole("button", { name: "Reload latest details" });
+  expect(
+    screen.queryByRole("button", { name: "Duplicate transfer" }),
+  ).not.toBeInTheDocument();
+});

@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { DeleteTrigger } from "../../components/delete-trigger";
+import { DuplicateTrigger } from "../../components/duplicate-trigger";
 import { Overlay } from "../../components/overlay";
 import { ApiError } from "../../lib/api";
 import { invalidateLedger } from "../../lib/ledger-cache";
@@ -32,6 +33,7 @@ export function TransactionEditor({
   onDismiss,
   onSaved,
   onDeleted,
+  onDuplicate,
   onLock,
 }: {
   ledgerId: string;
@@ -43,6 +45,8 @@ export function TransactionEditor({
   onDismiss: () => void;
   onSaved: (row: Transaction) => void;
   onDeleted: (row: Transaction) => void;
+  /** Duplicate: starts a new transaction from this one as it is saved (ADR 0058). Not offered without it. */
+  onDuplicate?: ((row: Transaction) => void) | undefined;
   onLock: (locked: boolean) => void;
 }) {
   const client = useQueryClient();
@@ -69,6 +73,13 @@ export function TransactionEditor({
     !!baseline.feeTransferId ||
     !!baseline.relatedTransferId ||
     !!baseline.tipPaymentId;
+  // Only a plain transaction is copied: what belongs to a transfer, a payment or a client has its own screen.
+  const canDuplicate =
+    !!onDuplicate &&
+    canWrite &&
+    !linkedToTransfer &&
+    !baseline.receivablePaymentId &&
+    !baseline.receivableId;
   useEffect(() => {
     onLock(busy || uncertain || categoryUncertain);
   }, [busy, uncertain, categoryUncertain, onLock]);
@@ -194,6 +205,14 @@ export function TransactionEditor({
                   disabled={busy}
                   onClick={() => setConfirmDelete(true)}
                 />
+                {canDuplicate && (
+                  <DuplicateTrigger
+                    id="duplicate-transaction"
+                    label="Duplicate transaction"
+                    disabled={busy || categoryUncertain}
+                    onClick={() => onDuplicate?.(baseline)}
+                  />
+                )}
                 <button
                   type="submit"
                   form="edit-entry-form"
