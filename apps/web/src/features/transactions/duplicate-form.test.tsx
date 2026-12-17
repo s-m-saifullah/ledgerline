@@ -651,3 +651,30 @@ it("an error left on a closed transfer sheet is gone when it opens again", async
   );
   expect(screen.queryByText("Not allowed here.")).not.toBeInTheDocument();
 });
+
+it("a copy that arrives from another sending account keeps its fee over that account's usual one", async () => {
+  const usual = {
+    ...cash,
+    defaultFee: { amount: { amount: 100, currency: "USD" } },
+    feeCategoryId: fees.id,
+  } as Account;
+  const accounts = [bank, usual];
+  const view = render(
+    wrap(<TransferForm {...transferProps} accounts={accounts} open={false} />),
+  );
+  rerenderTransfer(
+    view,
+    true,
+    transferTemplate({
+      fromAccountId: usual.id,
+      toAccountId: bank.id,
+      feeText: "2.50",
+      feeCategoryId: fees.id,
+    }),
+    accounts,
+  );
+  await waitFor(() =>
+    expect(screen.getByLabelText("From account")).toHaveValue(usual.id),
+  );
+  expect(screen.getByLabelText("Fee (optional)")).toHaveValue("2.50");
+});
