@@ -36,6 +36,11 @@ updates:
       # Remove this entry then.
       - dependency-name: "androidx.compose:compose-bom"
         update-types: ["version-update:semver-minor"]
+      # Kotlin 2.5.0: Hilt 2.61's annotation processor reads Kotlin metadata only up to 2.4.0 and stops the build
+      # ("Provided Metadata instance has version 2.5.0, while maximum supported version is 2.4.0"). The version
+      # catalog holds `kotlin` at 2.4.21. Remove this entry when a Hilt release reads 2.5 metadata.
+      - dependency-name: "org.jetbrains.kotlin.*"
+        versions: ["2.5.x"]
     groups:
       gradle-minor-and-patch:
         update-types: ["minor", "patch"]
