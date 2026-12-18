@@ -454,6 +454,9 @@
     <string name="editor_title_new">Add transaction</string>
     <string name="editor_title_entry">Edit transaction</string>
     <string name="editor_title_transfer">Edit transfer</string>
+    <string name="editor_title_duplicate_entry">Duplicate transaction</string>
+    <string name="editor_title_duplicate_transfer">Duplicate transfer</string>
+    <string name="editor_duplicate">Duplicate</string>
     <string name="editor_title_fix">Correct and send again</string>
     <string name="editor_mode_expense">Expense</string>
     <string name="editor_mode_income">Income</string>

@@ -245,6 +245,14 @@ interface MirrorReads {
     @Query("SELECT COUNT(*) > 0 FROM transactions WHERE ledgerId = :ledgerId AND deletedAt IS NULL AND feeTransferId = :transferId")
     suspend fun transferHasFee(ledgerId: String, transferId: String): Boolean
 
+    /** The transfer's live bonus entry, which a copy of the transfer takes its amount and category from. */
+    @Query("SELECT * FROM transactions WHERE ledgerId = :ledgerId AND deletedAt IS NULL AND relatedTransferId = :transferId LIMIT 1")
+    suspend fun liveBonusOf(ledgerId: String, transferId: String): TransactionRow?
+
+    /** The transfer's live fee entry. */
+    @Query("SELECT * FROM transactions WHERE ledgerId = :ledgerId AND deletedAt IS NULL AND feeTransferId = :transferId LIMIT 1")
+    suspend fun liveFeeOf(ledgerId: String, transferId: String): TransactionRow?
+
     /** The live lines of the entries [ids], in the order the entry lists them. */
     @Query("SELECT * FROM transaction_splits WHERE ledgerId = :ledgerId AND deletedAt IS NULL AND transactionId IN (:ids) ORDER BY position, id")
     suspend fun liveSplits(ledgerId: String, ids: List<String>): List<SplitRow>

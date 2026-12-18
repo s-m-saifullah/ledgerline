@@ -22,6 +22,12 @@ sealed interface EditorTarget {
     data class Entry(val id: String) : EditorTarget
     data class Transfer(val transferId: String) : EditorTarget
 
+    /** A new entry filled in from a saved one (ADR 0058): the Add form, never an edit. */
+    data class DuplicateEntry(val id: String) : EditorTarget
+
+    /** A new transfer filled in from a saved one, with the fee and the bonus it still has. */
+    data class DuplicateTransfer(val transferId: String) : EditorTarget
+
     /** A change the server rejected, opened to correct and send again. */
     data class Fix(val outboxId: String) : EditorTarget
 
@@ -29,8 +35,13 @@ sealed interface EditorTarget {
         is New -> "new:${mode.name}"
         is Entry -> "entry:$id"
         is Transfer -> "transfer:$transferId"
+        is DuplicateEntry -> "copy-entry:$id"
+        is DuplicateTransfer -> "copy-transfer:$transferId"
         is Fix -> "fix:$outboxId"
     }
+
+    /** Whether saving makes a new record (an add or a copy) and not a change to a saved one. */
+    val creates: Boolean get() = this is New || this is DuplicateEntry || this is DuplicateTransfer
 
     companion object {
         fun decode(text: String): EditorTarget {
@@ -39,6 +50,8 @@ sealed interface EditorTarget {
                 "new" -> New(EntryMode.valueOf(value))
                 "entry" -> Entry(value)
                 "transfer" -> Transfer(value)
+                "copy-entry" -> DuplicateEntry(value)
+                "copy-transfer" -> DuplicateTransfer(value)
                 else -> Fix(value)
             }
         }
@@ -128,6 +141,8 @@ data class EditorForm(
     val bonusCategoryId: String? = null,
     val bonusFor: String? = null,
     val bonusEdited: Boolean = false,
+    /** A copy of a transfer shows the copied bonus until a valid amount arrives, then follows it like any new transfer. */
+    val bonusKept: Boolean = false,
     /** The fold with the fee and bonus categories; it opens by itself while one is needed and missing. */
     val extrasOpen: Boolean = false,
 )
@@ -175,6 +190,8 @@ data class EditorState(
     val tags: List<Choice>,
     val readOnly: ReadOnly? = null,
     val canDelete: Boolean = false,
+    /** A saved entry or transfer the phone can edit: the top bar offers Duplicate beside the trash. */
+    val canDuplicate: Boolean = false,
     val errors: Set<FormError> = emptySet(),
     val saving: Boolean = false,
     val done: Boolean = false,
