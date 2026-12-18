@@ -27,14 +27,19 @@ internal fun EditorForm.withTransferExtras(from: AccountRow?, to: AccountRow?): 
         next = next.copy(feeText = accountFeeText(from), feeCategoryId = from.feeCategoryId, feeFor = from.id)
     }
     if (to != null && to.id != bonusFor) {
-        next = next.copy(bonusOn = to.inboundBonusBps != null, bonusAmount = "", bonusCategoryId = to.bonusCategoryId, bonusFor = to.id, bonusEdited = false)
+        next = next.copy(bonusOn = to.inboundBonusBps != null, bonusAmount = "", bonusCategoryId = to.bonusCategoryId, bonusFor = to.id, bonusEdited = false, bonusKept = false)
     }
     val bps = to?.inboundBonusBps
     if (to != null && bps != null && !next.bonusEdited) {
         // What arrives is the amount received between two currencies, and the amount itself within one.
         val arrives = if (from != null && from.currency != to.currency) next.received else next.amount
         val minor = (parseAmount(arrives, to.currency) as? AmountInput.Valid)?.minor
-        next = next.copy(bonusAmount = if (minor != null) amountText(bonusFromBps(minor, bps), to.currency) else "")
+        // A copy of a transfer shows its copied bonus until an amount arrives; from then on the bonus follows it, as on any new transfer.
+        next = when {
+            minor != null -> next.copy(bonusAmount = amountText(bonusFromBps(minor, bps), to.currency), bonusKept = false)
+            next.bonusKept -> next
+            else -> next.copy(bonusAmount = "")
+        }
     }
     // The categories live in a fold; it opens whenever one of them is needed and missing, and stays open.
     return if (!next.extrasOpen && TransferExtras(next, from, to).needsCategory) next.copy(extrasOpen = true) else next

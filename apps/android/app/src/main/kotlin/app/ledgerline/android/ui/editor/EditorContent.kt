@@ -103,6 +103,8 @@ class EditorActions(
     val setNewCategoryName: (String) -> Unit,
     val createCategory: () -> Unit,
     val createTag: (String) -> Unit,
+    /** Opens the Add form filled in from the saved entry or transfer on screen (ADR 0058). */
+    val duplicate: () -> Unit = {},
 )
 
 /**
@@ -134,14 +136,26 @@ private fun ReadOnly.text() = when (this) {
 private fun EditorTopBar(title: String, state: EditorState?, actions: EditorActions) {
     var confirming by rememberSaveable { mutableStateOf(false) }
     val canDelete = state != null && state.canDelete && state.readOnly == null
+    // A saved entry or transfer can be copied into a new one (ADR 0058): the copy icon sits beside the trash.
+    val canDuplicate = state != null && state.canDuplicate && state.readOnly == null
     FormTopBar(
         title,
         actions.close,
-        action = if (canDelete) {
+        action = if (canDelete || canDuplicate) {
             {
-                val delete = stringResource(R.string.editor_delete)
-                IconButton(onClick = { confirming = true }, modifier = Modifier.size(TouchTarget).semantics { contentDescription = delete }) {
-                    Icon(painterResource(R.drawable.ic_trash), contentDescription = null, tint = LocalPalette.current.danger)
+                Row {
+                    if (canDuplicate) {
+                        val duplicate = stringResource(R.string.editor_duplicate)
+                        IconButton(onClick = actions.duplicate, modifier = Modifier.size(TouchTarget).semantics { contentDescription = duplicate }) {
+                            Icon(painterResource(R.drawable.ic_copy), contentDescription = null)
+                        }
+                    }
+                    if (canDelete) {
+                        val delete = stringResource(R.string.editor_delete)
+                        IconButton(onClick = { confirming = true }, modifier = Modifier.size(TouchTarget).semantics { contentDescription = delete }) {
+                            Icon(painterResource(R.drawable.ic_trash), contentDescription = null, tint = LocalPalette.current.danger)
+                        }
+                    }
                 }
             }
         } else {

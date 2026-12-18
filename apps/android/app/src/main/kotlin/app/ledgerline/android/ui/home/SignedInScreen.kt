@@ -129,7 +129,8 @@ fun SignedInScreen(
     editing?.let { opened ->
         // "<session>|<target>": every opening of the editor gets its own session.
         val (session, target) = opened.split("|", limit = 2)
-        EditorScreen(EditorTarget.decode(target), session, onClose = { editing = null })
+        // Duplicate swaps the open editor for a new one (its own session), filled in from the saved record.
+        EditorScreen(EditorTarget.decode(target), session, onClose = { editing = null }, onDuplicate = { editing = "${UUID.randomUUID()}|${it.encode()}" })
         return
     }
     val edit = { target: EditorTarget -> editing = "${UUID.randomUUID()}|${target.encode()}" }

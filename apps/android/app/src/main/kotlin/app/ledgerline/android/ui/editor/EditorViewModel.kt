@@ -8,6 +8,7 @@ import app.ledgerline.android.mirror.AccountRow
 import app.ledgerline.android.mirror.CategoryRow
 import app.ledgerline.android.mirror.MirrorDao
 import app.ledgerline.android.mirror.MirrorReads
+import app.ledgerline.android.mirror.TransactionRow
 import app.ledgerline.android.online.CategoryWrites
 import app.ledgerline.android.online.RateReads
 import app.ledgerline.android.online.TagWrites
@@ -141,7 +142,7 @@ class EditorViewModel @Inject constructor(
         loading = viewModelScope.launch {
             val loaded = load(target)
             val kept = restored?.takeIf { it.session == session && it.ledgerId == ledgerId && loaded.readOnly == null }
-            val shown = (if (kept != null) stateFor(kept.form, loaded.isNew, loaded.tags, loaded.readOnly, loaded.canDelete) else loaded).copy(session = session)
+            val shown = (if (kept != null) stateFor(kept.form, loaded.isNew, loaded.tags, loaded.readOnly, loaded.canDelete, loaded.canDuplicate) else loaded).copy(session = session)
             _state.value = shown
             followRate(shown)
         }
@@ -193,7 +194,7 @@ class EditorViewModel @Inject constructor(
                 val entry = view.current(ledger, entryIds = listOf(target.id))[target.id] ?: return gone()
                 if (entry.kind == "transfer" && entry.transferId != null) return load(EditorTarget.Transfer(entry.transferId).also { this.target = it })
                 current = entry
-                stateFor(entryForm(entry), isNew = false, tags = tagChoices(entry.tagIds), readOnly = entryReadOnly(entry), canDelete = true)
+                stateFor(entryForm(entry), isNew = false, tags = tagChoices(entry.tagIds), readOnly = entryReadOnly(entry), canDelete = true, canDuplicate = true)
             }
             is EditorTarget.Transfer -> {
                 val legs = view.current(ledger, transferIds = listOf(target.transferId)).values.filterNotNull()
@@ -204,7 +205,23 @@ class EditorViewModel @Inject constructor(
                 currentTo = to
                 transferHasBonus = reads.transferHasBonus(ledger, target.transferId)
                 transferHasFee = reads.transferHasFee(ledger, target.transferId)
-                stateFor(transferForm(from, to), isNew = false, tags = tagChoices(from.tagIds), readOnly = transferReadOnly(from, to), canDelete = true)
+                stateFor(transferForm(from, to), isNew = false, tags = tagChoices(from.tagIds), readOnly = transferReadOnly(from, to), canDelete = true, canDuplicate = true)
+            }
+            is EditorTarget.DuplicateEntry -> {
+                // A copy is of the saved record (with its pending changes), never of what was typed in an edit form. It is a new entry.
+                val entry = view.current(ledger, entryIds = listOf(target.id))[target.id] ?: return gone()
+                val form = duplicateEntryForm(entry, CopyContext(accounts, categories, tags, today))
+                stateFor(form, isNew = true, tags = tagChoices(form.tagIds), readOnly = entryReadOnly(entry))
+            }
+            is EditorTarget.DuplicateTransfer -> {
+                val legs = view.current(ledger, transferIds = listOf(target.transferId)).values.filterNotNull()
+                    .filter { it.transferId == target.transferId && it.kind == "transfer" }
+                val from = legs.find { it.amount < 0 } ?: return gone()
+                val to = legs.find { it.amount > 0 } ?: return gone()
+                // The fee and the bonus are entries of their own; the ones that are gone are not copied.
+                val extra = { row: TransactionRow? -> row?.let { CopiedExtra(it.amount, it.currency, it.categoryId) } }
+                val form = duplicateTransferForm(from, to, extra(reads.liveFeeOf(ledger, target.transferId)), extra(reads.liveBonusOf(ledger, target.transferId)), CopyContext(accounts, categories, tags, today))
+                stateFor(form, isNew = true, tags = tagChoices(form.tagIds), readOnly = transferReadOnly(from, to))
             }
             is EditorTarget.Fix -> {
                 val row = outbox.find(target.outboxId)?.takeIf { it.state == OutboxRow.Rejected && it.action != "delete" } ?: return gone()
@@ -257,7 +274,7 @@ class EditorViewModel @Inject constructor(
         if (form.accountId != before.accountId && form.toAccountId == form.accountId) form = form.copy(toAccountId = null)
         // A rate typed by hand belonged to the old accounts.
         if (form.accountId != before.accountId || form.toAccountId != before.toAccountId) form = form.copy(rateTyped = "")
-        val next = stateFor(form, now.isNew, now.tags, now.readOnly, now.canDelete).copy(errors = emptySet(), session = now.session)
+        val next = stateFor(form, now.isNew, now.tags, now.readOnly, now.canDelete, now.canDuplicate).copy(errors = emptySet(), session = now.session)
         _state.value = next
         followRate(next)
     }
@@ -407,6 +424,17 @@ class EditorViewModel @Inject constructor(
         }
     }
 
+    /** What Duplicate opens for the entry or transfer on screen: the Add form filled in from it, or null when it is not a saved one. */
+    fun duplicateTarget(): EditorTarget? {
+        val now = _state.value ?: return null
+        if (!now.canDuplicate) return null
+        return when (val t = target) {
+            is EditorTarget.Entry -> EditorTarget.DuplicateEntry(t.id)
+            is EditorTarget.Transfer -> EditorTarget.DuplicateTransfer(t.transferId)
+            else -> null
+        }
+    }
+
     fun delete() {
         val now = _state.value ?: return
         if (!now.canDelete || now.readOnly != null || now.saving) return
@@ -436,7 +464,7 @@ class EditorViewModel @Inject constructor(
 
     private suspend fun queue(form: EditorForm, account: AccountRow, currency: String, minor: Long, splits: List<SplitValues>?, cross: TransferCross?, extras: TransferExtras?, fix: OutboxRow?) {
         val isTransfer = form.mode == EntryMode.Transfer
-        val creating = target is EditorTarget.New || fix?.action == "create"
+        val creating = target.creates || fix?.action == "create"
         val payee = form.payee.trim().ifEmpty { null }
         val note = form.note.trim().ifEmpty { null }
         if (isTransfer) {
@@ -479,6 +507,7 @@ class EditorViewModel @Inject constructor(
         tags: List<Choice>,
         readOnly: ReadOnly? = null,
         canDelete: Boolean = false,
+        canDuplicate: Boolean = false,
     ): EditorState {
         val editingEntry = !isNew && form.mode != EntryMode.Transfer
         // An entry keeps its currency; a transfer may be sent from any account.
@@ -513,7 +542,7 @@ class EditorViewModel @Inject constructor(
             null
         }
         return EditorState(
-            isNew, shown, modes, accountChoices, toChoices, categoryChoices, tags, readOnly, canDelete, knownTags = knownTags, cross = cross,
+            isNew, shown, modes, accountChoices, toChoices, categoryChoices, tags, readOnly, canDelete, canDuplicate = canDuplicate && readOnly == null, knownTags = knownTags, cross = cross,
             hasBonus = transferHasBonus, hasFee = transferHasFee, extras = TransferExtras(shown, fromRow, toRow).takeIf { newTransfer },
             feeCategories = if (newTransfer) categoryChoices(categories, "expense", shown.feeCategoryId) else emptyList(),
             bonusCategories = if (newTransfer) categoryChoices(categories, "income", shown.bonusCategoryId) else emptyList(),
@@ -599,8 +628,6 @@ class EditorViewModel @Inject constructor(
     /** A transfer tied to a client or a loan is edited where it was made; every other one is edited here, as on the web. */
     private fun transferReadOnly(from: ShownEntry, to: ShownEntry): ReadOnly? =
         ReadOnly.Linked.takeIf { from.linked || to.linked || listOf(from.accountId, to.accountId).any { id -> accounts.find { it.id == id }?.contactId != null } }
-
-    private fun AccountRow.usable() = archivedAt == null && contactId == null
 
     private fun EntryMode.kind() = when (this) {
         EntryMode.Expense -> "expense"

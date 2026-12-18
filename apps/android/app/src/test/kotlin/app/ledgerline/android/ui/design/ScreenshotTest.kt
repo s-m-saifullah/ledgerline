@@ -1537,7 +1537,7 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
         isNew, form,
         if (isNew) app.ledgerline.android.ui.editor.EntryMode.entries else listOf(form.mode),
         editorAccounts, editorAccounts.filter { it.id != form.accountId }, editorCategories, editorTags,
-        readOnly = readOnly, canDelete = !isNew, errors = errors,
+        readOnly = readOnly, canDelete = !isNew, canDuplicate = !isNew, errors = errors,
     )
 
     @Test
@@ -1593,6 +1593,13 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
             tagIds = listOf("t1", "t2"), pending = true,
         )
         app.ledgerline.android.ui.editor.EditorContent(editorState(form, isNew = false), null, R.string.editor_title_entry, editorActions)
+    }
+
+    /** A copy of a saved entry (ADR 0058): the Add form filled in, no amount, no trash and no copy icon. */
+    @Test
+    fun editorDuplicateOfAnEntry() = fullShot("editor-duplicate") {
+        val form = editorForm().copy(categoryId = "c3", payee = "Corner station", tagIds = listOf("t1", "t2"))
+        app.ledgerline.android.ui.editor.EditorContent(editorState(form), null, R.string.editor_title_duplicate_entry, editorActions)
     }
 
     @Test
@@ -1667,7 +1674,7 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
         )
         val state = app.ledgerline.android.ui.editor.EditorState(
             false, form, listOf(form.mode), twoCurrencyAccounts, twoCurrencyAccounts.filter { it.id != form.accountId },
-            editorCategories, editorTags, canDelete = true, cross = cross, hasFee = true,
+            editorCategories, editorTags, canDelete = true, canDuplicate = true, cross = cross, hasFee = true,
         )
         app.ledgerline.android.ui.editor.EditorContent(state, null, R.string.editor_title_transfer, editorActions)
     }
@@ -1680,7 +1687,7 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
         )
         val state = app.ledgerline.android.ui.editor.EditorState(
             false, form, listOf(form.mode), twoCurrencyAccounts, twoCurrencyAccounts.filter { it.id != form.accountId },
-            editorCategories, editorTags, canDelete = true, cross = cross, hasBonus = true,
+            editorCategories, editorTags, canDelete = true, canDuplicate = true, cross = cross, hasBonus = true,
         )
         app.ledgerline.android.ui.editor.EditorContent(state, null, R.string.editor_title_transfer, editorActions)
     }
@@ -1694,6 +1701,7 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
         form: app.ledgerline.android.ui.editor.EditorForm,
         to: app.ledgerline.android.mirror.AccountRow,
         errors: Set<app.ledgerline.android.ui.editor.FormError> = emptySet(),
+        title: Int = R.string.editor_title_new,
     ) = fullShot(name) {
         val from = extrasAccount("a1", "Everyday checking", "USD")
         val cross = if (to.currency != from.currency) {
@@ -1707,8 +1715,20 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
             extras = app.ledgerline.android.ui.editor.TransferExtras(form, from, to),
             feeCategories = listOf(Choice("x1", "Bank fees")), bonusCategories = listOf(Choice("i1", "Bonus income")),
         )
-        app.ledgerline.android.ui.editor.EditorContent(state, null, R.string.editor_title_new, editorActions)
+        app.ledgerline.android.ui.editor.EditorContent(state, null, title, editorActions)
     }
+
+    /** A copy of a saved transfer (ADR 0058): the fee and the bonus it had, no amount, and no trash or copy icon. */
+    @Test
+    fun editorDuplicateOfATransferWithAFeeAndABonus() = extrasShot(
+        "editor-duplicate-transfer",
+        editorForm(app.ledgerline.android.ui.editor.EntryMode.Transfer).copy(
+            accountId = "a1", toAccountId = "a2", feeText = "1.50", feeCategoryId = "x1", feeFor = "a1",
+            bonusOn = true, bonusAmount = "0.50", bonusCategoryId = "i1", bonusFor = "a2", bonusKept = true, extrasOpen = true,
+        ),
+        extrasAccount("a2", "Wallet", "USD", bonusBps = 1_000),
+        title = R.string.editor_title_duplicate_transfer,
+    )
 
     @Test
     fun editorTransferWithAFeeAndABonus() = extrasShot(

@@ -29,11 +29,14 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import app.ledgerline.android.ui.design.Choice
 import app.ledgerline.android.ui.format.DayClock
 import app.ledgerline.android.ui.format.LocalDayClock
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -57,7 +60,7 @@ private fun state(
     cross: TransferCross? = null,
 ) = EditorState(
     isNew, form, if (isNew) EntryMode.entries else listOf(form.mode), accounts, toAccounts, categories, tags,
-    readOnly = readOnly, canDelete = !isNew, errors = errors, saving = saving, cross = cross,
+    readOnly = readOnly, canDelete = !isNew, canDuplicate = !isNew, errors = errors, saving = saving, cross = cross,
 )
 
 /** What the editor's controls report, as a log and the forms they asked for. */
@@ -77,6 +80,7 @@ private class Taps(val start: EditorForm = form()) {
         setNewCategoryName = { log += "name:$it" },
         createCategory = { log += "create" },
         createTag = { log += "createTag:$it" },
+        duplicate = { log += "duplicate" },
     )
 }
 
@@ -588,6 +592,37 @@ class EditorContentTest {
     fun theTrashIsOnlyForAnEntryThatExistsAndAsksFirst() {
         show(state())
         compose.onNodeWithContentDescription("Delete").assertDoesNotExist()
+    }
+
+    @Test
+    fun aSavedEntryOffersDuplicateBesideTheTrashAndNeverAsksFirst() {
+        val taps = show(state(isNew = false))
+        compose.onNodeWithContentDescription("Duplicate").assertExists()
+        compose.onNodeWithContentDescription("Delete").assertExists()
+        compose.onNodeWithContentDescription("Duplicate").performClick()
+        assertEquals(listOf("duplicate"), taps.log)
+        compose.onNodeWithText("Delete this transaction?").assertDoesNotExist()
+    }
+
+    @Test
+    fun duplicateIsNotOfferedOnANewEntryACopyOrAReadOnlyEntry() {
+        show(state())
+        compose.onNodeWithContentDescription("Duplicate").assertDoesNotExist()
+    }
+
+    @Test
+    fun duplicateIsNotOfferedWhereTheEditorIsReadOnlyOrNotLoaded() {
+        show(state(isNew = false, readOnly = ReadOnly.Linked))
+        compose.onNodeWithContentDescription("Duplicate").assertDoesNotExist()
+    }
+
+    @Test
+    fun duplicateAndTheTrashAreEachAFullTouchTarget() {
+        show(state(isNew = false))
+        for (name in listOf("Duplicate", "Delete")) {
+            val bounds = compose.onNodeWithContentDescription(name).getUnclippedBoundsInRoot()
+            assertTrue(name, bounds.width >= 48.dp && bounds.height >= 48.dp)
+        }
     }
 
     @Test

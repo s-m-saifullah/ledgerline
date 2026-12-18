@@ -15,7 +15,7 @@ import app.ledgerline.android.ui.design.OnLeaving
 
 /** Add, edit or delete an entry or a transfer. Saving works offline: the change waits in the outbox until sent. */
 @Composable
-fun EditorScreen(target: EditorTarget, session: String, onClose: () -> Unit, viewModel: EditorViewModel = hiltViewModel(key = "editor")) {
+fun EditorScreen(target: EditorTarget, session: String, onClose: () -> Unit, onDuplicate: (EditorTarget) -> Unit = {}, viewModel: EditorViewModel = hiltViewModel(key = "editor")) {
     LaunchedEffect(session) { viewModel.open(target, session) }
     // Leaving the editor for good forgets what was typed; a rotation or Android ending the app does not.
     OnLeaving { viewModel.leave() }
@@ -28,6 +28,8 @@ fun EditorScreen(target: EditorTarget, session: String, onClose: () -> Unit, vie
     LaunchedEffect(state?.done) { if (state?.done == true) onClose() }
     val title = when {
         target is EditorTarget.Fix -> R.string.editor_title_fix
+        target is EditorTarget.DuplicateEntry -> R.string.editor_title_duplicate_entry
+        target is EditorTarget.DuplicateTransfer -> R.string.editor_title_duplicate_transfer
         state?.isNew == true -> R.string.editor_title_new
         state?.form?.mode == EntryMode.Transfer -> R.string.editor_title_transfer
         else -> R.string.editor_title_entry
@@ -41,6 +43,7 @@ fun EditorScreen(target: EditorTarget, session: String, onClose: () -> Unit, vie
         setNewCategoryName = viewModel::setNewCategoryName,
         createCategory = viewModel::createCategory,
         createTag = viewModel::createTag,
+        duplicate = { viewModel.duplicateTarget()?.let(onDuplicate) },
     )
     Scaffold { padding -> EditorContent(state, newCategory, title, actions, Modifier.padding(padding).imePadding(), tagCreation) }
 }
