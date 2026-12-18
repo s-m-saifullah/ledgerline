@@ -28,6 +28,17 @@ The same money moves happen again and again: the same shop, the same transfer wi
 - A copy of a transfer with a bonus rate shows the copied bonus amount until the new amount is typed, then the worked-out one. Accepted: it is the same rule as a new transfer.
 - Not done: copying the note, copying a recurring rule, and a "copy again" shortcut after saving.
 
+## Amendment 2026-12-18: the phone, transaction and transfer (part 3)
+
+The rules above stand; this records what the phone does the same way and where it differs.
+
+- **Where the button is.** In the editor's top bar, a copy icon beside the trash (icon only, named "Duplicate" for TalkBack; the bar has no room for a word, and the trash is an icon too). It is shown for a saved transaction or transfer the phone can edit: not for a new entry or a copy, and not where the editor is read-only (a client payment, a loan, a tip, a transfer's fee or bonus, a transfer made for a client). The editor is a screen, not a sheet, so Duplicate swaps it for a new editor with its own session, titled **Duplicate transaction** or **Duplicate transfer**.
+- **The same form as Add.** A copy opens with all three kinds on offer, as Add does. A transaction opened from a transfer's leg is the transfer.
+- **Offline, and from the saved record.** The copy is read from the phone's own copy of the ledger with the changes not yet sent laid over it (what an edit reads), so it works offline, and what was typed in the edit form but not saved is dropped. The fee and the bonus are the transfer's own live entries in that copy; like the delete question's switches, they come from the mirror, so a fee or bonus deleted on the phone but not yet sent still shows until the next sync (already listed as a known gap).
+- **The bonus.** A copy shows the copied bonus amount until a valid amount is typed; from then on it follows what arrives when the receiving account has a rate, as on any new transfer, and it blanks again if the amount is cleared. Without a rate it keeps the copied amount. Choosing another receiving account starts the bonus over, as on any new transfer. A copy that had no bonus keeps the switch off, and one that had no fee does not pick up the sending account's usual fee.
+- **No Undo.** The phone's Add has no Undo toast, so a copy has none; a save is queued like any add and the original is untouched.
+- **Not built here:** a service, a payment and a receipt on the phone (part 4).
+
 ## Checked
 
 A deliberate-mutation run over the web pieces (97 changes to the copy rules, the button's conditions, the form fills and resets, and the workspace wiring): the first run left 41 standing, which became tests or deleted code that could never matter (the account-currency lookup, a split's empty category, two redundant guards, a never-read fee flag); all are caught in the end except five that stand on purpose: the copy as the form's first values (the form is also filled by an effect, so only a one-frame blank flash depends on it, which a jsdom test cannot see; two changes), an income copy's remembered kind (the form's own values already carry it), the categories read for a copy (the edit sheet has just read them under the same key) and the categories check before a copy of a transfer opens (the compiler requires it). The edit sheet's selected row cleared by Duplicate also stands: a closed sheet remounts when the row is opened again.

@@ -605,6 +605,13 @@ class EditorContentTest {
     }
 
     @Test
+    fun duplicateAndTheTrashAreOfferedEachOnItsOwn() {
+        show(state(isNew = false).copy(canDelete = false))
+        compose.onNodeWithContentDescription("Duplicate").assertExists()
+        compose.onNodeWithContentDescription("Delete").assertDoesNotExist()
+    }
+
+    @Test
     fun duplicateIsNotOfferedOnANewEntryACopyOrAReadOnlyEntry() {
         show(state())
         compose.onNodeWithContentDescription("Duplicate").assertDoesNotExist()

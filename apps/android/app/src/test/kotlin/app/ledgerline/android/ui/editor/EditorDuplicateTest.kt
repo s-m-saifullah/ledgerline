@@ -130,6 +130,10 @@ class EditorDuplicateTest {
                     entry(46, accountN = 1, amount = -300, kind = "transfer", payee = null).copy(transferId = "t3"),
                     entry(47, accountN = 2, amount = 300, kind = "transfer", payee = null).copy(transferId = "t3"),
                     entry(48, accountN = 1, amount = -90, payee = "Fee", deletedAt = Stamp).copy(categoryId = id(23), feeTransferId = "t3"),
+                    // t4: a bonus that was deleted since
+                    entry(80, accountN = 1, amount = -400, kind = "transfer", payee = null).copy(transferId = "t4"),
+                    entry(81, accountN = 2, amount = 400, kind = "transfer", payee = null).copy(transferId = "t4"),
+                    entry(82, accountN = 2, amount = 40, kind = "income", payee = "Bonus", deletedAt = Stamp).copy(categoryId = id(24), relatedTransferId = "t4"),
                     // t8 goes to a client's balance account; entry 60 belongs to a client payment
                     entry(70, accountN = 1, amount = -300, kind = "transfer", payee = null).copy(transferId = "t8"),
                     entry(71, accountN = 3, amount = 300, kind = "transfer", payee = null).copy(transferId = "t8"),
@@ -151,9 +155,9 @@ class EditorDuplicateTest {
         Dispatchers.resetMain()
     }
 
-    private fun editor() = EditorViewModel(
+    private fun editor(saved: androidx.lifecycle.SavedStateHandle = androidx.lifecycle.SavedStateHandle()) = EditorViewModel(
         database.reads(), database.dao(), LedgerView(database.reads(), database.dao(), database.outbox()), outbox, sync, memory, clock, writes, tagWrites, rates,
-        androidx.lifecycle.SavedStateHandle(),
+        saved,
     )
 
     private var sessions = 0
@@ -292,6 +296,14 @@ class EditorDuplicateTest {
     }
 
     @Test
+    fun aBonusThatWasDeletedSinceIsNotCopied() = runBlocking {
+        val state = editor().opened(EditorTarget.DuplicateTransfer("t4"))
+        assertFalse(state.form.bonusOn)
+        assertEquals("", state.form.bonusAmount)
+        assertNull(state.form.bonusCategoryId)
+    }
+
+    @Test
     fun savingACopyOfATransferCreatesANewTransferWithTheFeeAndTheBonusFollowingTheNewAmountAndLeavesTheOriginalAlone() = runBlocking {
         val vm = editor()
         vm.opened(EditorTarget.DuplicateTransfer("t1"))
@@ -340,6 +352,18 @@ class EditorDuplicateTest {
         assertNull(vm.duplicateTarget())
         assertFalse(vm.opened(EditorTarget.Entry(id(99))).canDuplicate)
         assertNull(vm.duplicateTarget())
+    }
+
+    @Test
+    fun anEditorThatAndroidRestartedKeepsWhatWasTypedAndStillOffersDuplicate() = runBlocking {
+        val handle = androidx.lifecycle.SavedStateHandle()
+        val before = editor(handle)
+        before.opened(EditorTarget.Entry(id(10)), "kept")
+        before.update { it.copy(payee = "Typed, not saved") }
+        val back = editor(androidx.lifecycle.SavedStateHandle(handle.keys().associateWith { handle.get<Any>(it) })).opened(EditorTarget.Entry(id(10)), "kept")
+        assertEquals("Typed, not saved", back.form.payee)
+        assertTrue(back.canDuplicate)
+        assertTrue(back.canDelete)
     }
 
     @Test
