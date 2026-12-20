@@ -73,7 +73,7 @@ Every financial row belongs to a ledger, and users reach data only through ledge
 | users, ledgers, ledger_members | owner/editor/viewer roles (sharing is not built); every user, including the first, has their own ledger; the admin adds users (ADR 0048), deleted people and cleared ledgers can be restored for 30 days (ADR 0049) |
 | accounts | ledger_id, name, type, currency, opening_balance, archived_at |
 | categories | ledger_id, parent_id, name, kind (income/expense), icon, color; two levels deep |
-| transactions | account_id, date, optional local time, signed amount, currency, payee, category_id, note, transfer_id, status (cleared/pending), fx_rate, base_amount |
+| transactions | account_id, date, optional local time, signed amount, currency, payee, category_id, note, transfer_id, status (cleared/pending), fx_rate, base_amount; `kind` is expense, income, transfer or adjustment (a balance correction, ADR 0059: it moves one account's balance and nothing else) |
 | transaction_splits | transaction_id, category_id, amount, note, position |
 | contacts, receivables, receivable_payments, receivable_events | clients you provide services to, what they owe, linked received payments and an append-only history |
 | budgets | category_id, month, amount, rollover flag; carried-over amounts are computed, never stored |

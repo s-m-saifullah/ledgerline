@@ -48,6 +48,55 @@ describe("transaction contracts", () => {
         createTransactionSchema.safeParse({ ...input, ...changes }).success,
       ).toBe(false);
   });
+  it("accepts a balance correction of either sign and refuses what it cannot have (ADR 0059)", () => {
+    const correction = {
+      accountId: newId(),
+      categoryId: null,
+      kind: "adjustment",
+      date: "2026-10-07",
+      amount: { amount: 4250, currency: "USD" },
+    };
+    expect(createTransactionSchema.parse(correction)).toMatchObject({
+      kind: "adjustment",
+      categoryId: null,
+      status: "cleared",
+      payee: null,
+    });
+    expect(
+      createTransactionSchema.safeParse({
+        ...correction,
+        amount: { amount: -1, currency: "USD" },
+      }).success,
+    ).toBe(true);
+    const refused = [
+      { amount: { amount: 0, currency: "USD" } },
+      { categoryId: newId() },
+      { payee: "Shop" },
+      { time: "09:30" },
+      { status: "pending" },
+      { tagIds: [newId()] },
+      {
+        splits: [
+          { categoryId: newId(), amount: { amount: 1, currency: "USD" } },
+          { categoryId: newId(), amount: { amount: 2, currency: "USD" } },
+        ],
+        amount: { amount: 3, currency: "USD" },
+      },
+    ];
+    for (const over of refused)
+      expect(
+        createTransactionSchema.safeParse({ ...correction, ...over }).success,
+        JSON.stringify(over),
+      ).toBe(false);
+    // An empty tag list and a null time say the same as leaving them out.
+    expect(
+      createTransactionSchema.safeParse({
+        ...correction,
+        tagIds: [],
+        time: null,
+      }).success,
+    ).toBe(true);
+  });
   it("accepts a foreign-currency entry and an exact manual rate", () => {
     const parsed = createTransactionSchema.parse({
       ...input,

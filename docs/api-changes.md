@@ -2,6 +2,15 @@
 
 Versions 0.1.19 to 0.1.28 (budgets, currencies and recurring entries, migrations 0011 to 0018) shipped together in release `v0.1.0` on 2026-10-11.
 
+## 0.1.59 — Balance corrections
+
+Not yet released. One entry kind is added, with migration 0031; no route, field or status was added.
+
+- **`kind: "adjustment"`** is a balance correction ([ADR 0059](adr/0059-balance-correction.md)): `POST /api/v1/ledgers/{ledgerId}/transactions` and the sync push's `transaction.create` accept it. It moves one account's balance and nothing else. The body has `categoryId: null`, a non-zero `amount` of either sign, a `date` and an optional `note`; a category, `splits`, `tagIds`, a `payee`, a `time` or a `pending` status answer `400`. It is refused on an archived account (`409`) and on a client's balance account (`409`).
+- **`PATCH`** may change its amount, date, note and account; changing it into another kind, or another entry into one, answers `409`. `DELETE` and the restore work as for any entry.
+- **`kind`** on an entry, on the list and totals filter, and in the sync pull may now be `adjustment`. Account balances, Home's net worth and the net-worth report count a correction; spending, income, category, cash-flow and budget figures and Home's money in and out do not; the Total row adds up what the list shows.
+- **Migration 0031** widens two check constraints on `transactions` (`transactions_sign_check`, `transactions_transfer_check`). No rows change. A server older than this one cannot read a list that holds a correction.
+
 ## 0.1.58 — The total of the filtered transactions
 
 Not yet released. One read-only route is added; nothing that exists changed.

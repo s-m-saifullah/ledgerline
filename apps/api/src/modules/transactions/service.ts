@@ -400,6 +400,14 @@ async function references(
     throw new ApiProblem(409, "Conflict", "Choose an active account.", [
       { field: "accountId", message: "Choose an active account." },
     ]);
+  // A client's balance comes from its services and payments, so it is never corrected by hand (ADR 0059).
+  if (body.kind === "adjustment" && target?.contactId)
+    throw new ApiProblem(
+      409,
+      "Conflict",
+      "A client's balance comes from its services and payments.",
+      [{ field: "accountId", message: "Choose one of your own accounts." }],
+    );
   if (body.splits) {
     for (const line of body.splits) {
       const old = previous.find((row) => row.id === line.id?.toLowerCase());
@@ -529,6 +537,16 @@ export async function updateTransactionInContext(
       409,
       "Conflict",
       "A transfer's fee or bonus, or a payment's tip, keeps its kind and cannot be split.",
+    );
+  // A balance correction stays one, and no other entry becomes one (ADR 0059).
+  if (
+    changes.kind !== undefined &&
+    (changes.kind === "adjustment") !== (current.kind === "adjustment")
+  )
+    throw new ApiProblem(
+      409,
+      "Conflict",
+      "A balance correction cannot change into another kind of entry, nor another entry into one.",
     );
   const version = nextVersion(current.version, expectedVersion);
   const previous = await splitRepository(

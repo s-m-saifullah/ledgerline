@@ -61,7 +61,7 @@ export const syncTransactionSchema = z.object({
   ...versioned,
   accountId: idSchema,
   categoryId: optionalId,
-  kind: z.enum(["expense", "income", "transfer"]),
+  kind: z.enum(["expense", "income", "transfer", "adjustment"]),
   isSplit: z.boolean(),
   date: z.iso.date(),
   time: z.string().nullable(),
