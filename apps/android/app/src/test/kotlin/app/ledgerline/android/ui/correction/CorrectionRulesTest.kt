@@ -89,6 +89,12 @@ class CorrectionRulesTest {
     }
 
     @Test
+    fun aDifferenceTooLargeBelowZeroIsNullToo() {
+        assertNull(form("90071992547409.91", negative = true).difference(9_007_199_254_740_991L))
+        assertEquals(-9_007_199_254_740_991L, form("90071992547409.91", negative = true).difference(0))
+    }
+
+    @Test
     fun updateBalanceStartsWhereTheBalanceIsAndOnToday() {
         assertEquals(CorrectionForm("USD", "", false, "2026-12-20", ""), updateBalanceForm(5_000, "USD", "2026-12-20"))
         assertTrue(updateBalanceForm(-1, "EUR", "2026-12-20").negative)
@@ -189,6 +195,53 @@ class CorrectionRulesTest {
         assertEquals(Refusal.Archived, refusalFor(rows[1]))
         assertEquals(Refusal.Client, refusalFor(rows[2]))
         assertEquals(Refusal.Gone, refusalFor(null))
+        assertEquals(Refusal.Gone, refusalFor(changes(accounts = listOf(account(1, deletedAt = app.ledgerline.android.mirror.Stamp))).toRows("ledger-a").accounts.single()))
+    }
+
+    private fun state(mode: CorrectionMode, form: CorrectionForm, before: CorrectionForm? = null, balance: Long? = null) =
+        CorrectionState("s", mode, "a1", "Checking", form, before = before, balance = balance)
+
+    @Test
+    fun aStateThatIsBusyFinishedOrRefusedCannotBeSavedAgain() {
+        val ready = state(CorrectionMode.UpdateBalance, form("100"), balance = 9_000)
+        assertTrue(ready.canSave)
+        assertEquals(false, ready.copy(saving = true).canSave)
+        assertEquals(false, ready.copy(done = true).canSave)
+        assertEquals(false, ready.copy(refusal = Refusal.Archived).canSave)
+        val change = state(CorrectionMode.Change, form("5"), before = form("4"))
+        assertTrue(change.canSave)
+        assertEquals(false, change.copy(saving = true).canSave)
+        assertEquals(false, change.copy(done = true).canSave)
+        assertEquals(false, change.copy(refusal = Refusal.Gone).canSave)
+    }
+
+    @Test
+    fun aChangeCanBeSavedWhenOnlyTheAmountTheDateOrTheNoteDiffers() {
+        val was = form("4", date = "2026-12-01", note = "x")
+        fun can(now: CorrectionForm) = state(CorrectionMode.Change, now, before = was).canSave
+        assertEquals(false, can(was))
+        assertEquals(false, can(was.copy(note = " x ")))
+        assertTrue(can(was.copy(amount = "5")))
+        assertTrue(can(was.copy(negative = true)))
+        assertTrue(can(was.copy(date = "2026-12-02")))
+        assertTrue(can(was.copy(note = "y")))
+        assertTrue(can(was.copy(note = "")))
+        assertEquals(false, can(was.copy(amount = "0", note = "y")))
+        assertEquals(false, can(was.copy(amount = "", date = "2026-12-02")))
+    }
+
+    @Test
+    fun aCorrectionMadeAnewCanBeSavedWithAnyAmountThatIsOne() {
+        assertTrue(state(CorrectionMode.Change, form("5"), before = null).canSave)
+        assertEquals(false, state(CorrectionMode.Change, form("0"), before = null).canSave)
+    }
+
+    @Test
+    fun updateBalanceWaitsForARealDifference() {
+        assertEquals(false, state(CorrectionMode.UpdateBalance, form("90"), balance = 9_000).canSave)
+        assertEquals(false, state(CorrectionMode.UpdateBalance, form(""), balance = 9_000).canSave)
+        assertEquals(false, state(CorrectionMode.UpdateBalance, form("100"), balance = null).canSave)
+        assertTrue(state(CorrectionMode.UpdateBalance, form("0"), balance = 9_000).canSave)
     }
 
     @Test

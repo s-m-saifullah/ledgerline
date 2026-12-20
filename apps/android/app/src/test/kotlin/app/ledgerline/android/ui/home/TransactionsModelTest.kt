@@ -83,6 +83,16 @@ class TransactionsModelTest {
     }
 
     @Test
+    fun aPlusSignIsForMoneyAddedAndTheAccentOnlyForMoneyIn() {
+        fun of(kind: String, amount: Long) = line("x", amount, kind).line
+        assertTrue(of("income", 500).showsPlus() && of("income", 500).isMoneyIn())
+        assertTrue(of("adjustment", 500).showsPlus() && !of("adjustment", 500).isMoneyIn())
+        assertTrue(!of("adjustment", -500).showsPlus() && !of("expense", -500).showsPlus())
+        assertTrue(!of("transfer", 500).showsPlus() && !of("transfer", 500).isMoneyIn())
+        assertTrue(!of("income", 0).showsPlus())
+    }
+
+    @Test
     fun aDayOfOnlyACorrectionHasNoNet() {
         assertEquals(emptyList<Money>(), groupDays(listOf(line("fix", 4250, "adjustment"))).single().nets)
     }

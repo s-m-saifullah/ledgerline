@@ -10,6 +10,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -199,6 +202,47 @@ class CorrectionContentTest {
     fun aCurrencyWithNoDecimalsTakesWholeAmounts() {
         show(updating(amount = "500", currency = "JPY", balance = 40))
         compose.onNodeWithText("+¥460").assertExists()
+        compose.onNodeWithText("JPY").assertExists()
+        compose.onNodeWithText("USD").assertDoesNotExist()
+    }
+
+    @Test
+    fun aTypedZeroIsABalanceOnUpdateBalanceAndTheDifferenceIsEverythingHeld() {
+        show(updating(amount = "0"))
+        compose.onNodeWithText("Enter an amount above zero.").assertDoesNotExist()
+        compose.onNodeWithText("-$90.00").assertExists()
+    }
+
+    @Test
+    fun aTypedZeroIsAProblemForACorrection() {
+        show(changing(form = CorrectionForm("USD", "0", false, "2026-10-20", ""), before = CorrectionForm("USD", "4", false, "2026-10-20", "")))
+        compose.onNodeWithText("Enter an amount above zero.").assertExists()
+    }
+
+    @Test
+    fun theDirectionChosenIsTheOneSelected() {
+        val taps = show(updating(negative = true))
+        compose.onNodeWithText("Overdrawn").assertIsSelected()
+        compose.onNodeWithText("Money available").assertIsNotSelected()
+        taps.shown = updating(negative = false)
+        compose.onNodeWithText("Money available").assertIsSelected()
+        compose.onNodeWithText("Overdrawn").assertIsNotSelected()
+    }
+
+    @Test
+    fun aDateConfirmedInThePickerIsReportedAsTheDateAndNothingElse() {
+        val taps = show(updating(note = "typed"))
+        compose.onNodeWithText("Date").performClick()
+        compose.onNodeWithText("OK").performClick()
+        assertEquals("2026-10-23", taps.shown!!.form.date)
+        assertEquals("typed", taps.shown!!.form.note)
+        assertEquals("", taps.shown!!.form.amount)
+    }
+
+    @Test
+    fun aSaveInFlightOrDoneIsNotOfferedAgain() {
+        show(updating(amount = "100").copy(saving = true))
+        compose.onNodeWithText("Save").assertIsNotEnabled()
     }
 
     // ---- changing a saved correction ----

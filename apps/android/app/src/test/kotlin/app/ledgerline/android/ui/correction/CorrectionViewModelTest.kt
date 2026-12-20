@@ -36,7 +36,8 @@ import app.ledgerline.android.ui.editor.AmountIssue
 import app.ledgerline.android.ui.editor.EntryValues
 import app.ledgerline.android.ui.editor.entryCreateBody
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -107,7 +108,7 @@ class CorrectionViewModelTest {
     @After
     fun close() {
         // The screen's own jobs follow the balance for as long as the view model lives; end them before the database and Main go.
-        made.forEach { it.viewModelScope.cancel() }
+        runBlocking { made.forEach { it.viewModelScope.coroutineContext[Job]?.cancelAndJoin() } }
         database.close()
         Dispatchers.resetMain()
     }
@@ -224,6 +225,7 @@ class CorrectionViewModelTest {
             row.body,
         )
         assertEquals(10_000L, balanceOf(1))
+        assertFalse(vm.state.value!!.failed)
     }
 
     @Test
@@ -266,6 +268,35 @@ class CorrectionViewModelTest {
         vm.update { it.copy(amount = "90.00") }
         vm.save()
         assertTrue(rows().isEmpty())
+        assertFalse(vm.state.value!!.done)
+        assertFalse(vm.state.value!!.showProblems)
+    }
+
+    @Test
+    fun typingTakesTheProblemsAwayAgain() = runBlocking {
+        val vm = vm()
+        vm.opened(CorrectionTarget.UpdateBalance(id(1)))
+        vm.save()
+        assertTrue(vm.state.value!!.showProblems)
+        vm.update { it.copy(amount = "1") }
+        assertFalse(vm.state.value!!.showProblems)
+    }
+
+    @Test
+    fun aWriteThatCannotBeQueuedIsAFailureAndNotADoneSave() = runBlocking {
+        val vm = vm()
+        vm.opened(CorrectionTarget.Change(id(20)))
+        // the entry is gone from the phone meanwhile, so no change to it can be queued
+        MirrorStore(database).replaceAll(ledger, changes(accounts = listOf(account(2, name = "Card"))).toRows(ledger), "c2", Stamp)
+        vm.update { it.copy(amount = "5") }
+        vm.save()
+        val failed = vm.finished()
+        assertTrue(failed.failed)
+        assertFalse(failed.done)
+        assertFalse(failed.saving)
+        assertTrue(rows().isEmpty())
+        vm.delete()
+        assertTrue(vm.finished().failed)
         assertFalse(vm.state.value!!.done)
     }
 
@@ -340,6 +371,7 @@ class CorrectionViewModelTest {
         vm.opened(CorrectionTarget.Change(id(20)))
         assertFalse(vm.state.value!!.canSave)
         vm.save()
+        assertTrue(vm.finished().done)
         assertTrue(rows().isEmpty())
     }
 
@@ -455,6 +487,63 @@ class CorrectionViewModelTest {
         assertEquals("""{"note":"Good"}""", row.body)
     }
 
+    private suspend fun rejectedUpdateOf20(): String {
+        outbox.updateEntry(ledger, id(20), buildJsonObject { put("note", "Bad") })
+        val batch = outbox.takeBatch(ledger)
+        outbox.settle(ledger, batch, listOf(rejected(batch.single().id)))
+        return batch.single().id
+    }
+
+    @Test
+    fun onlyARejectedChangeCanBeFixed() = runBlocking {
+        // a change still waiting to be sent
+        val waiting = vm().also { it.opened(CorrectionTarget.UpdateBalance(id(1))); it.update { f -> f.copy(amount = "100") }; it.save(); it.finished() }
+        assertEquals(Refusal.Gone, vm().opened(CorrectionTarget.Fix(rows().single().id)).refusal)
+        waiting.leave()
+        // one the server answered as changed elsewhere
+        outbox.updateEntry(ledger, id(20), buildJsonObject { put("note", "Mine") })
+        val batch = outbox.takeBatch(ledger).filter { it.entityId == id(20) }
+        outbox.settle(ledger, batch, listOf(app.ledgerline.android.outbox.superseded(batch.single().id, listOf(entry(20, accountN = 2, amount = 1_000, kind = "adjustment", payee = null)))))
+        assertEquals(Refusal.Gone, vm().opened(CorrectionTarget.Fix(batch.single().id)).refusal)
+    }
+
+    @Test
+    fun aRejectedDeleteIsNotFixedHere() = runBlocking {
+        outbox.deleteEntry(ledger, id(20))
+        val batch = outbox.takeBatch(ledger)
+        outbox.settle(ledger, batch, listOf(rejected(batch.single().id)))
+        assertEquals(Refusal.Gone, vm().opened(CorrectionTarget.Fix(batch.single().id)).refusal)
+    }
+
+    @Test
+    fun aRejectedEditHasNoDeleteAndDeleteDoesNothingThere() = runBlocking {
+        val rejectedId = rejectedUpdateOf20()
+        val vm = vm()
+        assertFalse(vm.opened(CorrectionTarget.Fix(rejectedId)).canDelete)
+        vm.delete()
+        assertFalse(vm.state.value!!.saving)
+        assertFalse(vm.state.value!!.done)
+        assertEquals(listOf(rejectedId), rows().map { it.id })
+    }
+
+    @Test
+    fun aRejectedNewCorrectionWithNoAmountIsNotSentAndStaysWhereItWas() = runBlocking {
+        val first = vm()
+        first.opened(CorrectionTarget.UpdateBalance(id(1)))
+        first.update { it.copy(amount = "100.00") }
+        first.save()
+        first.finished()
+        val batch = outbox.takeBatch(ledger)
+        outbox.settle(ledger, batch, listOf(rejected(batch.single().id)))
+        val vm = vm()
+        vm.opened(CorrectionTarget.Fix(batch.single().id))
+        vm.update { it.copy(amount = "") }
+        vm.save()
+        assertTrue(vm.state.value!!.showProblems)
+        assertFalse(vm.state.value!!.saving)
+        assertEquals(listOf(OutboxRow.Rejected), rows().map { it.state })
+    }
+
     @Test
     fun aRejectedChangeThatIsNotACorrectionIsNotOpenedHere() = runBlocking {
         outbox.updateEntry(ledger, id(10), buildJsonObject { put("payee", "Bad") })
@@ -498,6 +587,24 @@ class CorrectionViewModelTest {
         val first = vm(handle)
         first.opened(CorrectionTarget.UpdateBalance(id(5)), "s")
         first.update { it.copy(amount = "5") }
+        assertNull(handle.get<String>("correction"))
         assertEquals("", vm(handle).opened(CorrectionTarget.UpdateBalance(id(5)), "s").form.amount)
+    }
+
+    private fun kept(session: String, ledgerId: String) = SavedStateHandle().also {
+        it["correction"] = kotlinx.serialization.json.Json.encodeToString(CorrectionDraft.serializer(), CorrectionDraft(session, ledgerId, CorrectionForm("USD", "77", false, "2026-10-22", "kept")))
+    }
+
+    @Test
+    fun aDraftOfAnotherLedgerIsNeverShown() = runBlocking {
+        assertEquals("", vm(kept("s", "ledger-b")).opened(CorrectionTarget.UpdateBalance(id(1)), "s").form.amount)
+        assertEquals("77", vm(kept("s", ledger)).opened(CorrectionTarget.UpdateBalance(id(1)), "s").form.amount)
+    }
+
+    @Test
+    fun aDraftIsNotLaidOverAnAccountThatCannotTakeACorrection() = runBlocking {
+        val state = vm(kept("s", ledger)).opened(CorrectionTarget.UpdateBalance(id(5)), "s")
+        assertEquals(Refusal.Archived, state.refusal)
+        assertEquals("", state.form.amount)
     }
 }

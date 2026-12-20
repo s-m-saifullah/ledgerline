@@ -160,6 +160,12 @@ private fun AmountAndFlag(amount: String, flag: String?, income: Boolean = false
     }
 }
 
+/** A plus sign where money is added: an amount above zero, but never a transfer's leg. */
+internal fun EntryLine.showsPlus() = amount > 0 && kind != "transfer"
+
+/** The accent is for money in only, never for a balance correction that happens to add (ADR 0059). */
+internal fun EntryLine.isMoneyIn() = showsPlus() && kind != "adjustment"
+
 /**
  * An entry: its first letters, the payee (or what it is), its category and account, its tags as pills, and the
  * amount with Pending or Not sent yet under it. The kind is in the amount's sign and in what a screen reader says.
@@ -185,10 +191,8 @@ internal fun EntryRow(entry: EntryLine, unsent: Boolean, onOpen: () -> Unit) {
         else -> entry.categoryName
     }
     val details = listOfNotNull(category.takeIf { it != title }, entry.accountName).joinToString(" · ").ifEmpty { null }
-    // A plus sign where money is added; the accent only for money in, never for a correction.
-    val adds = entry.amount > 0 && entry.kind != "transfer"
-    val income = adds && !correction
-    val amount = money(entry.amount, entry.currency).let { if (adds) it.withPlus(entry.amount) else it }
+    val income = entry.isMoneyIn()
+    val amount = money(entry.amount, entry.currency).let { if (entry.showsPlus()) it.withPlus(entry.amount) else it }
     val kind = stringResource(
         when (entry.kind) {
             "income" -> R.string.kind_income

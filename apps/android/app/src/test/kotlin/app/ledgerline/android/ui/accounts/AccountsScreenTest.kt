@@ -8,7 +8,8 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -63,7 +64,7 @@ private const val AccountsRoute = "/api/v1/ledgers/ledger-a/accounts"
 @Config(sdk = [35], application = android.app.Application::class)
 class AccountsScreenTest {
     @get:Rule
-    val compose = createComposeRule()
+    val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val harness = OnlineHarness()
     private lateinit var viewModel: AccountsViewModel
@@ -242,6 +243,20 @@ class AccountsScreenTest {
         compose.onNode(hasTestTag("correction-amount")).performTextReplacement("100")
         compose.onNodeWithText("Cancel").performClick()
         compose.onNodeWithText("In Ledgerline").assertDoesNotExist()
+        compose.onNodeWithText("Balance updated.").assertDoesNotExist()
+        assertTrue(outboxRows().isEmpty())
+    }
+
+    @Test
+    fun theSystemBackKeysCloseUpdateBalanceWithoutANoticeOrASave() {
+        compose.onNodeWithText("Checking").performClick()
+        compose.onNodeWithText("Update balance").performClick()
+        waitFor("In Ledgerline")
+        compose.onNode(hasTestTag("correction-amount")).performTextReplacement("100")
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        compose.onNodeWithText("In Ledgerline").assertDoesNotExist()
+        compose.onNodeWithText("Checking").assertExists()
         compose.onNodeWithText("Balance updated.").assertDoesNotExist()
         assertTrue(outboxRows().isEmpty())
     }
