@@ -402,7 +402,7 @@ for (const theme of ["light", "dark"] as const)
     await expect(pick).toHaveCSS("outline-style", "solid");
     expect(await radius(pick, "border-top-left-radius")).toBeGreaterThan(12);
     expect(await radius(pick, "border-top-right-radius")).toBeGreaterThan(12);
-    // The last row of the Archive and Delete card holds it at the bottom ones.
+    // The last row of the action card (Update balance, Archive, Delete) holds it at the bottom ones.
     const remove = editor.getByRole("button", { name: "Delete", exact: true });
     expect(await radius(remove, "border-bottom-left-radius")).toBeGreaterThan(
       12,
@@ -410,11 +410,13 @@ for (const theme of ["light", "dark"] as const)
     expect(await radius(remove, "border-bottom-right-radius")).toBeGreaterThan(
       12,
     );
-    const archive = editor.getByRole("button", {
-      name: "Archive",
+    // The first row of that card (Update balance, ADR 0059) holds it at the top ones.
+    const first = editor.getByRole("button", {
+      name: "Update balance",
       exact: true,
     });
-    expect(await radius(archive, "border-top-left-radius")).toBeGreaterThan(12);
+    expect(await radius(first, "border-top-left-radius")).toBeGreaterThan(12);
+    expect(await radius(first, "border-top-right-radius")).toBeGreaterThan(12);
     // And the ring stays inside the sheet's body, whole.
     const [ring, body] = await Promise.all([
       box(pick),
