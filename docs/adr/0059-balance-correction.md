@@ -28,3 +28,5 @@ Two things already exist and neither fits. Editing the **opening balance** moves
 ## Checked
 
 Tests written first and seen failing: the shared schema's rules, the API (create of either sign, every refusal, reports and Home unchanged, balances and net worth moved, list, filter and totals, edit, the kind staying fixed, delete and restore with the same key replayed, archived, client and foreign accounts, viewer, ledger isolation, account deletion held back, sync pull and push, the CSV export) and PostgreSQL's own checks.
+
+29 deliberate mutations of the rules, the guards and the migration's checks: 26 caught. Three stand on purpose and are equivalent: dropping the category, split or transfer-leg term from the migration's check changes nothing, because the foreign key that matches an entry's kind to its category's kind (no category has the kind `adjustment`), the split-parent trigger and the transfer-pair trigger already refuse those rows. The terms stay as a second, explicit guard.
