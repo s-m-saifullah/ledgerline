@@ -1294,6 +1294,93 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
     @Test
     fun accountActionsForAnArchivedAccount() = sheetShot("account-actions-archived") { app.ledgerline.android.ui.accounts.AccountActionsContent(accountFixture[8].row, accountActions) }
 
+    // ---- Balance corrections (ADR 0059): Update balance, a saved correction and the rows that show one
+
+    private val correctionActions = app.ledgerline.android.ui.correction.CorrectionActions({}, {}, {}, {})
+
+    private fun updating(amount: String = "", negative: Boolean = false, liability: Boolean = false, balance: Long = 184_250, note: String = "") =
+        app.ledgerline.android.ui.correction.CorrectionState(
+            "s", app.ledgerline.android.ui.correction.CorrectionMode.UpdateBalance, "a1", "Everyday checking",
+            app.ledgerline.android.ui.correction.CorrectionForm("USD", amount, negative, "2026-10-23", note), liability = liability, balance = balance,
+        )
+
+    private fun changing(amount: String = "42.50", negative: Boolean = false, note: String = "Found a receipt") =
+        app.ledgerline.android.ui.correction.CorrectionState(
+            "s", app.ledgerline.android.ui.correction.CorrectionMode.Change, "a1", "Everyday checking",
+            app.ledgerline.android.ui.correction.CorrectionForm("USD", amount, negative, "2026-10-20", note),
+            before = app.ledgerline.android.ui.correction.CorrectionForm("USD", "40.00", negative, "2026-10-20", note), canDelete = true,
+        )
+
+    @Test
+    fun correctionUpdateBalanceEmpty() = fullShot("correction-update-empty") {
+        app.ledgerline.android.ui.correction.CorrectionContent(updating(), correctionActions)
+    }
+
+    @Test
+    fun correctionUpdateBalanceWithADifference() = fullShot("correction-update-difference") {
+        app.ledgerline.android.ui.correction.CorrectionContent(updating("1,900.00", note = "Counted the cash in the drawer"), correctionActions)
+    }
+
+    @Test
+    fun correctionUpdateBalanceAlreadyMatches() = fullShot("correction-update-matches") {
+        app.ledgerline.android.ui.correction.CorrectionContent(updating("1,842.50"), correctionActions)
+    }
+
+    @Test
+    fun correctionUpdateBalanceOfACardOwed() = fullShot("correction-update-card") {
+        app.ledgerline.android.ui.correction.CorrectionContent(updating("400.75", negative = true, liability = true, balance = -42_075), correctionActions)
+    }
+
+    @Test
+    fun correctionUpdateBalanceWithAProblem() = fullShot("correction-update-problem") {
+        app.ledgerline.android.ui.correction.CorrectionContent(updating("12.345"), correctionActions)
+    }
+
+    @Test
+    fun correctionUpdateBalanceHidden() = fullShot("correction-update-hidden") {
+        CompositionLocalProvider(LocalPrivacy provides true) {
+            app.ledgerline.android.ui.correction.CorrectionContent(updating("1,900.00"), correctionActions)
+        }
+    }
+
+    @Test
+    fun correctionEdit() = fullShot("correction-edit") {
+        app.ledgerline.android.ui.correction.CorrectionContent(changing(), correctionActions)
+    }
+
+    @Test
+    fun correctionEditOfMoneyTakenOff() = fullShot("correction-edit-taken-off") {
+        app.ledgerline.android.ui.correction.CorrectionContent(changing("12.00", negative = true, note = ""), correctionActions)
+    }
+
+    @Test
+    fun correctionRefusedForAnArchivedAccount() = fullShot("correction-refused") {
+        app.ledgerline.android.ui.correction.CorrectionContent(updating().copy(refusal = app.ledgerline.android.ui.correction.Refusal.Archived), correctionActions)
+    }
+
+    @Test
+    fun transactionsWithBalanceCorrections() = shot("transactions-corrections", Tab.Transactions) {
+        val lines = listOf(
+            ShownLine(entry("c1", "2026-10-22", "adjustment", 4_250, null, null, "Everyday checking"), unsent = true),
+            ShownLine(entry("e1", "2026-10-22", "expense", -5100, "Corner cafe", "Eating out", "Everyday checking"), unsent = false),
+            ShownLine(entry("c2", "2026-10-21", "adjustment", -1_200, null, null, "Travel card"), unsent = false),
+            ShownLine(entry("e4", "2026-10-21", "income", 250000, "Payroll", "Salary", "Everyday checking"), unsent = false),
+        )
+        TransactionsContent(homeStatus.copy(attention = 0), Mirrored.Ready(lines), canShowMore = false, onShowMore = {}, EntryFilters(), filterOptions, false, {}, {}, {}, {}, onOpen = {})
+    }
+
+    @Test
+    fun attentionWithARejectedCorrection() = shot("attention-correction", Tab.Home) {
+        app.ledgerline.android.ui.home.AttentionContent(
+            listOf(
+                app.ledgerline.android.overlay.AttentionItem(
+                    "k1", "transaction.create", null, 4_250, "USD", app.ledgerline.android.overlay.AttentionReason.Rejected, "The account is archived.", canKeepMine = false, correction = true,
+                ),
+            ),
+            attentionActions,
+        )
+    }
+
     private fun accountFormShot(name: String, form: app.ledgerline.android.ui.accounts.AccountForm, view: app.ledgerline.android.ui.accounts.AccountsView = app.ledgerline.android.ui.accounts.AccountsView(), centsFirst: Boolean = false) = fullShot(name, centsFirst) {
         app.ledgerline.android.ui.accounts.AccountsContent(view.copy(form = form), null, accountActions, ListBottomSpace)
     }

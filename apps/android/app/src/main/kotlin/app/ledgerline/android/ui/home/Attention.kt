@@ -98,9 +98,9 @@ internal fun AttentionContent(items: List<AttentionItem>, actions: AttentionActi
 internal fun AttentionRow(item: AttentionItem, actions: AttentionActions, onAskDiscard: (String) -> Unit) {
     val what = stringResource(
         when (item.type) {
-            "transaction.create" -> R.string.change_new_entry
-            "transaction.update" -> R.string.change_edit_entry
-            "transaction.delete" -> R.string.change_delete_entry
+            "transaction.create" -> if (item.correction) R.string.change_new_correction else R.string.change_new_entry
+            "transaction.update" -> if (item.correction) R.string.change_edit_correction else R.string.change_edit_entry
+            "transaction.delete" -> if (item.correction) R.string.change_delete_correction else R.string.change_delete_entry
             "transfer.create" -> R.string.change_new_transfer
             "transfer.update" -> R.string.change_edit_transfer
             else -> R.string.change_delete_transfer

@@ -169,6 +169,15 @@ class MirrorReadsTest {
     )
 
     @Test
+    fun anEntrysKindIsReadFromTheMirrorForItsLedgerOnly() = runBlocking {
+        seed(transactions = listOf(entry(10, kind = "adjustment", payee = null), entry(11)))
+        assertEquals("adjustment", reads.transactionKind(ledger, id(10)))
+        assertEquals("expense", reads.transactionKind(ledger, id(11)))
+        assertEquals(null, reads.transactionKind(ledger, id(99)))
+        assertEquals(null, reads.transactionKind("ledger-b", id(10)))
+    }
+
+    @Test
     fun aLiveEntryInTheCategoryCountsAndOthersDoNot() = runBlocking {
         seed(
             transactions = listOf(

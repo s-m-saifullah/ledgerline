@@ -167,24 +167,33 @@ private fun AmountAndFlag(amount: String, flag: String?, income: Boolean = false
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun EntryRow(entry: EntryLine, unsent: Boolean, onOpen: () -> Unit) {
-    val title = entry.payee?.takeIf { it.isNotBlank() }
-        ?: when {
-            entry.kind == "transfer" -> stringResource(R.string.entry_transfer)
-            entry.isSplit -> stringResource(R.string.entry_split)
-            else -> entry.categoryName ?: stringResource(R.string.entry_untitled)
-        }
+    // A balance correction (ADR 0059) is not spending or income: it is named for what it is, and it has no payee or category.
+    val correction = entry.kind == "adjustment"
+    val title = if (correction) {
+        stringResource(R.string.entry_correction)
+    } else {
+        entry.payee?.takeIf { it.isNotBlank() }
+            ?: when {
+                entry.kind == "transfer" -> stringResource(R.string.entry_transfer)
+                entry.isSplit -> stringResource(R.string.entry_split)
+                else -> entry.categoryName ?: stringResource(R.string.entry_untitled)
+            }
+    }
     val category = when {
         entry.isSplit -> stringResource(R.string.entry_split)
         entry.kind == "transfer" -> stringResource(R.string.entry_transfer)
         else -> entry.categoryName
     }
     val details = listOfNotNull(category.takeIf { it != title }, entry.accountName).joinToString(" · ").ifEmpty { null }
-    val income = entry.amount > 0 && entry.kind != "transfer"
-    val amount = money(entry.amount, entry.currency).let { if (income) it.withPlus(entry.amount) else it }
+    // A plus sign where money is added; the accent only for money in, never for a correction.
+    val adds = entry.amount > 0 && entry.kind != "transfer"
+    val income = adds && !correction
+    val amount = money(entry.amount, entry.currency).let { if (adds) it.withPlus(entry.amount) else it }
     val kind = stringResource(
         when (entry.kind) {
             "income" -> R.string.kind_income
             "transfer" -> R.string.kind_transfer
+            "adjustment" -> R.string.kind_correction
             else -> R.string.kind_expense
         },
     )
@@ -195,7 +204,13 @@ internal fun EntryRow(entry: EntryLine, unsent: Boolean, onOpen: () -> Unit) {
     ListRow(
         title = title,
         subtitle = details,
-        leading = { if (entry.kind == "transfer") IconAvatar(R.drawable.ic_entries) else Avatar(title) },
+        leading = {
+            when (entry.kind) {
+                "transfer" -> IconAvatar(R.drawable.ic_entries)
+                "adjustment" -> IconAvatar(R.drawable.ic_scale)
+                else -> Avatar(title)
+            }
+        },
         trailing = { AmountAndFlag(amount.text, flag, income) },
         onClick = onOpen,
         described = described,

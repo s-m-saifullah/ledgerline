@@ -619,6 +619,8 @@ class EditorViewModel @Inject constructor(
     }
 
     private fun entryReadOnly(entry: ShownEntry): ReadOnly? = when {
+        // A balance correction has its own screen (ADR 0059); this form would send it as an expense or income.
+        entry.kind == "adjustment" -> ReadOnly.Linked
         // A split whose lines the phone does not have yet would be replaced blind by a save.
         entry.isSplit && entry.splits.isEmpty() -> ReadOnly.Gone
         entry.linked || accounts.find { it.id == entry.accountId }?.contactId != null -> ReadOnly.Linked

@@ -67,6 +67,7 @@ class AccountsScreenTest {
 
     private val harness = OnlineHarness()
     private lateinit var viewModel: AccountsViewModel
+    private lateinit var correction: app.ledgerline.android.ui.correction.CorrectionViewModel
 
     private fun typed(n: Int, type: String, name: String, opening: Long): SyncAccount = account(n, name = name, openingAmount = opening).copy(type = type)
 
@@ -98,8 +99,17 @@ class AccountsScreenTest {
         val choice = FakeLedgerChoice(Ledger)
         val sync = SyncCoordinator(harness.session, SyncRunner(engine, PushEngine(FakeServer(), outboxFor(database), lock), FakeLookup(), choice, harness.session), engine, FakeScheduler(), choice, FakeClock())
         viewModel = AccountsViewModel(database.reads(), LedgerView(database.reads(), database.dao(), database.outbox()), AccountWrites(harness.writer(), MirrorStore(database)), sync)
+        // Signed out, so a saved correction stays in the outbox where the test can read it, and nothing is sent.
+        val signedOut = app.ledgerline.android.session.SessionManager(app.ledgerline.android.testing.FakeTokenProtector(), FakeClock())
+        val offline = SyncCoordinator(signedOut, SyncRunner(engine, PushEngine(FakeServer(), outboxFor(database), lock), FakeLookup(), choice, signedOut), engine, FakeScheduler(), choice, FakeClock())
+        correction = app.ledgerline.android.ui.correction.CorrectionViewModel(
+            database.reads(), database.dao(), LedgerView(database.reads(), database.dao(), database.outbox()), outboxFor(database), offline,
+            app.ledgerline.android.outbox.WallClock { java.time.Instant.parse("2026-10-22T15:00:00Z") },
+        )
         compose.setContent {
-            Box(Modifier.requiredHeight(3000.dp)) { AccountsScreen(refreshing = false, onRefresh = {}, onBack = {}, bottomSpace = 0.dp, viewModel = viewModel) }
+            Box(Modifier.requiredHeight(3000.dp)) {
+                AccountsScreen(refreshing = false, onRefresh = {}, onBack = {}, bottomSpace = 0.dp, viewModel = viewModel, correctionViewModel = correction)
+            }
         }
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Checking").fetchSemanticsNodes().isNotEmpty() }
     }
@@ -197,5 +207,52 @@ class AccountsScreenTest {
         compose.onNode(hasText("Add account") and androidx.compose.ui.test.hasClickAction()).performClick()
         waitFor("Enter a percentage from 0.01 to 100, with up to two decimals.")
         assertTrue(harness.recorded.isEmpty())
+    }
+
+    // ---- Update balance (ADR 0059)
+
+    private fun outboxRows() = runBlocking { harness.database.outbox().all() }
+
+    @Test
+    fun updateBalanceFromARowQueuesOneCorrectionAndComesBackWithTheNotice() {
+        compose.onNodeWithText("Checking").performClick()
+        compose.onNodeWithText("Update balance").performClick()
+        waitFor("In Ledgerline")
+        compose.onNodeWithText("$90.00").assertExists()
+        compose.onNode(hasTestTag("correction-amount")).performTextReplacement("100")
+        compose.onNodeWithText("+$10.00").assertExists()
+        compose.onNode(hasText("Save") and androidx.compose.ui.test.hasClickAction()).performClick()
+        waitFor("Balance updated.")
+        val row = outboxRows().single()
+        assertEquals("transaction.create", row.type)
+        assertEquals(
+            """{"accountId":"${id(1)}","categoryId":null,"kind":"adjustment","date":"2026-10-22","amount":{"amount":1000,"currency":"USD"},"note":null}""",
+            row.body,
+        )
+        // the list already shows the new balance, with nothing sent and no call made
+        waitFor("$100.00")
+        assertTrue(harness.recorded.isEmpty())
+    }
+
+    @Test
+    fun cancellingUpdateBalanceSavesNothingAndSaysNothing() {
+        compose.onNodeWithText("Checking").performClick()
+        compose.onNodeWithText("Update balance").performClick()
+        waitFor("In Ledgerline")
+        compose.onNode(hasTestTag("correction-amount")).performTextReplacement("100")
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("In Ledgerline").assertDoesNotExist()
+        compose.onNodeWithText("Balance updated.").assertDoesNotExist()
+        assertTrue(outboxRows().isEmpty())
+    }
+
+    @Test
+    fun theSystemBackClosesUpdateBalanceBeforeLeavingAccounts() {
+        compose.onNodeWithText("Visa").performClick()
+        compose.onNodeWithText("Update balance").performClick()
+        waitFor("In Ledgerline")
+        compose.onNodeWithText("Credit").assertExists()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Visa").assertExists()
     }
 }

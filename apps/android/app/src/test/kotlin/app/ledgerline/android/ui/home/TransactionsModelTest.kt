@@ -77,6 +77,24 @@ class TransactionsModelTest {
     }
 
     @Test
+    fun aBalanceCorrectionIsLeftOutOfTheDaysNetAsATransferIs() {
+        val day = groupDays(listOf(line("a", -1771), line("fix", 4250, "adjustment"), line("fix2", -999, "adjustment"))).single()
+        assertEquals(listOf(Money(-1771, "USD")), day.nets)
+    }
+
+    @Test
+    fun aDayOfOnlyACorrectionHasNoNet() {
+        assertEquals(emptyList<Money>(), groupDays(listOf(line("fix", 4250, "adjustment"))).single().nets)
+    }
+
+    @Test
+    fun aCorrectionIsItsOwnRowAndNeverMergedWithATransfer() {
+        val rows = mergeTransfers(listOf(line("fix", 4250, "adjustment"), leg("out", -5), leg("in", 5, account = "Cash")))
+        assertEquals(2, rows.size)
+        assertTrue(rows[0] is EntryRowModel.Single)
+    }
+
+    @Test
     fun aDayHasOneNetPerCurrencyInOrder() {
         val day = groupDays(listOf(line("a", -1000), line("b", -71338, currency = "BDT"), line("c", 500, currency = "BDT"))).single()
         assertEquals(listOf(Money(-70838, "BDT"), Money(-1000, "USD")), day.nets)

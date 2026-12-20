@@ -60,6 +60,7 @@ class AccountsContentTest {
         open = { log += "open:${it.row.name}" },
         closeMenu = { log += "closeMenu" },
         edit = { log += "edit:${it.name}" },
+        updateBalance = { log += "updateBalance:${it.name}" },
         askArchive = { log += "askArchive:${it.name}" },
         askUnarchive = { log += "askUnarchive:${it.name}" },
         confirmArchive = { log += "confirmArchive" },
@@ -199,6 +200,33 @@ class AccountsContentTest {
     }
 
     // ---- the actions sheet and the questions
+
+    @Test
+    fun anActiveAccountCanHaveItsBalanceUpdatedFromItsActions() {
+        show(AccountsView(menu = checking))
+        compose.onNodeWithText("Update balance").performClick()
+        assertEquals(listOf("updateBalance:Checking"), log)
+    }
+
+    @Test
+    fun updateBalanceIsTheFirstActionAndAnArchivedOrAClientsAccountHasNone() {
+        show(AccountsView(menu = old))
+        compose.onNodeWithText("Update balance").assertDoesNotExist()
+    }
+
+    @Test
+    fun aClientsBalanceAccountHasNoUpdateBalance() {
+        val client = item(accountRow(4, "Client", "bank").copy(contactId = "c1"), balance = 0)
+        show(AccountsView(menu = client))
+        compose.onNodeWithText("Update balance").assertDoesNotExist()
+        compose.onNodeWithText("Edit").assertExists()
+    }
+
+    @Test
+    fun theBalanceUpdatedNoticeIsSaidUnderTheToolbar() {
+        show(AccountsView(notice = AccountNotice.BalanceUpdated))
+        compose.onNodeWithText("Balance updated.").assertExists()
+    }
 
     @Test
     fun anActiveAccountsActionsAreEditArchiveAndDelete() {

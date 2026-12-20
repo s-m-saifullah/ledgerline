@@ -43,6 +43,10 @@ class AttentionContentTest {
     private val changed = AttentionItem("c1", "transaction.update", "Landlord", -90000, "USD", AttentionReason.ChangedElsewhere, null, canKeepMine = true)
     private val deleted = AttentionItem("d1", "transaction.update", "Gym", -3000, "USD", AttentionReason.DeletedElsewhere, null, canKeepMine = false)
 
+    private val correctionNew = AttentionItem("k1", "transaction.create", null, 1000, "USD", AttentionReason.Rejected, "The account is archived.", canKeepMine = false, correction = true)
+    private val correctionEdit = AttentionItem("k2", "transaction.update", null, null, null, AttentionReason.Rejected, "Not allowed.", canKeepMine = false, correction = true)
+    private val correctionDelete = AttentionItem("k3", "transaction.delete", null, null, null, AttentionReason.Rejected, "Not allowed.", canKeepMine = false, correction = true)
+
     private fun show(vararg items: AttentionItem) = compose.setContent {
         LedgerlineTheme(darkTheme = false) { AttentionContent(items.toList(), actions) }
     }
@@ -134,4 +138,21 @@ class AttentionContentTest {
 
     private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllNodesWithTextAt(text: String, index: Int) =
         onAllNodes(hasText(text))[index]
+
+    @Test
+    fun aCorrectionIsNamedForWhatItIsInPlaceOfATransaction() {
+        show(correctionNew, correctionEdit, correctionDelete)
+        compose.onNodeWithText("New balance correction").assertIsDisplayed()
+        compose.onNodeWithText("Edit balance correction").assertIsDisplayed()
+        compose.onNodeWithText("Delete balance correction").assertIsDisplayed()
+        compose.onNodeWithText("New transaction").assertDoesNotExist()
+    }
+
+    @Test
+    fun aRejectedCorrectionCanBeEditedOrDiscardedAsAnyOtherChange() {
+        show(correctionNew)
+        compose.onNodeWithText("Edit").performClick()
+        compose.onNodeWithText("Discard").performClick()
+        assertEquals(listOf("fix:k1"), log)
+    }
 }

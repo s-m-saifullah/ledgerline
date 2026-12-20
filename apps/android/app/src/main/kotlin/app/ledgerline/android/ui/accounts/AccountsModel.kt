@@ -271,6 +271,9 @@ sealed interface AccountNotice {
     data class Unarchived(val name: String) : AccountNotice
 
     data class Deleted(val name: String) : AccountNotice
+
+    /** A balance correction was saved from Update balance (it waits in the outbox when the phone is offline). */
+    data object BalanceUpdated : AccountNotice
 }
 
 /** An archive or unarchive question waiting for an answer. */

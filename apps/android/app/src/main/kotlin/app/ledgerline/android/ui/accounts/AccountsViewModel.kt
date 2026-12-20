@@ -134,6 +134,9 @@ class AccountsViewModel @Inject constructor(
 
     fun dismissNotice() = _view.update { it.copy(notice = null) }
 
+    /** Update balance saved a correction: said once under the toolbar, where the list already shows the new balance. */
+    fun showBalanceUpdated() = _view.update { it.copy(notice = AccountNotice.BalanceUpdated, error = null, menu = null) }
+
     /** A row was tapped: its actions. */
     fun openMenu(item: AccountItem) {
         if (_view.value.saving) return

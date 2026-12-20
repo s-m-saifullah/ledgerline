@@ -248,7 +248,8 @@ class SignedInViewModel @Inject constructor(
 
     /** Changes the server did not take, for the owner to decide. */
     val attention: StateFlow<List<AttentionItem>> = outbox.attention
-        .map { rows -> rows.map(::attentionItem) }
+        // A rejected edit carries only what changed, so the mirror says whether the entry is a balance correction.
+        .map { rows -> rows.map { row -> attentionItem(row, row.takeIf { it.kind == "transaction" && it.action != "create" }?.let { reads.transactionKind(it.ledgerId, it.entityId) }) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _signingOut = MutableStateFlow(false)
