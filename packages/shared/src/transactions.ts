@@ -12,7 +12,10 @@ import {
 import { rateSchema } from "./currency";
 import { tagIdsSchema, tagRefSchema } from "./tags";
 
+// The kinds a person picks in the ordinary entry form.
 export const transactionKindSchema = z.enum(["expense", "income"]);
+// What the write routes accept: also a balance correction (ADR 0059), which only moves an account's balance.
+export const entryKindSchema = z.enum(["expense", "income", "adjustment"]);
 export const transactionStatusSchema = z.enum(["cleared", "pending"]);
 export const transactionDateSchema = calendarDateSchema.refine(
   (date) => date >= "0001-01-01",
@@ -41,7 +44,7 @@ const splitsInputSchema = z.array(transactionSplitInputSchema).min(2).max(50);
 const fields = {
   accountId: idSchema,
   categoryId: idSchema.nullable(),
-  kind: transactionKindSchema,
+  kind: entryKindSchema,
   date: transactionDateSchema,
   time: transactionTimeSchema.nullable(),
   amount: moneySchema,
@@ -50,6 +53,7 @@ const fields = {
   note: z.string().trim().max(2000).nullable(),
 };
 function validSign(body: { kind: string; amount: { amount: number } }) {
+  if (body.kind === "adjustment") return body.amount.amount !== 0;
   return body.kind === "expense"
     ? body.amount.amount < 0
     : body.amount.amount > 0;
@@ -73,9 +77,27 @@ export const createTransactionSchema = z
   .refine(validSign, {
     path: ["amount", "amount"],
     message:
-      "Expenses must be negative and income positive; zero is not allowed.",
+      "Expenses must be negative and income positive; a balance correction may be either, but not zero.",
   })
   .superRefine((body, ctx) => {
+    if (body.kind === "adjustment") {
+      // A balance correction is one plain, cleared entry: no category, split, tag, payee or time (ADR 0059).
+      const refuse = (path: string, message: string) =>
+        ctx.addIssue({ code: "custom", path: [path], message });
+      if (body.categoryId !== null)
+        refuse("categoryId", "A balance correction has no category.");
+      if (body.splits)
+        refuse("splits", "A balance correction cannot be split.");
+      if (body.tagIds?.length)
+        refuse("tagIds", "A balance correction has no tags.");
+      if (body.payee !== null)
+        refuse("payee", "A balance correction has no payee.");
+      if (body.time != null)
+        refuse("time", "A balance correction has no time.");
+      if (body.status !== "cleared")
+        refuse("status", "A balance correction is always cleared.");
+      return;
+    }
     if (body.splits) {
       if (body.categoryId !== null)
         ctx.addIssue({
@@ -187,7 +209,7 @@ const transactionFilterFields = {
   to: transactionDateSchema.optional(),
   text: z.string().trim().min(1).max(200).optional(),
   status: transactionStatusSchema.optional(),
-  kind: z.enum(["expense", "income", "transfer"]).optional(),
+  kind: z.enum(["expense", "income", "transfer", "adjustment"]).optional(),
   tagId: idSchema.optional(),
 };
 const rangeInOrder = (body: {
@@ -223,7 +245,7 @@ export const transactionTotalsSchema = z.object({
 export const transactionSchema = z.object({
   ...fields,
   categoryId: idSchema.nullable(),
-  kind: z.enum(["expense", "income", "transfer"]),
+  kind: z.enum(["expense", "income", "transfer", "adjustment"]),
   // Old idempotency receipts predate this optional field.
   time: fields.time.default(null),
   id: idSchema,

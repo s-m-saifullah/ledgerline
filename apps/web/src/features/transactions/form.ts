@@ -208,7 +208,11 @@ export function transactionEditDefaults(
       amount: decimalFromCents(line.amount.amount, digits).replace(/^-/, ""),
       note: line.note ?? "",
     })),
-    kind: row.kind === "transfer" ? "expense" : row.kind,
+    // Transfers and balance corrections have their own sheets; this form only ever edits income and expense.
+    kind:
+      row.kind === "transfer" || row.kind === "adjustment"
+        ? "expense"
+        : row.kind,
     date: row.date,
     time: row.time ?? "",
     status: row.status,

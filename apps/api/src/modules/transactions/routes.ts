@@ -111,7 +111,7 @@ export async function transactionRoutes(
       schema: {
         summary: "Create a transaction",
         description:
-          "Optional splits contain 2–50 same-direction USD category lines totaling the parent exactly, with categoryId null. New lines omit IDs. Parent and lines commit atomically. Expense amounts are negative; income amounts are positive. Zero is rejected. USD-only: fxRate is 1 and baseAmount equals amount. Requires active same-ledger account/category references, an owner/editor session and a trusted browser Origin.",
+          "Optional splits contain 2–50 same-direction USD category lines totaling the parent exactly, with categoryId null. New lines omit IDs. Parent and lines commit atomically. Expense amounts are negative; income amounts are positive. Zero is rejected. USD-only: fxRate is 1 and baseAmount equals amount. Requires active same-ledger account/category references, an owner/editor session and a trusted browser Origin. A balance correction (kind 'adjustment', ADR 0059) moves one account's balance and nothing else: its amount may be negative or positive but not zero, and it has categoryId null, no splits, tags, payee or time, and is always cleared. It is refused on an archived account and on a client's balance account, and no income, spending, budget or report figure counts it.",
         tags: ["Transactions"],
         security,
         params: ledgerParamsSchema,
@@ -136,7 +136,7 @@ export async function transactionRoutes(
       schema: {
         summary: "Edit a transaction",
         description:
-          "Supplied splits replace the complete allocation; retained IDs must belong to current lines. Omitted splits preserve allocations; null removes them and requires an ordinary categoryId. All live lines share the parent version. Partial correction requires expectedVersion. Existing archived account/category assignments may be retained; new assignments must be active. The complete resulting entry must have the correct sign and category kind. Transfer legs cannot be edited here.",
+          "Supplied splits replace the complete allocation; retained IDs must belong to current lines. Omitted splits preserve allocations; null removes them and requires an ordinary categoryId. All live lines share the parent version. Partial correction requires expectedVersion. Existing archived account/category assignments may be retained; new assignments must be active. The complete resulting entry must have the correct sign and category kind. Transfer legs cannot be edited here. A balance correction keeps its kind: changing it into another kind, or another entry into one, returns 409.",
         tags: ["Transactions"],
         security,
         params: transactionParamsSchema,

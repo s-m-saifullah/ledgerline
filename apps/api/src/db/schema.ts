@@ -389,7 +389,9 @@ export const transactions = pgTable(
       .references(() => ledgers.id),
     accountId: uuid("account_id").notNull(),
     categoryId: uuid("category_id"),
-    kind: text("kind").$type<"expense" | "income" | "transfer">().notNull(),
+    kind: text("kind")
+      .$type<"expense" | "income" | "transfer" | "adjustment">()
+      .notNull(),
     isSplit: boolean("is_split").notNull().default(false),
     date: date("date", { mode: "string" }).notNull(),
     time: text("time"),
@@ -523,11 +525,11 @@ export const transactions = pgTable(
     ),
     check(
       "transactions_sign_check",
-      sql`(${table.kind} = 'expense' AND ${table.amount} < 0) OR (${table.kind} = 'income' AND ${table.amount} > 0) OR (${table.kind} = 'transfer' AND ${table.amount} <> 0)`,
+      sql`(${table.kind} = 'expense' AND ${table.amount} < 0) OR (${table.kind} = 'income' AND ${table.amount} > 0) OR (${table.kind} IN ('transfer', 'adjustment') AND ${table.amount} <> 0)`,
     ),
     check(
       "transactions_transfer_check",
-      sql`(${table.kind} = 'transfer' AND ${table.transferId} IS NOT NULL AND ${table.categoryId} IS NULL AND ${table.status} = 'cleared' AND ${table.payee} IS NULL AND NOT ${table.isSplit}) OR (${table.kind} IN ('expense', 'income') AND ${table.transferId} IS NULL AND ((${table.isSplit} AND ${table.categoryId} IS NULL) OR (NOT ${table.isSplit} AND ${table.categoryId} IS NOT NULL)))`,
+      sql`(${table.kind} = 'transfer' AND ${table.transferId} IS NOT NULL AND ${table.categoryId} IS NULL AND ${table.status} = 'cleared' AND ${table.payee} IS NULL AND NOT ${table.isSplit}) OR (${table.kind} IN ('expense', 'income') AND ${table.transferId} IS NULL AND ((${table.isSplit} AND ${table.categoryId} IS NULL) OR (NOT ${table.isSplit} AND ${table.categoryId} IS NOT NULL))) OR (${table.kind} = 'adjustment' AND ${table.transferId} IS NULL AND ${table.categoryId} IS NULL AND ${table.status} = 'cleared' AND ${table.payee} IS NULL AND ${table.time} IS NULL AND NOT ${table.isSplit})`,
     ),
     uniqueIndex("transactions_transfer_direction_idx")
       .on(table.ledgerId, table.transferId, sql`(${table.amount} > 0)`)
