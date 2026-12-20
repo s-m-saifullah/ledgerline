@@ -14,11 +14,13 @@ import app.ledgerline.android.online.WriteKeys
 import app.ledgerline.android.online.Written
 import app.ledgerline.android.online.isStale
 import app.ledgerline.android.online.toWriteError
+import app.ledgerline.android.settings.PaymentChoices
 import app.ledgerline.android.settings.PaymentChoicesStore
 import app.ledgerline.android.sync.SyncCoordinator
 import app.ledgerline.android.ui.design.Choice
 import app.ledgerline.android.ui.editor.categoryChoices
 import app.ledgerline.api.Service
+import app.ledgerline.api.ServicePayment
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -112,6 +114,18 @@ class RecordPaymentViewModel @Inject constructor(
 
     /** Opens the sheet for [service] of [clientName], with what the last payment chose where it is still offered. */
     fun open(service: Service, clientName: String) {
+        show(service, clientName) { target, accounts, categories, remembered ->
+            fun String?.ifOffered(choices: List<Choice>) = takeIf { id -> choices.any { it.id == id } }
+            PaymentForm.forService(target, today()).copy(
+                accountId = remembered.accountId.ifOffered(accounts),
+                accountCurrency = accounts.find { it.id == remembered.accountId }?.currency,
+                categoryId = remembered.categoryId.ifOffered(categories),
+                tipCategoryId = remembered.tipCategoryId.ifOffered(categories),
+            )
+        }
+    }
+
+    private fun show(service: Service, clientName: String, start: (PaymentTarget, List<Choice>, List<Choice>, PaymentChoices) -> PaymentForm) {
         keys.clear()
         follower.stop()
         viewModelScope.launch {
@@ -128,14 +142,7 @@ class RecordPaymentViewModel @Inject constructor(
             val open = reads.accountBalancesNow(ledger, includeHidden = false).filter { it.archivedAt == null }
             val accounts = open.map { Choice(it.id, it.name, it.currency) }
             val categories = categoryChoices(reads.liveCategories(ledger).first(), kind = "income", selectedId = null)
-            val remembered = store.load()
-            fun String?.ifOffered(choices: List<Choice>) = takeIf { id -> choices.any { it.id == id } }
-            val form = PaymentForm.forService(target, today()).copy(
-                accountId = remembered.accountId.ifOffered(accounts),
-                accountCurrency = accounts.find { it.id == remembered.accountId }?.currency,
-                categoryId = remembered.categoryId.ifOffered(categories),
-                tipCategoryId = remembered.tipCategoryId.ifOffered(categories),
-            )
+            val form = start(target, accounts, categories, store.load())
             _sheet.value = PaymentUi(
                 form = form,
                 accounts = accounts,
@@ -144,6 +151,12 @@ class RecordPaymentViewModel @Inject constructor(
             )
             followRate(form.rateKey)
         }
+    }
+
+    /** Opens the sheet for a new payment of [service] filled in from [from] (ADR 0058). */
+    fun openDuplicate(service: Service, clientName: String, from: ServicePayment) {
+        if (rowCopy(service, from, clientOwes = false) != RowCopy.Payment) return
+        show(service, clientName) { target, accounts, categories, _ -> duplicatePaymentForm(target, from, today(), accounts, categories) }
     }
 
     /** A change made by the person; it clears the problems and the last error, withdraws a question being asked and reads the rate again if the account or date moved. */

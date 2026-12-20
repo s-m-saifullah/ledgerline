@@ -99,7 +99,7 @@ internal fun LogServiceSheetContent(ui: LogServiceUi, actions: LogServiceActions
         modifier = modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(inset) { SheetTitle(stringResource(if (form.editing != null) R.string.service_edit_title else R.string.service_title), actions.close) }
+        Column(inset) { SheetTitle(stringResource(if (form.editing != null) R.string.service_edit_title else if (form.duplicating) R.string.service_duplicate else R.string.service_title), actions.close) }
         Hint(stringResource(R.string.payment_client, form.client.name))
         GroupedListCard {
             row {

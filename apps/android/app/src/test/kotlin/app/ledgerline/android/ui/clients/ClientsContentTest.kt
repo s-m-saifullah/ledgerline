@@ -8,11 +8,14 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import app.ledgerline.android.online.Online
 import app.ledgerline.android.online.Paged
 import app.ledgerline.android.ui.format.DayClock
@@ -254,6 +257,8 @@ class ClientsContentTest {
         val recordings = mutableListOf<String>()
         val edits = mutableListOf<String>()
         val deletes = mutableListOf<String>()
+        val duplicates = mutableListOf<String>()
+        val copies = mutableListOf<Pair<String, String>>()
         var receipts = 0
         var logs = 0
         var back = 0
@@ -274,6 +279,7 @@ class ClientsContentTest {
         receipts: Boolean = false,
         logging: Boolean = false,
         changing: Boolean = false,
+        copying: Boolean = false,
         menu: Boolean = false,
         clock: DayClock = DayClock(LocalDate.of(2026, 10, 23), is24Hour = false),
     ) = compose.setContent {
@@ -286,6 +292,8 @@ class ClientsContentTest {
                     onLogService = if (logging) ({ taps.logs++ }) else null,
                     onEditService = if (changing) ({ taps.edits += it.id }) else null,
                     onDeleteService = if (changing) ({ taps.deletes += it.id }) else null,
+                    onDuplicateService = if (copying) ({ taps.duplicates += it.id }) else null,
+                    onDuplicatePayment = if (copying) ({ service, from -> taps.copies += service.id to from.id }) else null,
                     onMenu = if (menu) ({ taps.menus += it.name }) else null,
                 ),
                 Modifier.requiredHeight(4000.dp),
@@ -791,5 +799,131 @@ class ClientsContentTest {
     fun whileTheClientIsStillLoadingThereIsNoActionsButton() {
         client(read = Online.Loading, menu = true)
         compose.onNodeWithContentDescription("Client actions").assertDoesNotExist()
+    }
+
+    // Duplicate (ADR 0058, part 4).
+
+    private val opened = mapOf("notdue" to Online.Ready(emptyList<ServicePayment>()))
+
+    @Test
+    fun anOpenedServiceOffersDuplicateServiceUnderEditAndDelete() {
+        val taps = ClientTaps()
+        client(taps = taps, changing = true, copying = true, payments = opened)
+        compose.onNodeWithText("Duplicate service").performClick()
+        assertEquals(listOf("notdue"), taps.duplicates)
+        val duplicate = compose.onNodeWithText("Duplicate service").getBoundsInRoot()
+        val edit = compose.onNodeWithText("Edit service").getBoundsInRoot()
+        val delete = compose.onNodeWithText("Delete service").getBoundsInRoot()
+        assertTrue("under Edit and Delete", duplicate.top >= edit.bottom && duplicate.top >= delete.bottom)
+        assertTrue("a full-size touch target", duplicate.height >= 48.dp)
+        assertTrue("full width, wider than Edit service", duplicate.width > edit.width * 1.5f)
+    }
+
+    @Test
+    fun duplicateServiceIsOnlyInAnOpenedServiceAndOnlyWhenTheScreenOffersIt() {
+        client(copying = true)
+        compose.onNodeWithText("Duplicate service").assertDoesNotExist()
+    }
+
+    @Test
+    fun withoutTheActionNothingOffersDuplicateServiceOrAPaymentCopy() {
+        client(copying = false, payments = mapOf("notdue" to Online.Ready(listOf(payment(notDue, 1000)))))
+        compose.onNodeWithText("Duplicate service").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Duplicate payment").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Duplicate receipt").assertDoesNotExist()
+    }
+
+    @Test
+    fun aPaidAndAWrittenOffServiceCanBeDuplicatedToo() {
+        val taps = ClientTaps()
+        client(services = page(paidA, waived), taps = taps, copying = true, payments = mapOf("paid-a" to Online.Ready(emptyList()), "waived" to Online.Ready(emptyList())))
+        compose.onAllNodesWithText("Duplicate service").assertCountEquals(2)
+        compose.onAllNodesWithText("Duplicate service")[0].performClick()
+        compose.onAllNodesWithText("Duplicate service")[1].performClick()
+        assertEquals(listOf("paid-a", "waived"), taps.duplicates)
+    }
+
+    @Test
+    fun anArchivedClientsServiceIsNotDuplicated() {
+        client(services = page(paidA), who = contact("Old Co", archived = true), copying = true, payments = mapOf("paid-a" to Online.Ready(emptyList())))
+        compose.onNodeWithText("Duplicate service").assertDoesNotExist()
+    }
+
+    @Test
+    fun duplicateServiceWaitsForTheClientToLoad() {
+        client(read = Online.Loading, copying = true, payments = opened)
+        compose.onNodeWithText("Duplicate service").assertDoesNotExist()
+    }
+
+    @Test
+    fun aPaymentOfAServiceWithSomethingOutstandingHasACopyIconBesideItsText() {
+        val taps = ClientTaps()
+        val first = payment(notDue, 1000, date = "2026-10-20", time = "15:05")
+        client(taps = taps, copying = true, payments = mapOf("notdue" to Online.Ready(listOf(first))))
+        compose.onNodeWithContentDescription("Duplicate payment").performClick()
+        assertEquals(listOf("notdue" to first.id), taps.copies)
+        compose.onNodeWithContentDescription("Duplicate receipt").assertDoesNotExist()
+        val icon = compose.onNodeWithContentDescription("Duplicate payment").getBoundsInRoot()
+        val text = compose.onNodeWithContentDescription("10.00", substring = true).getBoundsInRoot()
+        assertTrue("the icon is at the right of the payment's text", icon.left >= text.right)
+        assertTrue("the icon is a full-size touch target", icon.width >= 48.dp && icon.height >= 48.dp)
+    }
+
+    @Test
+    fun theCopyIsOfTheServiceOnTheRowNotOfTheOneStoredInsideThePayment() {
+        // A payment carries the service as it was when the payment was read; the row's own service is the current one.
+        val taps = ClientTaps()
+        val stale = payment(notDue, 1000).copy(receivable = paidA)
+        client(taps = taps, copying = true, payments = mapOf("notdue" to Online.Ready(listOf(stale))))
+        compose.onNodeWithContentDescription("Duplicate payment").performClick()
+        assertEquals(listOf("notdue" to stale.id), taps.copies)
+    }
+
+    @Test
+    fun eachPaymentRowHasItsOwnIcon() {
+        val taps = ClientTaps()
+        val one = payment(notDue, 1000, date = "2026-10-19")
+        val two = payment(notDue, 500, date = "2026-10-20")
+        client(taps = taps, copying = true, payments = mapOf("notdue" to Online.Ready(listOf(one, two))))
+        compose.onAllNodesWithContentDescription("Duplicate payment").assertCountEquals(2)
+        compose.onAllNodesWithContentDescription("Duplicate payment")[1].performClick()
+        assertEquals(listOf("notdue" to two.id), taps.copies)
+    }
+
+    @Test
+    fun aPaymentOfAServicePaidInFullHasNoCopyIcon() {
+        client(copying = true, payments = mapOf("paid-a" to Online.Ready(listOf(payment(paidA, 14400)))))
+        compose.onNodeWithContentDescription("Duplicate payment").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Duplicate receipt").assertDoesNotExist()
+    }
+
+    @Test
+    fun aPaymentOfAWrittenOffServiceHasNoCopyIcon() {
+        client(services = page(waived), copying = true, payments = mapOf("waived" to Online.Ready(listOf(payment(waived, 5000)))))
+        compose.onNodeWithContentDescription("Duplicate payment").assertDoesNotExist()
+    }
+
+    @Test
+    fun aPaymentThatBelongsToAReceiptOffersToDuplicateTheReceiptWhileTheClientOwesSomething() {
+        val taps = ClientTaps()
+        val received = payment(paidA, 14400).copy(receiptId = "r1")
+        client(taps = taps, copying = true, payments = mapOf("paid-a" to Online.Ready(listOf(received))))
+        compose.onNodeWithContentDescription("Duplicate payment").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Duplicate receipt").performClick()
+        assertEquals(listOf("paid-a" to received.id), taps.copies)
+    }
+
+    @Test
+    fun aReceiptPaymentHasNoCopyIconWhenTheClientOwesNothing() {
+        val received = payment(paidA, 14400).copy(receiptId = "r1")
+        client(who = contact("Vapor Vault"), copying = true, payments = mapOf("paid-a" to Online.Ready(listOf(received))))
+        compose.onNodeWithContentDescription("Duplicate receipt").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Duplicate payment").assertDoesNotExist()
+    }
+
+    @Test
+    fun thePaymentCopyIconIsStillThereInPrivacyMode() {
+        client(copying = true, private = true, payments = mapOf("notdue" to Online.Ready(listOf(payment(notDue, 1000)))))
+        compose.onNodeWithContentDescription("Duplicate payment").assertExists()
     }
 }

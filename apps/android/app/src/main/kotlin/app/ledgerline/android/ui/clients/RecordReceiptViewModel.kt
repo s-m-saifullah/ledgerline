@@ -16,11 +16,13 @@ import app.ledgerline.android.online.WriteKeys
 import app.ledgerline.android.online.Written
 import app.ledgerline.android.online.isStale
 import app.ledgerline.android.online.toWriteError
+import app.ledgerline.android.settings.PaymentChoices
 import app.ledgerline.android.settings.PaymentChoicesStore
 import app.ledgerline.android.sync.SyncCoordinator
 import app.ledgerline.android.ui.design.Choice
 import app.ledgerline.android.ui.editor.categoryChoices
 import app.ledgerline.api.Contact
+import app.ledgerline.api.ServicePayment
 import app.ledgerline.api.ReceiptPreview
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
@@ -131,6 +133,18 @@ class RecordReceiptViewModel @Inject constructor(
 
     /** Opens the sheet for [client], with what the last payment chose where it is still offered. Nothing to pay opens nothing. */
     fun open(client: Contact) {
+        show(client) { target, accounts, categories, remembered ->
+            fun String?.ifOffered(choices: List<Choice>) = takeIf { id -> choices.any { it.id == id } }
+            ReceiptForm.forClient(target, today()).copy(
+                accountId = remembered.accountId.ifOffered(accounts),
+                accountCurrency = accounts.find { it.id == remembered.accountId }?.currency,
+                categoryId = remembered.categoryId.ifOffered(categories),
+                tipCategoryId = remembered.tipCategoryId.ifOffered(categories),
+            )
+        }
+    }
+
+    private fun show(client: Contact, start: (ReceiptTarget, List<Choice>, List<Choice>, PaymentChoices) -> ReceiptForm) {
         val owed = client.openBalances.filter { it.amount > 0 }
         if (owed.isEmpty()) return
         keys.clear()
@@ -141,23 +155,21 @@ class RecordReceiptViewModel @Inject constructor(
             ledgerId = ledger
             openAccounts = reads.accountBalancesNow(ledger, includeHidden = false).filter { it.archivedAt == null }
             val categories = categoryChoices(reads.liveCategories(ledger).first(), kind = "income", selectedId = null)
-            val remembered = store.load()
-            val start = ReceiptForm.forClient(ReceiptTarget(client.id, client.name, owed), today())
             val accounts = accountsIn()
-            fun String?.ifOffered(choices: List<Choice>) = takeIf { id -> choices.any { it.id == id } }
             _sheet.value = ReceiptUi(
-                form = start.copy(
-                    accountId = remembered.accountId.ifOffered(accounts),
-                    accountCurrency = accounts.find { it.id == remembered.accountId }?.currency,
-                    categoryId = remembered.categoryId.ifOffered(categories),
-                    tipCategoryId = remembered.tipCategoryId.ifOffered(categories),
-                ),
+                form = start(ReceiptTarget(client.id, client.name, owed), accounts, categories, store.load()),
                 accounts = accounts,
                 categories = categories,
                 noIncomeCategory = categories.isEmpty(),
             )
             followRate(_sheet.value?.form?.rateKey)
         }
+    }
+
+    /** Opens the sheet for a new receipt of [client] filled in from [from], a payment of one (ADR 0058). */
+    fun openDuplicate(client: Contact, from: ServicePayment) {
+        if (from.receiptId == null) return
+        show(client) { target, accounts, categories, _ -> duplicateReceiptForm(target, from, today(), accounts, categories) }
     }
 
     private fun accountsIn() = openAccounts.map { Choice(it.id, it.name, it.currency) }

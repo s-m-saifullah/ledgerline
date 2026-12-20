@@ -255,6 +255,10 @@ class ClientActions(
     /** Edit and delete a service (ADR 0050, slice 5b), offered in an opened service; the default does nothing, for screens that only look. */
     val onEditService: ((Service) -> Unit)? = null,
     val onDeleteService: ((Service) -> Unit)? = null,
+    /** Duplicate service, offered in an opened service of a client who is not archived (ADR 0058, part 4). */
+    val onDuplicateService: ((Service) -> Unit)? = null,
+    /** Duplicate payment or receipt, offered on the payment rows that can be copied (ADR 0058, part 4): the service, then the saved payment. */
+    val onDuplicatePayment: ((Service, ServicePayment) -> Unit)? = null,
     /** Opens the client's actions sheet (Edit, Archive or Unarchive, Delete); the top bar's more button shows only when this is set. */
     val onMenu: ((Contact) -> Unit)? = null,
 )
@@ -296,6 +300,8 @@ internal fun ClientContent(
         )
         // An archived client takes no new service (as on the web).
         val logService = actions.onLogService?.takeIf { (client as? Online.Ready)?.value?.archivedAt == null }
+        val clientOwes = (client as? Online.Ready)?.value?.let(::canRecordReceipt) == true
+        val duplicateService = actions.onDuplicateService?.takeIf { (client as? Online.Ready)?.value?.let { it.archivedAt == null } == true }
         LazyColumn(contentPadding = PaddingValues(top = CardGap, bottom = ListBottomSpace), verticalArrangement = Arrangement.spacedBy(CardGap)) {
             val loadedServices = (services as? Online.Ready)?.value?.items.orEmpty()
             when (client) {
@@ -310,7 +316,7 @@ internal fun ClientContent(
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SectionLabel(stringResource(R.string.client_unpaid_heading, countLabel(split.unpaid.size, servicesState?.value?.hasMore == true)))
-                        GroupedListCard { split.unpaid.forEach { service -> row { ServiceRow(service, today, payments[service.id], { actions.onTogglePayments(service.id) }, { actions.onRetryPayments(service.id) }, { actions.onRecordPayment(service) }, actions.onEditService?.let { edit -> { edit(service) } }, actions.onDeleteService?.let { delete -> { delete(service) } }) } } }
+                        GroupedListCard { split.unpaid.forEach { service -> row { ServiceRowOf(service, today, payments[service.id], actions, clientOwes, duplicateService) } } }
                     }
                 }
             }
@@ -328,14 +334,41 @@ internal fun ClientContent(
                 )
             }
             when (tab) {
-                ClientTab.Paid -> paidItems(services, split.paid, payments, today, actions, logService)
+                ClientTab.Paid -> paidItems(services, split.paid, payments, today, actions, logService, clientOwes, duplicateService)
                 ClientTab.History -> historyItems(history, actions)
             }
         }
     }
 }
 
-private fun LazyListScope.paidItems(services: Online<Paged<Service>>, paid: List<Service>, payments: Map<String, Online<List<ServicePayment>>>, today: String, actions: ClientActions, logService: (() -> Unit)?) {
+/** One service of the client's screen with everything the screen can do to it. */
+@Composable
+private fun ServiceRowOf(service: Service, today: String, payments: Online<List<ServicePayment>>?, actions: ClientActions, clientOwes: Boolean, duplicateService: ((Service) -> Unit)?) {
+    ServiceRow(
+        service,
+        today,
+        payments,
+        { actions.onTogglePayments(service.id) },
+        { actions.onRetryPayments(service.id) },
+        { actions.onRecordPayment(service) },
+        actions.onEditService?.let { edit -> { edit(service) } },
+        actions.onDeleteService?.let { delete -> { delete(service) } },
+        duplicateService?.let { duplicate -> { duplicate(service) } },
+        actions.onDuplicatePayment?.let { duplicate -> { payment: ServicePayment -> duplicate(service, payment) } },
+        clientOwes,
+    )
+}
+
+private fun LazyListScope.paidItems(
+    services: Online<Paged<Service>>,
+    paid: List<Service>,
+    payments: Map<String, Online<List<ServicePayment>>>,
+    today: String,
+    actions: ClientActions,
+    logService: (() -> Unit)?,
+    clientOwes: Boolean,
+    duplicateService: ((Service) -> Unit)?,
+) {
     when (services) {
         Online.Loading -> item { LoadingNote(stringResource(R.string.services_loading)) }
         Online.Offline -> item { RetryNote(stringResource(R.string.clients_offline), actions.onRetryServices) }
@@ -344,7 +377,7 @@ private fun LazyListScope.paidItems(services: Online<Paged<Service>>, paid: List
             val everything = services.value.items
             if (everything.isEmpty()) item { EmptyState(stringResource(R.string.services_empty), logService?.let { stringResource(R.string.client_log_service) to it }) }
             if (paid.isNotEmpty()) {
-                item { GroupedListCard { paid.forEach { service -> row { ServiceRow(service, today, payments[service.id], { actions.onTogglePayments(service.id) }, { actions.onRetryPayments(service.id) }, { actions.onRecordPayment(service) }, actions.onEditService?.let { edit -> { edit(service) } }, actions.onDeleteService?.let { delete -> { delete(service) } }) } } } }
+                item { GroupedListCard { paid.forEach { service -> row { ServiceRowOf(service, today, payments[service.id], actions, clientOwes, duplicateService) } } } }
             }
             if (services.value.hasMore) {
                 item { LoadMore(stringResource(R.string.load_more_services), services.value.loadingMore, services.value.moreFailed, actions.onMoreServices) }

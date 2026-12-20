@@ -615,10 +615,15 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
             Online.Ready(northwind),
             Online.Ready(Paged(listOf(logo, audit, colours, photos), hasMore = true)),
             Online.Loading,
-            mapOf("website-audit" to Online.Ready(listOf(auditPayment))),
+            // A plain payment and one that belongs to a receipt: each has its copy icon (Duplicate payment, Duplicate receipt).
+            mapOf("website-audit" to Online.Ready(listOf(auditPayment, payment(audit, 8000, date = "2026-10-09").copy(id = "pay-receipt", receiptId = "r1")))),
             today = "2026-10-23",
             tab = ClientTab.Paid,
-            actions = ClientActions({}, {}, {}, {}, {}, {}, {}, {}, {}, onRecordPayment = {}, onRecordReceipt = {}, onLogService = {}, onEditService = {}, onDeleteService = {}, onMenu = {}),
+            actions = ClientActions(
+                {}, {}, {}, {}, {}, {}, {}, {}, {},
+                onRecordPayment = {}, onRecordReceipt = {}, onLogService = {}, onEditService = {}, onDeleteService = {}, onMenu = {},
+                onDuplicateService = {}, onDuplicatePayment = { _, _ -> },
+            ),
         )
     }
 
