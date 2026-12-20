@@ -1,5 +1,6 @@
-import type { Account } from "@ledgerline/shared";
+import type { Account, HomeLatest } from "@ledgerline/shared";
 import { type LimitState, limitState } from "@ledgerline/ui";
+import { formatDay } from "../../lib/time";
 
 type Listed = Pick<
   Account,
@@ -101,3 +102,29 @@ export function currenciesOf(accounts: readonly Listed[]): string[] {
 /** Overdrawn is about money to hand: a card or loan below zero is just what is owed. */
 export const isOverdrawn = (account: Listed) =>
   !isDebt(account.type) && account.balance.amount < 0;
+
+/** What a latest row is called: a balance correction by its own name, a transfer by its two accounts, otherwise the payee or category. */
+export function latestTitle(row: HomeLatest) {
+  const entry = row.transaction;
+  if (entry.kind === "adjustment") return "Balance correction";
+  if (entry.transferId)
+    return `${row.accountName} → ${row.counterpartAccountName ?? "account"}`;
+  return (
+    entry.payee ||
+    (entry.isSplit
+      ? "Split transaction"
+      : (row.categoryLabel ?? "Category unavailable"))
+  );
+}
+/** The one short line under it: the day, the account and what else the entry is. */
+export function latestHint(row: HomeLatest) {
+  const entry = row.transaction;
+  const parts = [formatDay(entry.date)];
+  if (entry.transferId) parts.unshift("Transfer");
+  else parts.push(row.accountName);
+  if (entry.isSplit) parts.push(`Split · ${entry.splits.length} categories`);
+  if (entry.receivablePaymentId) parts.push("Service payment");
+  if (entry.feeTransferId) parts.push("Transfer fee");
+  if (entry.tipPaymentId) parts.push("Tip");
+  return parts.join(" · ");
+}

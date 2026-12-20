@@ -113,7 +113,7 @@ const long: Record<string, number> = {
   "features/clients/workspace.tsx": 602,
   "features/transactions/transfer-form.tsx": 458,
   "features/clients/client-detail.tsx": 446,
-  "features/home/sections.tsx": 437,
+  "features/home/sections.tsx": 426,
   "features/recurring/editor/sections.tsx": 424,
   "features/categories/categories-page.tsx": 419,
   "features/settings/two-factor-card.tsx": 417,

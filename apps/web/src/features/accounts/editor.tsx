@@ -51,9 +51,9 @@ export function AccountEditor({
   onDismiss: () => void;
   onUnconfirmed: (value: boolean) => void;
   onSaved: (account: Account) => void;
-  /** Archive, Unarchive and Delete are questions of their own; the page opens them. */
+  /** Update balance is a sheet, Archive, Unarchive and Delete are questions; the page opens them. */
   onAction: (
-    kind: "archive" | "unarchive" | "delete",
+    kind: "balance" | "archive" | "unarchive" | "delete",
     account: Account,
   ) => void;
 }) {

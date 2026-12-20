@@ -279,7 +279,7 @@ function ActionRow({
   kind,
 }: {
   form: AccountForm;
-  kind: "archive" | "unarchive" | "delete";
+  kind: "balance" | "archive" | "unarchive" | "delete";
 }) {
   const { baseline, onAction } = form;
   if (!baseline) return null;
@@ -297,21 +297,30 @@ function ActionRow({
         >
           {kind === "delete"
             ? "Delete"
-            : kind === "archive"
-              ? "Archive"
-              : "Unarchive"}
+            : kind === "balance"
+              ? "Update balance"
+              : kind === "archive"
+                ? "Archive"
+                : "Unarchive"}
         </span>
       </span>
     </button>
   );
 }
 
-/** Archive (or Unarchive) and Delete, for an account that exists. These sit inside the form's fieldset, which is disabled while a save is in flight or unconfirmed. */
+/**
+ * Update balance (an active account of the owner's own: an archived account takes no new entry and a client's balance
+ * comes from its services, ADR 0059), Archive (or Unarchive) and Delete, for an account that exists. These sit inside
+ * the form's fieldset, which is disabled while a save is in flight or unconfirmed.
+ */
 export function ActionRows({ form }: { form: AccountForm }) {
   const { baseline } = form;
   if (!baseline) return null;
   return (
     <div className="ac-card">
+      {!baseline.archivedAt && !baseline.contactId && (
+        <ActionRow form={form} kind="balance" />
+      )}
       <ActionRow
         form={form}
         kind={baseline.archivedAt ? "unarchive" : "archive"}

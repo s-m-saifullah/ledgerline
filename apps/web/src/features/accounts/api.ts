@@ -2,7 +2,9 @@ import {
   type Account,
   accountSchema,
   type CreateAccount,
+  type CreateTransaction,
   type JsonValue,
+  transactionSchema,
 } from "@ledgerline/shared";
 import { api, prepareFinancialWrite } from "../../lib/api";
 
@@ -49,4 +51,17 @@ export function prepareAccountDelete(ledgerId: string, item: Account) {
   return prepareFinancialWrite<void>(`${path(ledgerId)}/${item.id}`, "DELETE", {
     expectedVersion: item.version,
   });
+}
+
+/** One new entry for an account (a balance correction, ADR 0059); the request is kept for a retry. */
+export function prepareBalanceCorrection(
+  ledgerId: string,
+  body: CreateTransaction,
+) {
+  const run = prepareFinancialWrite<unknown>(
+    `/ledgers/${ledgerId}/transactions`,
+    "POST",
+    JSON.parse(JSON.stringify(body)) as JsonValue,
+  );
+  return async () => transactionSchema.parse(await run());
 }

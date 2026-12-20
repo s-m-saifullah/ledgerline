@@ -723,6 +723,38 @@ describe("Home", () => {
       expect(screen.getByText("$50.00")).toBeInTheDocument();
     });
 
+    it("shows a balance correction by its own name, with a plus sign only when it adds, and never in the income colour (ADR 0059)", async () => {
+      const correction = (amount: number, date: string) => ({
+        transaction: entry({
+          kind: "adjustment",
+          categoryId: null,
+          payee: null,
+          amount: usd(amount),
+          baseAmount: usd(amount),
+          date,
+        }),
+        accountName: "Checking",
+        categoryLabel: null,
+        counterpartAccountName: null,
+      });
+      mount([
+        ok(
+          summary({
+            latest: [
+              correction(4250, "2026-10-05"),
+              correction(-900, "2026-10-04"),
+            ] as HomeSummary["latest"],
+          }),
+        ),
+      ]);
+      const added = await screen.findByText("+$42.50");
+      expect(added.closest(".home-pos")).toBeNull();
+      expect(screen.getByText("-$9.00")).toBeInTheDocument();
+      expect(screen.getAllByText("Balance correction")).toHaveLength(2);
+      expect(screen.queryByText(/Category unavailable/)).toBeNull();
+      expect(screen.getByText(/^Oct 5 · Checking/)).toBeTruthy();
+    });
+
     it("shows the incoming leg of a transfer without a plus sign or the income colour", async () => {
       mount([
         ok(

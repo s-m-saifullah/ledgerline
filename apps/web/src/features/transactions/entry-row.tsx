@@ -1,6 +1,6 @@
 import type { Transaction } from "@ledgerline/shared";
 import { Avatar, IconTile, StatusPill } from "@ledgerline/ui";
-import { ArrowLeftRight } from "lucide-react";
+import { ArrowLeftRight, Scale } from "lucide-react";
 import { Amount, BaseNote } from "../../components/amount-text";
 import { TagChips } from "../../components/tag-chips";
 import { formatTime12 } from "../../lib/time";
@@ -54,19 +54,29 @@ export function EntryRow({
   const paired = entry.kind === "transfer";
   const row = paired ? entry.from : entry.row;
   const legTransfer = !paired && !!row.transferId;
-  const title = paired
-    ? `${names.account(entry.from.accountId)} → ${names.account(entry.to.accountId)}`
-    : legTransfer
-      ? `Transfer ${row.amount.amount < 0 ? "from" : "to"} ${names.account(row.accountId)}`
-      : row.payee ||
-        (row.isSplit ? "Split transaction" : names.category(row.categoryId));
-  const titleIsCategory = !paired && !legTransfer && !row.payee && !row.isSplit;
-  const hint = hintOf(row, names, paired || legTransfer, titleIsCategory);
+  // A balance correction has no category, payee or kind of money: it is named for what it is (ADR 0059).
+  const correction = !paired && row.kind === "adjustment";
+  const title = correction
+    ? "Balance correction"
+    : paired
+      ? `${names.account(entry.from.accountId)} → ${names.account(entry.to.accountId)}`
+      : legTransfer
+        ? `Transfer ${row.amount.amount < 0 ? "from" : "to"} ${names.account(row.accountId)}`
+        : row.payee ||
+          (row.isSplit ? "Split transaction" : names.category(row.categoryId));
+  const titleIsCategory =
+    !paired && !legTransfer && !correction && !row.payee && !row.isSplit;
+  const hint = correction
+    ? row.time
+      ? formatTime12(row.time)
+      : ""
+    : hintOf(row, names, paired || legTransfer, titleIsCategory);
   const label = paired
     ? `Transfer from ${names.account(entry.from.accountId)} to ${names.account(entry.to.accountId)}`
     : title;
   const account = paired ? "" : names.account(row.accountId);
-  const income = !paired && !legTransfer && row.amount.amount > 0;
+  const income =
+    !paired && !legTransfer && !correction && row.amount.amount > 0;
   return (
     <button
       type="button"
@@ -76,7 +86,11 @@ export function EntryRow({
       aria-label={`Open transaction: ${label}`}
       onClick={() => onOpen(row)}
     >
-      {paired || legTransfer ? (
+      {correction ? (
+        <IconTile>
+          <Scale size={18} />
+        </IconTile>
+      ) : paired || legTransfer ? (
         <IconTile>
           <ArrowLeftRight size={18} />
         </IconTile>
@@ -105,7 +119,7 @@ export function EntryRow({
           <Amount
             cents={paired ? Math.abs(row.amount.amount) : row.amount.amount}
             currency={row.amount.currency}
-            plus={income}
+            plus={income || (correction && row.amount.amount > 0)}
           />
         </span>
         <BaseNote amount={row.amount} baseAmount={row.baseAmount} />

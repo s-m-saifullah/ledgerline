@@ -100,6 +100,22 @@ describe("groupDays: a day's net", () => {
     );
     expect(day?.net).toEqual([{ amount: -100, currency: "USD" }]);
   });
+  it("leaves out a balance correction: it is neither income nor an expense (ADR 0059)", () => {
+    const [day] = groupDays(
+      [
+        row({ amount: -100 }),
+        row({ kind: "adjustment", categoryId: null, amount: 4250 }),
+        row({ kind: "adjustment", categoryId: null, amount: -900 }),
+      ],
+      false,
+    );
+    expect(day?.net).toEqual([{ amount: -100, currency: "USD" }]);
+    const [onlyCorrection] = groupDays(
+      [row({ kind: "adjustment", categoryId: null, amount: 4250 })],
+      false,
+    );
+    expect(onlyCorrection?.net).toEqual([]);
+  });
   it("has no net for a day with nothing to add up", () => {
     const [day] = groupDays([row({ status: "pending" })], false);
     expect(day?.net).toEqual([]);

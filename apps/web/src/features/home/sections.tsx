@@ -19,6 +19,7 @@ import {
   ChevronRight,
   Clock,
   Coins,
+  Scale,
   Shapes,
 } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
@@ -26,9 +27,15 @@ import { Amount, BaseNote } from "../../components/amount-text";
 import { LoadError } from "../../components/load-error";
 import { NativeSelect } from "../../components/native-select";
 import { morePages } from "../../lib/nav";
-import { formatDay } from "../../lib/time";
 import { useTransactionWorkspace } from "../transactions/workspace";
-import { accountGroups, cashFlow, heroFigures, isOverdrawn } from "./model";
+import {
+  accountGroups,
+  cashFlow,
+  heroFigures,
+  isOverdrawn,
+  latestHint,
+  latestTitle,
+} from "./model";
 
 const typeLabels = {
   bank: "Bank",
@@ -330,37 +337,19 @@ export function AccountsColumn({
   );
 }
 
-function latestTitle(row: HomeLatest) {
-  const entry = row.transaction;
-  if (entry.transferId)
-    return `${row.accountName} → ${row.counterpartAccountName ?? "account"}`;
-  return (
-    entry.payee ||
-    (entry.isSplit
-      ? "Split transaction"
-      : (row.categoryLabel ?? "Category unavailable"))
-  );
-}
-function latestHint(row: HomeLatest) {
-  const entry = row.transaction;
-  const parts = [formatDay(entry.date)];
-  if (entry.transferId) parts.unshift("Transfer");
-  else parts.push(row.accountName);
-  if (entry.isSplit) parts.push(`Split · ${entry.splits.length} categories`);
-  if (entry.receivablePaymentId) parts.push("Service payment");
-  if (entry.feeTransferId) parts.push("Transfer fee");
-  if (entry.tipPaymentId) parts.push("Tip");
-  return parts.join(" · ");
-}
-
 function LatestRow({ row }: { row: HomeLatest }) {
   const workspace = useTransactionWorkspace();
   const entry = row.transaction;
   const transfer = !!entry.transferId;
-  const income = !transfer && entry.amount.amount > 0;
+  const correction = entry.kind === "adjustment";
+  const income = !transfer && !correction && entry.amount.amount > 0;
   const title = latestTitle(row);
   const common = {
-    lead: transfer ? (
+    lead: correction ? (
+      <IconTile>
+        <Scale size={18} aria-hidden="true" />
+      </IconTile>
+    ) : transfer ? (
       <IconTile>
         <ArrowLeftRight size={18} />
       </IconTile>
@@ -377,7 +366,7 @@ function LatestRow({ row }: { row: HomeLatest }) {
               transfer ? Math.abs(entry.amount.amount) : entry.amount.amount
             }
             currency={entry.amount.currency}
-            plus={income}
+            plus={income || (correction && entry.amount.amount > 0)}
           />
         </span>
         <BaseNote amount={entry.amount} baseAmount={entry.baseAmount} />
