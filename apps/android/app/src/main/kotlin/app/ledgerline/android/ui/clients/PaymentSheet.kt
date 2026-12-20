@@ -97,7 +97,7 @@ internal fun PaymentSheetContent(ui: PaymentUi, actions: PaymentActions, modifie
         modifier = modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(inset) { SheetTitle(stringResource(R.string.payment_title), actions.close) }
+        Column(inset) { SheetTitle(stringResource(if (ui.form.duplicating) R.string.payment_duplicate else R.string.payment_title), actions.close) }
         GroupedListCard {
             row {
                 val outstanding = money(target.outstanding, target.currency)

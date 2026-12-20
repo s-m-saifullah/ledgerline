@@ -102,7 +102,7 @@ internal fun ReceiptSheetContent(ui: ReceiptUi, actions: ReceiptActions, modifie
         modifier = modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(inset) { SheetTitle(stringResource(R.string.payment_title), actions.close) }
+        Column(inset) { SheetTitle(stringResource(if (ui.form.duplicating) R.string.receipt_duplicate else R.string.payment_title), actions.close) }
         GroupedListCard {
             row {
                 val open = money(form.outstanding, form.currency)

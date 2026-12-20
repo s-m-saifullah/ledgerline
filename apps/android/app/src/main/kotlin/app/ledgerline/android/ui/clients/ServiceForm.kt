@@ -49,6 +49,8 @@ data class ServiceForm(
     val hourlyRate: String = "",
     /** Set when an existing service is being edited (ADR 0050, slice 5b); null when a new one is being logged. */
     val editing: ServiceEdit? = null,
+    /** Set when the form is a new service filled in from a saved one (ADR 0058); it only changes the title. */
+    val duplicating: Boolean = false,
 ) {
     private val parsed: AmountInput get() = parseAmount(amount, currency)
 

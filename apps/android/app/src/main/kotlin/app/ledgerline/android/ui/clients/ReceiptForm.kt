@@ -96,6 +96,8 @@ data class ReceiptForm(
     val rateTyped: String = "",
     /** What the last look-up of the stored rate found, with what it asked for; only used while it still matches [rateKey]. */
     @Transient val rateAnswer: RateAnswer? = null,
+    /** Set when the form is a new receipt filled in from a saved payment of one (ADR 0058); it only changes the title. */
+    val duplicating: Boolean = false,
 ) {
     /** The rate to look up: the account's currency on the date, when neither side is the base currency. */
     val rateKey: RateKey? get() = accountCurrency?.takeIf { needsRate(currency, it) }?.let { RateKey(it, date) }

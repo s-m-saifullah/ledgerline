@@ -779,4 +779,119 @@ class RecordPaymentViewModelTest {
         harness.until { back.sheet.value?.form?.cross?.stored is StoredRate.Found }
         assertEquals(2, lookups().size)
     }
+
+    // Duplicate (ADR 0058, part 4): a new payment filled in from a saved one.
+
+    private val earlier = payment(logo, 20_000, time = "11:00", note = "first part").let {
+        it.copy(transaction = it.transaction.copy(accountId = savings, categoryId = tips), tip = app.ledgerline.api.PaymentTip("tx-tip", app.ledgerline.api.Money(500, "USD"), design, null))
+    }
+
+    private fun openCopy(service: app.ledgerline.api.Service = logo, from: ServicePayment = earlier): PaymentUi {
+        viewModel.openDuplicate(service, "Northwind Design", from)
+        harness.until { viewModel.sheet.value != null }
+        return viewModel.sheet.value!!
+    }
+
+    @Test
+    fun aCopyOpensWithTheAccountAndTheCategoriesOfTheSavedPaymentAndNoAmount() {
+        val opened = openCopy()
+        assertEquals(savings, opened.form.accountId)
+        assertEquals("USD", opened.form.accountCurrency)
+        assertEquals(tips, opened.form.categoryId)
+        assertEquals(design, opened.form.tipCategoryId)
+        assertEquals("", opened.form.amount)
+        assertEquals("", opened.form.note)
+        assertNull(opened.form.time)
+        assertEquals("2026-11-09", opened.form.date)
+        assertEquals(PaymentTarget("logo-refresh", 1, "Logo refresh", "Northwind Design", "USD", 45_000), opened.form.target)
+        assertTrue(opened.form.duplicating)
+        assertEquals(listOf("Euro account", "Everyday checking", "Pound account", "Savings"), opened.accounts.map { it.label })
+        assertEquals(listOf("Freelance", "Freelance › Design work", "Tips"), opened.categories.map { it.label })
+        assertFalse(opened.noIncomeCategory)
+        assertNothingWritten()
+    }
+
+    @Test
+    fun aCopyIgnoresWhatTheLastPaymentRemembered() {
+        store.choices = PaymentChoices(accountId = checking, categoryId = freelance, tipCategoryId = freelance)
+        val opened = openCopy()
+        assertEquals(savings, opened.form.accountId)
+        assertEquals(tips, opened.form.categoryId)
+        assertEquals(design, opened.form.tipCategoryId)
+    }
+
+    @Test
+    fun aCopyLeavesOutAnArchivedAccountAndACategoryThatIsArchivedOrNotIncome() {
+        val old = earlier.copy(transaction = earlier.transaction.copy(accountId = id(4), categoryId = id(15)), tip = earlier.tip!!.copy(categoryId = id(11)))
+        val opened = openCopy(from = old)
+        assertNull(opened.form.accountId)
+        assertNull(opened.form.accountCurrency)
+        assertNull(opened.form.categoryId)
+        assertNull(opened.form.tipCategoryId)
+    }
+
+    @Test
+    fun aCopyIntoAnAccountInAnotherCurrencyKeepsItsCurrency() {
+        val euro = earlier.copy(transaction = earlier.transaction.copy(accountId = id(3)))
+        val opened = openCopy(from = euro)
+        assertEquals(id(3), opened.form.accountId)
+        assertEquals("EUR", opened.form.accountCurrency)
+        assertEquals("", opened.form.received)
+    }
+
+    @Test
+    fun aServiceWithNothingOutstandingOpensNoCopy() {
+        val paid = service("Logo refresh", 45_000, received = 45_000, id = "logo-refresh")
+        viewModel.openDuplicate(paid, "Northwind Design", payment(paid, 45_000))
+        Thread.sleep(500)
+        assertNull(viewModel.sheet.value)
+        val off = service("Logo refresh", 45_000, received = 10_000, writtenOff = 35_000, id = "logo-refresh")
+        viewModel.openDuplicate(off, "Northwind Design", payment(off, 10_000))
+        Thread.sleep(500)
+        assertNull(viewModel.sheet.value)
+    }
+
+    @Test
+    fun aCopyStaysACopyWhileItIsTypedIn() {
+        openCopy()
+        viewModel.edit { it.copy(amount = "100.00") }
+        assertTrue(ui().form.duplicating)
+    }
+
+    @Test
+    fun savingACopyRecordsANewPaymentWithItsOwnKeyAndTheChosenAmount() {
+        openCopy()
+        viewModel.edit { it.copy(amount = "100.00") }
+        sent()
+        harness.until { viewModel.sheet.value == null }
+        val write = writes().single()
+        assertEquals(PaymentsPath, write.target)
+        assertEquals(
+            """{"amount":{"amount":10000,"currency":"USD"},"accountId":"$savings","categoryId":"$tips","date":"2026-11-09","expectedReceivableVersion":1}""",
+            write.body,
+        )
+        assertTrue(Regex("^pay-[A-Za-z0-9._:-]{8,120}$").matches(write.idempotencyKey.orEmpty()))
+        assertEquals(1, viewModel.reread.value)
+        assertTrue(harness.recorded.none { it.method == "PUT" || it.method == "PATCH" })
+    }
+
+    @Test
+    fun aCopyWithNoAmountAsksNothingAndSendsNothing() {
+        openCopy()
+        viewModel.save()
+        assertFalse(ui().asking)
+        assertTrue(ui().errors.isNotEmpty())
+        assertNothingWritten()
+    }
+
+    @Test
+    fun aCopyComesBackAsACopyAfterTheAppIsEnded() {
+        viewModel = model(saved = handle)
+        openCopy()
+        viewModel.edit { it.copy(amount = "12.00") }
+        val back = restartedModel()
+        harness.until { back.sheet.value != null }
+        assertEquals(ui().form, back.sheet.value!!.form)
+        assertTrue(back.sheet.value!!.form.duplicating)
+    }
 }

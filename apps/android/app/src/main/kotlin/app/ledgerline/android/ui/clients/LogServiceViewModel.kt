@@ -101,13 +101,23 @@ class LogServiceViewModel @Inject constructor(
         show { ServiceForm.forEditing(ServiceClient(client.id, client.name), service) }
     }
 
+    /** Opens the sheet for a new service of [client] filled in from [service] (ADR 0058). */
+    fun openDuplicate(client: Contact, service: Service) {
+        if (client.archivedAt != null) return
+        show { duplicateServiceForm(ServiceClient(client.id, client.name), service, today()) }
+    }
+
     private fun show(form: () -> ServiceForm) {
         keys.clear()
         viewModelScope.launch {
             val ledger = reads.mirroredLedger().first() ?: return@launch
             ledgerId = ledger
             val added = reads.liveCurrencyCodes(ledger)
-            _sheet.value = LogServiceUi(form(), currencies = listOf(BaseCurrency) + added.filter { it != BaseCurrency })
+            val start = form()
+            val listed = listOf(BaseCurrency) + added.filter { it != BaseCurrency }
+            // A copy keeps its currency even when the ledger no longer lists it, so the form is valid as it opens.
+            val currencies = if (start.duplicating && start.currency !in listed) listed + start.currency else listed
+            _sheet.value = LogServiceUi(start, currencies = currencies)
         }
     }
 

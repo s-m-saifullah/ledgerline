@@ -5,15 +5,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.ledgerline.android.R
 import app.ledgerline.android.online.Online
@@ -21,6 +26,7 @@ import app.ledgerline.android.ui.design.LinkButton
 import app.ledgerline.android.ui.design.ListRow
 import app.ledgerline.android.ui.design.SecondaryButton
 import app.ledgerline.android.ui.design.StatusPill
+import app.ledgerline.android.ui.design.TouchTarget
 import app.ledgerline.android.ui.design.tabular
 import app.ledgerline.android.ui.format.dayClock
 import app.ledgerline.android.ui.format.formatClock
@@ -55,6 +61,12 @@ internal fun ServiceRow(
     /** Edit and delete (ADR 0050, slice 5b); a written-off service is not edited (it is reopened first, on the web). */
     onEdit: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
+    /** Duplicate service (ADR 0058): a copy icon before Edit and Delete in an opened service. */
+    onDuplicate: (() -> Unit)? = null,
+    /** Duplicate payment or receipt (ADR 0058): a copy icon on each payment row that [rowCopy] says can be copied. */
+    onDuplicatePayment: ((ServicePayment) -> Unit)? = null,
+    /** Whether the client owes anything (a receipt is copied only then). */
+    clientOwes: Boolean = false,
 ) {
     val unpaid = isUnpaid(service)
     val shown = if (unpaid) service.outstanding else service.amount
@@ -65,6 +77,17 @@ internal fun ServiceRow(
     val spokenHint = if (unpaid) stringResource(R.string.service_hint, moment, received.spoken) else moment
     val overdue = isOverdue(service, today)
     val overdueWord = stringResource(R.string.service_overdue)
+    val paymentLabel = stringResource(R.string.payment_duplicate)
+    val receiptLabel = stringResource(R.string.receipt_duplicate)
+    val copyOf: (ServicePayment) -> PaymentCopyAction? = { payment ->
+        onDuplicatePayment?.let { copy ->
+            when (rowCopy(service, payment, clientOwes)) {
+                RowCopy.Payment -> PaymentCopyAction(paymentLabel) { copy(payment) }
+                RowCopy.Receipt -> PaymentCopyAction(receiptLabel) { copy(payment) }
+                RowCopy.None -> null
+            }
+        }
+    }
     val status = when {
         unpaid -> null
         service.status == "writtenOff" -> stringResource(R.string.service_written_off)
@@ -95,15 +118,16 @@ internal fun ServiceRow(
         )
         if (payments != null) {
             Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Payments(payments, onRetryPayments)
+                Payments(payments, onRetryPayments, copyOf)
                 // Only an open service that still owes money can take a payment (ADR 0050).
                 // A real button, set apart from the payments above it: a bare coloured word did not read as something to press.
                 if (unpaid && onRecordPayment != null) {
                     SecondaryButton(stringResource(R.string.client_record_payment), onRecordPayment, Modifier.fillMaxWidth().padding(top = 8.dp))
                 }
                 val edit = onEdit?.takeIf { service.status != "writtenOff" }
-                if (edit != null || onDelete != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                if (edit != null || onDelete != null || onDuplicate != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        if (onDuplicate != null) CopyIcon(stringResource(R.string.service_duplicate), onDuplicate)
                         if (edit != null) SecondaryButton(stringResource(R.string.service_edit), edit, Modifier.weight(1f))
                         // Red only for Delete (the design rules).
                         if (onDelete != null) SecondaryButton(stringResource(R.string.service_delete), onDelete, Modifier.weight(1f), danger = true)
@@ -116,7 +140,7 @@ internal fun ServiceRow(
 
 /** The payments received for a service, or why they are not shown. */
 @Composable
-private fun Payments(state: Online<List<ServicePayment>>, onRetry: () -> Unit) {
+private fun Payments(state: Online<List<ServicePayment>>, onRetry: () -> Unit, copyOf: (ServicePayment) -> PaymentCopyAction?) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when (state) {
             Online.Loading -> Muted(stringResource(R.string.payments_loading))
@@ -124,7 +148,7 @@ private fun Payments(state: Online<List<ServicePayment>>, onRetry: () -> Unit) {
             Online.Failed -> Retry(stringResource(R.string.payments_failed), onRetry)
             is Online.Ready -> {
                 if (state.value.isEmpty()) Muted(stringResource(R.string.payments_none))
-                state.value.forEach { Payment(it) }
+                state.value.forEach { Payment(it, copyOf(it)) }
             }
         }
     }
@@ -136,9 +160,20 @@ private fun Retry(text: String, onRetry: () -> Unit) {
     LinkButton(stringResource(R.string.try_again), onRetry)
 }
 
-/** One received payment: when it came, how much, its note and its tip. */
+/** The copy icon of a payment row: what TalkBack says and what a tap does. */
+internal class PaymentCopyAction(val label: String, val onClick: () -> Unit)
+
+/** The copy icon (ADR 0058): icon only, named for TalkBack, a touch target of the minimum size. */
 @Composable
-private fun Payment(payment: ServicePayment) {
+internal fun CopyIcon(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    IconButton(onClick = onClick, modifier = modifier.size(TouchTarget).semantics { contentDescription = label }) {
+        Icon(painterResource(R.drawable.ic_copy), contentDescription = null)
+    }
+}
+
+/** One received payment: when it came, how much, its note and its tip; with the copy icon at the right when it can be copied. */
+@Composable
+private fun Payment(payment: ServicePayment, copy: PaymentCopyAction?) {
     val entry = payment.transaction
     val clock = dayClock()
     val whenText = formatDay(entry.date, clock.today) + (entry.time?.let { " · ${formatClock(it, clock.is24Hour)}" } ?: "")
@@ -146,13 +181,16 @@ private fun Payment(payment: ServicePayment) {
     val tip = payment.tip?.takeIf { it.deletedAt == null }?.let { money(it.amount.amount, it.amount.currency) }
     val shownTip = tip?.let { stringResource(R.string.payment_tip, it.text) }
     val spokenTip = tip?.let { stringResource(R.string.payment_tip, it.spoken) }
-    Column(
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-        modifier = Modifier.clearAndSetSemantics { contentDescription = listOfNotNull(whenText, amount.spoken, entry.note, spokenTip).joinToString(", ") },
-    ) {
-        Text("$whenText · ${amount.text}", style = MaterialTheme.typography.bodyMedium.tabular())
-        entry.note?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-        shownTip?.let { Text(it, style = MaterialTheme.typography.bodySmall.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.weight(1f).clearAndSetSemantics { contentDescription = listOfNotNull(whenText, amount.spoken, entry.note, spokenTip).joinToString(", ") },
+        ) {
+            Text("$whenText · ${amount.text}", style = MaterialTheme.typography.bodyMedium.tabular())
+            entry.note?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            shownTip?.let { Text(it, style = MaterialTheme.typography.bodySmall.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        if (copy != null) CopyIcon(copy.label, copy.onClick)
     }
 }
 

@@ -1064,6 +1064,9 @@
     <string name="service_currency_locked">It stays %1$s, the currency payments were recorded in.</string>
     <string name="service_error_below_received">The amount can\'t be less than what was received (%1$s).</string>
     <string name="service_edit">Edit service</string>
+    <string name="service_duplicate">Duplicate service</string>
+    <string name="payment_duplicate">Duplicate payment</string>
+    <string name="receipt_duplicate">Duplicate receipt</string>
     <string name="service_delete">Delete service</string>
     <string name="service_delete_title">Delete this service?</string>
     <string name="service_delete_body">Delete a service only after its payments are deleted.</string>

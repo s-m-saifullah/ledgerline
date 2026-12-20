@@ -582,4 +582,90 @@ class LogServiceViewModelTest {
         assertNull(back.sheet.value)
         assertEquals("the other person's keys are dropped too", emptySet<String>(), other.keys())
     }
+
+    // Duplicate (ADR 0058, part 4): a new service filled in from a saved one.
+
+    private fun openCopy(client: app.ledgerline.api.Contact = northwind, from: Service = logged): LogServiceUi {
+        viewModel.openDuplicate(client, from)
+        harness.until { viewModel.sheet.value != null }
+        return viewModel.sheet.value!!
+    }
+
+    @Test
+    fun aCopyOpensTheSheetForTheSameClientWithTheDescriptionAndNoAmount() {
+        val opened = openCopy()
+        assertEquals(ServiceClient("northwind-design", "Northwind Design"), opened.form.client)
+        assertEquals("Logo refresh", opened.form.description)
+        assertEquals("", opened.form.amount)
+        assertEquals("2026-11-11", opened.form.serviceDate)
+        assertNull(opened.form.editing)
+        assertTrue(opened.form.duplicating)
+        assertTrue(opened.errors.isEmpty())
+        assertNothingWritten()
+    }
+
+    @Test
+    fun aCopyOfAWrittenOffServiceOpensToo() {
+        assertEquals("Old job", openCopy(from = service("Old job", 9_000, writtenOff = 9_000)).form.description)
+    }
+
+    @Test
+    fun aCopyForAnArchivedClientOpensNothing() {
+        viewModel.openDuplicate(contact("Old Client", archived = true), logged)
+        Thread.sleep(500)
+        assertNull(viewModel.sheet.value)
+    }
+
+    @Test
+    fun aCopyKeepsACurrencyTheLedgerNoLongerListsAndOffersIt() {
+        val pounds = service("Print layout", 12_000, currency = "GBP")
+        val opened = openCopy(from = pounds)
+        assertEquals("GBP", opened.form.currency)
+        assertEquals(listOf("USD", "GBP"), opened.currencies)
+    }
+
+    @Test
+    fun aCopyInACurrencyTheLedgerListsDoesNotListItTwice() {
+        seed(listOf(syncCurrency(1, "GBP"), syncCurrency(2, "EUR")))
+        val opened = openCopy(from = service("Print layout", 12_000, currency = "GBP"))
+        assertEquals(listOf("USD", "EUR", "GBP"), opened.currencies)
+    }
+
+    @Test
+    fun aCopyStaysACopyWhileItIsTypedInAndNeedsAnAmountToSave() {
+        openCopy()
+        viewModel.save()
+        assertEquals(setOf(ServiceProblem.AmountMissing), ui().errors)
+        assertNothingWritten()
+        viewModel.edit { it.copy(amount = "500.00", dueDate = "2026-12-01") }
+        assertTrue(ui().form.duplicating)
+    }
+
+    @Test
+    fun savingACopyCreatesANewServiceAndNeverChangesTheOriginal() {
+        openCopy()
+        viewModel.edit { it.copy(amount = "500.00") }
+        sent()
+        harness.until { viewModel.sheet.value == null }
+        val write = writes().single()
+        assertEquals(ServicesPath, write.target)
+        assertTrue(write.body.contains(""""contactId":"northwind-design""""))
+        assertTrue(write.body.contains(""""description":"Logo refresh""""))
+        assertTrue(write.body.contains(""""amount":{"amount":50000,"currency":"USD"}"""))
+        assertFalse(write.body.contains("dueDate"))
+        assertFalse(write.body.contains("expectedVersion"))
+        assertEquals(1, viewModel.reread.value)
+        assertTrue(harness.recorded.none { it.method == "PUT" || it.method == "PATCH" })
+    }
+
+    @Test
+    fun aCopyComesBackAsACopyAfterTheAppIsEnded() {
+        viewModel = model(saved = handle)
+        openCopy()
+        viewModel.edit { it.copy(amount = "12.00") }
+        val back = model(saved = restarted())
+        harness.until { back.sheet.value != null }
+        assertEquals(ui().form, back.sheet.value!!.form)
+        assertTrue(back.sheet.value!!.form.duplicating)
+    }
 }

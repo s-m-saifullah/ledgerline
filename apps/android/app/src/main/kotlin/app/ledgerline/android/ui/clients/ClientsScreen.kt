@@ -125,6 +125,12 @@ fun ClientsScreen(
                     onLogService = { (client as? Online.Ready)?.value?.let(logService::open) },
                     onEditService = { service -> (client as? Online.Ready)?.value?.let { logService.openEdit(it, service) } },
                     onDeleteService = deleteService::ask,
+                    onDuplicateService = { service -> (client as? Online.Ready)?.value?.let { logService.openDuplicate(it, service) } },
+                    onDuplicatePayment = { service, from ->
+                        (client as? Online.Ready)?.value?.let { loaded ->
+                            if (from.receiptId != null) receipt.openDuplicate(loaded, from) else payment.openDuplicate(service, loaded.name, from)
+                        }
+                    },
                     onMenu = clientActions::openMenu,
                 ),
             )

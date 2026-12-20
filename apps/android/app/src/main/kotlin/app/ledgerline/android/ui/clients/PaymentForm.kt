@@ -89,6 +89,8 @@ data class PaymentForm(
     val rateTyped: String = "",
     /** What the last look-up of the stored rate found, with what it asked for; only used while it still matches [rateKey]. */
     @Transient val rateAnswer: RateAnswer? = null,
+    /** Set when the form is a new payment filled in from a saved one (ADR 0058); it only changes the title. */
+    val duplicating: Boolean = false,
 ) {
     /** The rate to look up: the account's currency on the date, when neither side is the base currency. */
     val rateKey: RateKey? get() = accountCurrency?.takeIf { needsRate(target.currency, it) }?.let { RateKey(it, date) }
