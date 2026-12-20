@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import java.time.ZoneId
@@ -171,7 +172,7 @@ class CorrectionViewModel @Inject constructor(
         following = viewModelScope.launch {
             view.accounts(ledgerId).collect { balances ->
                 val now = balances.find { it.id == accountId }?.balance ?: return@collect
-                _state.value = _state.value?.takeIf { it.session == opening && !it.done }?.copy(balance = now) ?: _state.value
+                _state.update { s -> if (s != null && s.session == opening && !s.done) s.copy(balance = now) else s }
             }
         }
     }
@@ -181,8 +182,9 @@ class CorrectionViewModel @Inject constructor(
         draft.save(null)
     }
 
-    private fun finish(state: CorrectionState) {
-        if (state.session == session) _state.value = state
+    /** Applies a finished write only if the owner is still in the same opening of the screen; what arrived meanwhile (a balance) stays. */
+    private fun finish(opening: String, written: Boolean) {
+        _state.update { s -> if (s != null && s.session == opening) s.copy(saving = false, done = written, failed = !written) else s }
     }
 
     private suspend fun load(target: CorrectionTarget, session: String): CorrectionState {
@@ -231,10 +233,13 @@ class CorrectionViewModel @Inject constructor(
     )
 
     fun update(change: (CorrectionForm) -> CorrectionForm) {
-        val now = _state.value ?: return
-        if (now.refusal != null || now.saving || now.done) return
-        _state.value = now.copy(form = change(now.form), showProblems = false, failed = false)
+        // Atomic: a balance arriving from the mirror at the same moment must not undo what was typed.
+        _state.update { s ->
+            if (s == null || s.refusal != null || s.saving || s.done) s else s.copy(form = change(s.form), showProblems = false, failed = false)
+        }
     }
+
+    private fun showProblems() = _state.update { it?.copy(showProblems = true) }
 
     /** Sends nothing the screen would not allow: a balance that matches, or an amount that is not one, stays where it is. */
     fun save() {
@@ -245,7 +250,7 @@ class CorrectionViewModel @Inject constructor(
             val body = updateBalanceBody(now.accountId, now.form, balance)
             if (body == null) {
                 // A balance that already matches is not a problem; one that is not an amount is.
-                if (now.difference != 0L) _state.value = now.copy(showProblems = true)
+                if (now.difference != 0L) showProblems()
                 return
             }
             run(now) { outbox.createEntry(ledgerId, body) }
@@ -256,7 +261,7 @@ class CorrectionViewModel @Inject constructor(
         if (fix?.action == "create") {
             val body = correctionBody(now.accountId, now.form)
             if (body == null) {
-                _state.value = now.copy(showProblems = true)
+                showProblems()
                 return
             }
             run(now) { outbox.replaceRejected(fix.id) { outbox.createEntry(ledgerId, body) } }
@@ -265,7 +270,7 @@ class CorrectionViewModel @Inject constructor(
         val before = current ?: return
         val changes = correctionChanges(before, now.form)
         if (changes == null) {
-            _state.value = now.copy(showProblems = true)
+            showProblems()
             return
         }
         // A corrected rejected change replaces it in one step: if the new one cannot be queued, the rejected one stays.
@@ -283,11 +288,11 @@ class CorrectionViewModel @Inject constructor(
     }
 
     private fun run(now: CorrectionState, write: suspend () -> Unit) {
-        _state.value = now.copy(saving = true, failed = false, showProblems = false)
+        _state.update { it?.copy(saving = true, failed = false, showProblems = false) }
         viewModelScope.launch {
             val written = succeeded { write() }
             if (written) sync.changed()
-            finish(now.copy(saving = false, done = written, failed = !written))
+            finish(now.session, written)
         }
     }
 }
