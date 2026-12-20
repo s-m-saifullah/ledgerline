@@ -279,10 +279,10 @@ it("takes a server error for an answer that never arrived: retry sends the same 
         JSON.stringify({
           type: "about:blank",
           title: "Unavailable",
-          status: 503,
+          status: 500,
           detail: "Try later.",
         }),
-        { status: 503 },
+        { status: 500 },
       ),
   ]);
   const sheet = await openSheet(/Harbor Checking/);

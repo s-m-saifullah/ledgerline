@@ -327,7 +327,7 @@ it("takes a server error for an answer that never arrived: Retry sends the same 
     const method = init?.method ?? "GET";
     if (method === "PATCH")
       return failures-- > 0
-        ? problem(503, "Try later.")
+        ? problem(500, "Try later.")
         : json({ ...correction, version: 4 });
     if (url.includes("/accounts?"))
       return json({ items: [bank], nextCursor: null });
