@@ -10,11 +10,11 @@ internal enum class RowCopy { None, Payment, Receipt }
 /**
  * What a payment row offers (ADR 0058): a payment that belongs to a receipt offers a new receipt while the client owes
  * something, as Record payment does; any other payment offers a new payment while its service still has something
- * outstanding and is not written off. A service paid in full, or written off, offers nothing.
+ * outstanding. A service paid in full offers nothing, and neither does a written-off one: it has nothing outstanding.
  */
 internal fun rowCopy(service: Service, payment: ServicePayment, clientOwes: Boolean): RowCopy = when {
     payment.receiptId != null -> if (clientOwes) RowCopy.Receipt else RowCopy.None
-    service.outstanding.amount > 0 && service.status != "writtenOff" -> RowCopy.Payment
+    service.outstanding.amount > 0 -> RowCopy.Payment
     else -> RowCopy.None
 }
 

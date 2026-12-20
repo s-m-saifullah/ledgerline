@@ -870,6 +870,16 @@ class ClientsContentTest {
     }
 
     @Test
+    fun theCopyIsOfTheServiceOnTheRowNotOfTheOneStoredInsideThePayment() {
+        // A payment carries the service as it was when the payment was read; the row's own service is the current one.
+        val taps = ClientTaps()
+        val stale = payment(notDue, 1000).copy(receivable = paidA)
+        client(taps = taps, copying = true, payments = mapOf("notdue" to Online.Ready(listOf(stale))))
+        compose.onNodeWithContentDescription("Duplicate payment").performClick()
+        assertEquals(listOf("notdue" to stale.id), taps.copies)
+    }
+
+    @Test
     fun eachPaymentRowHasItsOwnIcon() {
         val taps = ClientTaps()
         val one = payment(notDue, 1000, date = "2026-10-19")

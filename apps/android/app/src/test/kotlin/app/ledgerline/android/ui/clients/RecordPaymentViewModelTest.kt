@@ -894,4 +894,11 @@ class RecordPaymentViewModelTest {
         assertEquals(ui().form, back.sheet.value!!.form)
         assertTrue(back.sheet.value!!.form.duplicating)
     }
+
+    @Test
+    fun aPaymentThatBelongsToAReceiptOpensNoPaymentCopy() {
+        viewModel.openDuplicate(logo, "Northwind Design", earlier.copy(receiptId = "r1"))
+        Thread.sleep(500)
+        assertNull(viewModel.sheet.value)
+    }
 }

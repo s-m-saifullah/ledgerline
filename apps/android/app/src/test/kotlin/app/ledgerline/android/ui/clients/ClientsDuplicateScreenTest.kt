@@ -202,10 +202,20 @@ class ClientsDuplicateScreenTest {
     }
 
     @Test
-    fun anOrdinaryRecordPaymentIsNotTitledAsACopy() {
+    fun anOrdinaryRecordPaymentForAServiceIsNotTitledAsACopy() {
         compose.onNodeWithText("Logo refresh").performClick()
         waitForIcon("Duplicate payment")
-        // The balance card's own button records a payment for the client.
+        // The buttons in order: the balance card's (for the client), then the opened service's.
+        compose.onAllNodesWithText("Record payment")[1].performClick()
+        waitFor("Save payment")
+        compose.onAllNodesWithText("Duplicate receipt").assertCountEquals(0)
+        compose.onAllNodesWithText("Duplicate payment").assertCountEquals(0)
+    }
+
+    @Test
+    fun anOrdinaryRecordPaymentForTheClientIsNotTitledAsACopy() {
+        compose.onNodeWithText("Logo refresh").performClick()
+        waitForIcon("Duplicate payment")
         compose.onAllNodesWithText("Record payment")[0].performClick()
         waitFor("Save payment")
         compose.onAllNodesWithText("Duplicate receipt").assertCountEquals(0)
