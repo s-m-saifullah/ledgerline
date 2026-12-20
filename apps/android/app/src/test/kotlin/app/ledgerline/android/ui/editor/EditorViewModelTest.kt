@@ -46,6 +46,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -119,6 +120,7 @@ class EditorViewModelTest {
                     entry(10, accountN = 1, amount = -1_000, payee = "Grocer").copy(categoryId = id(20), time = "18:20"),
                     entry(11, accountN = 1, amount = -3_000, payee = "Split").copy(isSplit = true),
                     entry(12, accountN = 1, amount = -100, payee = "Fee").copy(feeTransferId = "t2"),
+                    entry(14, accountN = 1, amount = 500, kind = "adjustment", payee = null),
                     entry(13, accountN = 1, amount = -250, payee = "Pending shop").copy(categoryId = id(20), status = "pending"),
                     entry(40, accountN = 1, amount = -500, kind = "transfer", payee = null).copy(transferId = "t1", time = "08:30"),
                     entry(41, accountN = 2, amount = 500, kind = "transfer", payee = null).copy(transferId = "t1", time = "08:30"),
@@ -469,6 +471,14 @@ class EditorViewModelTest {
         vm.save()
         vm.saved()
         assertTrue(rows().single().body.contains(""""time":"21:10""""))
+    }
+
+    @Test
+    fun theOrdinaryEditorNeverEditsOrCopiesABalanceCorrection() = runBlocking {
+        assertEquals(ReadOnly.Linked, editor().opened(EditorTarget.Entry(id(14))).readOnly)
+        assertEquals(ReadOnly.Linked, editor().opened(EditorTarget.DuplicateEntry(id(14))).readOnly)
+        val state = editor().opened(EditorTarget.Entry(id(14)))
+        assertFalse(state.canDuplicate)
     }
 
     @Test

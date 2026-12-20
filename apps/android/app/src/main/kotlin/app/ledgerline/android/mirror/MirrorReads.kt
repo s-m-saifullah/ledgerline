@@ -127,6 +127,10 @@ interface MirrorReads {
     suspend fun accountBalancesNow(ledgerId: String, includeHidden: Boolean): List<AccountBalance>
 
     /** The ledger's live accounts as stored (versions and settings), by name; the balances come from [accountBalances]. */
+    /** What kind of entry a row is (an expense, a balance correction and so on), or null when this ledger's mirror does not hold it. */
+    @Query("SELECT kind FROM transactions WHERE ledgerId = :ledgerId AND id = :id")
+    suspend fun transactionKind(ledgerId: String, id: String): String?
+
     @Query("SELECT * FROM accounts WHERE ledgerId = :ledgerId AND deletedAt IS NULL ORDER BY name COLLATE NOCASE, id")
     fun liveAccounts(ledgerId: String): Flow<List<AccountRow>>
 

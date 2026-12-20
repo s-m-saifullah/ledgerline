@@ -42,7 +42,7 @@ class EnumValuesContractTest {
     private fun fields(): List<Field> {
         val serviceStatuses = setOf("unpaid", "partlyPaid", "paid", "writtenOff")
         // "adjustment" is a balance correction (ADR 0059, API 0.1.59): it moves one account's balance and nothing else. The
-        // phone part of that work gives it its own label, form and totals; until then the phone shows it like any entry.
+        // phone keeps its kind as plain text and gives it its own label, screen and totals (`ui/correction`, the Transactions rows).
         val kinds = setOf("expense", "income", "transfer", "adjustment")
         val statuses = setOf("cleared", "pending")
         val pull = response(sync)

@@ -80,6 +80,8 @@ class AccountsActions(
     val changeFeeCategory: (String?) -> Unit,
     val save: () -> Unit,
     val closeForm: () -> Unit,
+    /** Opens Update balance for an account (ADR 0059). */
+    val updateBalance: (AccountRow) -> Unit = {},
 )
 
 /** The words for a refused account write. */
@@ -196,6 +198,7 @@ private fun AccountNotice.text(): String = when (this) {
     is AccountNotice.Archived -> stringResource(R.string.account_notice_archived, name)
     is AccountNotice.Unarchived -> stringResource(R.string.account_notice_unarchived, name)
     is AccountNotice.Deleted -> stringResource(R.string.account_notice_deleted, name)
+    AccountNotice.BalanceUpdated -> stringResource(R.string.account_notice_balance_updated)
 }
 
 /** What just worked, or why a write did not, read out when it appears. */
@@ -209,10 +212,14 @@ private fun Message(text: String, isError: Boolean) {
     )
 }
 
-/** An account's actions as a sheet (ADR 0046): Edit, Archive or Unarchive, and Delete in red. */
+/**
+ * An account's actions as a sheet (ADR 0046): Update balance (not for an archived account or a client's balance, ADR 0059),
+ * Edit, Archive or Unarchive, and Delete in red.
+ */
 @Composable
 internal fun AccountActionsContent(account: AccountRow, actions: AccountsActions, modifier: Modifier = Modifier) {
     val choices = buildList {
+        if (account.archivedAt == null && account.contactId == null) add(SheetAction(stringResource(R.string.account_update_balance), { actions.updateBalance(account) }))
         add(SheetAction(stringResource(R.string.account_edit), { actions.edit(account) }))
         if (account.archivedAt == null) add(SheetAction(stringResource(R.string.account_archive), { actions.askArchive(account) }))
         else add(SheetAction(stringResource(R.string.account_unarchive), { actions.askUnarchive(account) }))

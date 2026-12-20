@@ -54,6 +54,10 @@ import app.ledgerline.android.ui.budgets.limitActions
 import app.ledgerline.android.ui.categories.CategoriesScreen
 import app.ledgerline.android.ui.tags.TagsScreen
 import app.ledgerline.android.ui.clients.ClientsScreen
+import app.ledgerline.android.ui.correction.CorrectionScreen
+import app.ledgerline.android.ui.correction.CorrectionTarget
+import app.ledgerline.android.ui.correction.correctionTarget
+import app.ledgerline.android.ui.correction.fixTarget
 import app.ledgerline.android.ui.design.LinkButton
 import app.ledgerline.android.ui.design.ScreenMargin
 import app.ledgerline.android.ui.design.SecondaryButton
@@ -133,10 +137,21 @@ fun SignedInScreen(
         EditorScreen(EditorTarget.decode(target), session, onClose = { editing = null }, onDuplicate = { editing = "${UUID.randomUUID()}|${it.encode()}" })
         return
     }
+    // A balance correction (ADR 0059) has its own screen, opened the same way: "<session>|<target>".
+    var correcting by rememberSaveable { mutableStateOf<String?>(null) }
+    correcting?.let { opened ->
+        val (session, target) = opened.split("|", limit = 2)
+        CorrectionScreen(CorrectionTarget.decode(target), session, onClose = { correcting = null })
+        return
+    }
     val edit = { target: EditorTarget -> editing = "${UUID.randomUUID()}|${target.encode()}" }
+    val correct = { target: CorrectionTarget -> correcting = "${UUID.randomUUID()}|${target.encode()}" }
     if (showAttention) {
         BackHandler { showAttention = false }
-        AttentionScreen(viewModel, onBack = { showAttention = false }, onFix = { edit(EditorTarget.Fix(it)) })
+        AttentionScreen(
+            viewModel, onBack = { showAttention = false },
+            onFix = { id -> attention.find { it.id == id }?.fixTarget()?.let(correct) ?: edit(EditorTarget.Fix(id)) },
+        )
         return
     }
     val status = SyncStatus(line, unsent, attention.size)
@@ -201,7 +216,7 @@ fun SignedInScreen(
                         filters, options, filtersOpen, { filtersOpen = !filtersOpen }, viewModel::setFilters,
                         onRetrySync = viewModel::refresh, onOpenAttention = { showAttention = true }, total = totalCard, rollingRanges = rollingRanges,
                     ) { line: EntryLine ->
-                        edit(
+                        line.correctionTarget()?.let(correct) ?: edit(
                             if (line.kind == "transfer" && line.transferId != null) {
                                 EditorTarget.Transfer(line.transferId)
                             } else {

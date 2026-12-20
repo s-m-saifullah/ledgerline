@@ -47,4 +47,23 @@ class AttentionTest {
         assertEquals(-450L to "EUR", item.amount to item.currency)
         assertFalse(item.canKeepMine)
     }
+
+    @Test
+    fun aCorrectionIsRecognisedByItsOwnBodyOrTheServersRowOrTheMirrorsRow() {
+        val create = row("transaction.create", OutboxRow.Rejected, """{"kind":"adjustment","amount":{"amount":1000,"currency":"USD"},"note":null}""")
+        assertTrue(attentionItem(create).correction)
+        assertFalse(attentionItem(row("transaction.create", OutboxRow.Rejected, """{"kind":"expense","amount":{"amount":-5,"currency":"USD"}}""")).correction)
+        val superseded = row("transaction.update", OutboxRow.Superseded, """{"note":"Mine"}""", listOf(entry(1, kind = "adjustment")))
+        assertTrue(attentionItem(superseded).correction)
+        // a rejected edit carries only what changed: the mirror knows what the entry is
+        val rejectedEdit = row("transaction.update", OutboxRow.Rejected, """{"note":"Mine"}""")
+        assertFalse(attentionItem(rejectedEdit).correction)
+        assertFalse(attentionItem(rejectedEdit, mirrorKind = "expense").correction)
+        assertTrue(attentionItem(rejectedEdit, mirrorKind = "adjustment").correction)
+    }
+
+    @Test
+    fun aTransferIsNeverACorrection() {
+        assertFalse(attentionItem(row("transfer.update", OutboxRow.Rejected, """{"note":"x"}"""), mirrorKind = "adjustment").correction)
+    }
 }

@@ -66,6 +66,18 @@ class DraftsAreKeptTest {
     }
 
     @Test
+    fun theCorrectionScreenKeepsTheFormOfItsOpeningAndForgetsItWhenLeft() {
+        val model = text("ui/correction/CorrectionViewModel.kt")
+        assertTrue(Regex("""saved: SavedStateHandle = SavedStateHandle\(\)""").containsMatchIn(model))
+        assertTrue("saved on every change", Regex("""draft\.save\(CorrectionDraft\(shown\.session, ledgerId, shown\.form\)\)""").containsMatchIn(model))
+        assertTrue("only the same opening on the same ledger gets it back", Regex("""it\.session == session && it\.ledgerId == ledgerId""").containsMatchIn(model))
+        assertTrue("a finished save keeps nothing", Regex("""shown\.done -> draft\.save\(null\)""").containsMatchIn(model))
+        assertTrue("a screen that holds no money write key needs none: the outbox's mutation id is the key", !model.contains("WriteKeys"))
+        val screen = text("ui/correction/CorrectionScreen.kt")
+        assertTrue("leaving the screen forgets it", Regex("""OnLeaving \{ viewModel\.leave\(\) \}""").containsMatchIn(screen))
+    }
+
+    @Test
     fun theClientAndPersonBeingLookedAtAreKept() {
         listOf("ui/clients/ClientsViewModel.kt", "ui/loans/LoansViewModel.kt").forEach { path ->
             val source = text(path)

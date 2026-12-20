@@ -4,6 +4,7 @@ import app.ledgerline.android.mirror.MirrorDatabase
 import app.ledgerline.android.mirror.PullResult
 import app.ledgerline.android.mirror.SyncLock
 import app.ledgerline.android.mirror.httpError
+import app.ledgerline.api.SyncPushResult
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -80,6 +81,23 @@ class PushEngineTest {
         assertEquals(listOf("transaction.create", "transaction.update"), sent.map { it.type })
         assertEquals(1, sent.last().baseVersion)
         assertEquals(entryId, sent.last().targetId)
+        assertEquals(0, outbox.unsentCount())
+    }
+
+    @Test
+    fun aBalanceCorrectionGoesOutAsAnOrdinaryCreateAndTheRowTheServerReturnsKeepsItsKind() = runBlocking {
+        val form = app.ledgerline.android.ui.correction.CorrectionForm("USD", "100.00", false, "2026-10-22", "found")
+        val body = app.ledgerline.android.ui.correction.updateBalanceBody("a1", form, 9_000)!!
+        val id = outbox.createEntry(ledger, body)
+        val returned = app.ledgerline.android.mirror.entry(10, amount = 1_000, kind = "adjustment", payee = null).copy(id = id)
+        server.answer = { mutation -> SyncPushResult(mutation, "applied", listOf(returned)) }
+        assertEquals(PushResult.Sent(1), engine.send(ledger))
+        val sent = server.requests.single().mutations.single()
+        assertEquals("transaction.create", sent.type)
+        assertEquals(null, sent.targetId)
+        assertEquals(body, sent.body)
+        // the server's row is in the mirror as a balance correction, and the outbox is empty
+        assertEquals("adjustment", database.reads().transactionKind(ledger, id))
         assertEquals(0, outbox.unsentCount())
     }
 

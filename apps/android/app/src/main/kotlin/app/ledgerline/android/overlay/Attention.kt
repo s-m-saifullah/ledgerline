@@ -26,9 +26,15 @@ data class AttentionItem(
     val detail: String?,
     /** Keep mine is possible: the change lost to an edit (not a delete) on another device. */
     val canKeepMine: Boolean,
+    /** The change is about a balance correction (ADR 0059), which has its own screen to correct it. */
+    val correction: Boolean = false,
 )
 
-fun attentionItem(row: OutboxRow): AttentionItem {
+/**
+ * [mirrorKind] is what kind of entry the phone's mirror holds for the row's entry (a rejected edit carries only what changed,
+ * so its own body cannot say), or null when it was not looked up.
+ */
+fun attentionItem(row: OutboxRow, mirrorKind: String? = null): AttentionItem {
     val body = ApiJson.parseToJsonElement(row.body).jsonObject
     val serverRows = row.serverRows?.let { ApiJson.decodeFromString(ListSerializer(SyncTransaction.serializer()), it) }.orEmpty()
     val server = if (row.kind == "transaction") {
@@ -51,5 +57,7 @@ fun attentionItem(row: OutboxRow): AttentionItem {
         reason = reason,
         detail = row.problemDetail ?: row.problemTitle,
         canKeepMine = reason == AttentionReason.ChangedElsewhere && row.action != "create" && server != null,
+        correction = row.kind == "transaction" &&
+            ((body["kind"] as? JsonPrimitive)?.contentOrNull == "adjustment" || server?.kind == "adjustment" || mirrorKind == "adjustment"),
     )
 }

@@ -48,7 +48,8 @@ fun mergeTransfers(lines: List<ShownLine>): List<EntryRowModel> {
 /** The list, newest first, as days with their merged rows and nets. */
 fun groupDays(items: List<ShownLine>): List<DayGroup> =
     items.groupBy { it.line.date }.map { (date, lines) ->
-        val counted = lines.filter { it.line.kind != "transfer" && it.line.status == "cleared" }
+        // A transfer and a balance correction move money between places or fix a balance: neither is spending or income.
+        val counted = lines.filter { it.line.kind != "transfer" && it.line.kind != "adjustment" && it.line.status == "cleared" }
         val nets = counted.groupBy { it.line.currency }.toSortedMap().map { (currency, group) -> Money(group.sumOf { it.line.amount }, currency) }
         DayGroup(date, mergeTransfers(lines), nets)
     }

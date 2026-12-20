@@ -29,6 +29,12 @@ class EntryTotalsTest {
     }
 
     @Test
+    fun aBalanceCorrectionIsInTheTotalLikeAnyOtherLineTheListShows() {
+        val totals = filteredTotals(listOf(line("a", -1_200), line("b", 4_250, kind = "adjustment"), line("c", -300, kind = "adjustment")))
+        assertEquals(listOf(CurrencyTotal("USD", moneyIn = 4_250, moneyOut = -1_500, net = 2_750, count = 3)), totals)
+    }
+
+    @Test
     fun eachCurrencyHasItsOwnRowInCodeOrder() {
         val totals = filteredTotals(
             listOf(line("a", -100, "USD"), line("b", -700, "EUR"), line("c", 900, "BDT", kind = "income"), line("d", -50, "EUR")),

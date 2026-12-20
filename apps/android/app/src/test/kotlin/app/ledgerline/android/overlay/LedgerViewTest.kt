@@ -29,6 +29,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -204,6 +205,26 @@ class LedgerViewTest {
         assertEquals("Cash", cafe.line.accountName)
         assertEquals("work", cafe.line.tagNames)
         assertEquals(created, lines.first().line.id)
+    }
+
+    @Test
+    fun anUnsentBalanceCorrectionIsListedAsOneAndMovesTheBalanceBothWays() = runBlocking {
+        val form = app.ledgerline.android.ui.correction.CorrectionForm("USD", "50.00", false, "2026-10-21", "found")
+        val up = outbox.createEntry(ledger, app.ledgerline.android.ui.correction.updateBalanceBody(id(2), form, -2_000)!!)
+        val down = outbox.createEntry(ledger, app.ledgerline.android.ui.correction.updateBalanceBody(id(1), form.copy(amount = "10.00", note = ""), 9_000)!!)
+        assertEquals(mapOf("Checking" to 500L, "Cash" to 7_000L), balances())
+        val lines = view.entries(ledger, 10).first()
+        val raised = lines.single { it.line.id == up }
+        assertEquals("adjustment", raised.line.kind)
+        assertEquals(7_000L, raised.line.amount)
+        assertEquals("Cash", raised.line.accountName)
+        assertNull(raised.line.categoryName)
+        assertNull(raised.line.payee)
+        assertTrue(raised.unsent)
+        assertEquals(-8_000L, lines.single { it.line.id == down }.line.amount)
+        // it is found by the kind filter, and by no other
+        assertEquals(setOf(up, down), found(EntryFilters(kind = "adjustment")).toSet())
+        assertEquals(emptyList<String>(), found(EntryFilters(kind = "income")).filter { it in setOf(up, down) })
     }
 
     @Test

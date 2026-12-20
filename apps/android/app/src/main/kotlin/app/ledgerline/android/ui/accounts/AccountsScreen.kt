@@ -7,10 +7,17 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.ledgerline.android.ui.correction.CorrectionScreen
+import app.ledgerline.android.ui.correction.CorrectionTarget
+import app.ledgerline.android.ui.correction.CorrectionViewModel
+import java.util.UUID
 
 /**
  * Accounts, opened from More (or from Home's empty state with [startWithAdd], which opens the Add form at once). The system
@@ -27,10 +34,22 @@ fun AccountsScreen(
     modifier: Modifier = Modifier,
     startWithAdd: Boolean = false,
     viewModel: AccountsViewModel = hiltViewModel(),
+    correctionViewModel: CorrectionViewModel = hiltViewModel(key = "correction"),
 ) {
     val view by viewModel.view.collectAsStateWithLifecycle()
     val groups by viewModel.groups.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { if (startWithAdd) viewModel.startAdd() }
+    // Update balance, as "<opening>|<account>": one opening of its screen, kept through a rotation. It replaces the list, and its own Back comes first.
+    var updating by rememberSaveable { mutableStateOf<String?>(null) }
+    updating?.let { opened ->
+        val (session, accountId) = opened.split("|", limit = 2)
+        CorrectionScreen(
+            CorrectionTarget.UpdateBalance(accountId), session,
+            onClose = { saved -> updating = null; if (saved) viewModel.showBalanceUpdated() },
+            viewModel = correctionViewModel,
+        )
+        return
+    }
     BackHandler {
         when {
             view.form != null -> viewModel.closeForm()
@@ -71,6 +90,10 @@ fun AccountsScreen(
                 changeFeeCategory = viewModel::changeFeeCategory,
                 save = viewModel::save,
                 closeForm = viewModel::closeForm,
+                updateBalance = { account ->
+                    viewModel.closeMenu()
+                    updating = "${UUID.randomUUID()}|${account.id}"
+                },
             ),
             bottomSpace = bottomSpace,
             modifier = Modifier.fillMaxSize(),

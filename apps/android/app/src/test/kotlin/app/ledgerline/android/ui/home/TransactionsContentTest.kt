@@ -160,6 +160,47 @@ class TransactionsContentTest {
         compose.onNodeWithText("+", substring = true, useUnmergedTree = true).assertDoesNotExist()
     }
 
+    private fun correction(id: String, amount: Long, account: String = "Card") =
+        ShownLine(EntryLine(id, "2026-10-22", null, "adjustment", false, "cleared", amount, "USD", null, account, null, null, null, "2026-10-22T10:00:00Z"), unsent = false)
+
+    @Test
+    fun aBalanceCorrectionIsTitledByWhatItIsWithTheAccountAsItsHintAndOpens() {
+        show(listOf(correction("fix", 4250)))
+        compose.onNodeWithText("Balance correction", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Card", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Transaction", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("Balance correction", useUnmergedTree = true).performClick()
+        assertEquals(listOf("fix"), opened)
+    }
+
+    @Test
+    fun aCorrectionThatAddsHasAPlusAndOneThatTakesOffDoesNot() {
+        show(listOf(correction("up", 4250), correction("down", -1200)))
+        compose.onNodeWithText("+\$42.50", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("-\$12.00", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun aCorrectionIsReadAsABalanceCorrectionNotAsIncomeOrAnExpense() {
+        show(listOf(correction("up", 4250)))
+        compose.onNodeWithContentDescription("Balance correction, \$42.50, Balance correction", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Income", substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Expense", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun aCorrectionDoesNotChangeTheDaysNetHeading() {
+        show(listOf(ShownLine(entry("a", -1771, "Circle K"), false), correction("up", 4250)))
+        // the heading's net and the row's amount: the correction's +\$42.50 is not in the net
+        assertEquals(2, compose.onAllNodesWithText("-\$17.71", useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun aCorrectionNotSentYetSaysSo() {
+        show(listOf(ShownLine(correction("up", 4250).line, unsent = true)))
+        compose.onNodeWithText("Not sent yet", useUnmergedTree = true).assertExists()
+    }
+
     @Test
     fun aTransferHasNoPlus() {
         show(transfer)
