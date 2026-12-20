@@ -30,6 +30,7 @@ import { randomUuid } from "../../lib/random-uuid";
 import { ArchiveAccountDialog } from "./archive";
 import { AccountEditor } from "./editor";
 import { accountHint, isOverdrawn, splitAccounts } from "./model";
+import { UpdateBalanceSheet } from "./update-balance";
 import "./accounts.css";
 import { invalidateLedger } from "../../lib/ledger-cache";
 import { queryKeys } from "../../lib/query-keys";
@@ -46,7 +47,7 @@ const icons = {
 };
 export type AccountIntent =
   | { kind: "edit"; account?: Account }
-  | { kind: "archive" | "unarchive" | "delete"; account: Account };
+  | { kind: "balance" | "archive" | "unarchive" | "delete"; account: Account };
 type DialogState = {
   intentId: string;
   open: boolean;
@@ -134,13 +135,15 @@ function LedgerAccounts({ ledger }: { ledger: z.infer<typeof ledgerSchema> }) {
     setNotice(
       dialog?.kind === "delete"
         ? "Account deleted."
-        : dialog?.kind === "archive"
-          ? "Account archived. Its balance and history are kept."
-          : dialog?.kind === "unarchive"
-            ? "Account unarchived. It is available for new transactions again."
-            : dialog?.account
-              ? "Account updated."
-              : "Account added.",
+        : dialog?.kind === "balance"
+          ? "Balance updated."
+          : dialog?.kind === "archive"
+            ? "Account archived. Its balance and history are kept."
+            : dialog?.kind === "unarchive"
+              ? "Account unarchived. It is available for new transactions again."
+              : dialog?.account
+                ? "Account updated."
+                : "Account added.",
     );
     setDialog(null);
     void invalidateLedger(client, ledger.id);
@@ -309,6 +312,17 @@ function LedgerAccounts({ ledger }: { ledger: z.infer<typeof ledgerSchema> }) {
           onAction={(kind, account) => start({ kind, account })}
           currencies={values.currencies}
           categories={categories.data ?? []}
+        />
+      )}
+      {dialog?.kind === "balance" && (
+        <UpdateBalanceSheet
+          key={dialog.intentId}
+          ledgerId={ledger.id}
+          account={dialog.account}
+          open={dialog.open}
+          onDismiss={dismiss}
+          onUnconfirmed={unconfirmed}
+          onSaved={saved}
         />
       )}
       {(dialog?.kind === "archive" ||

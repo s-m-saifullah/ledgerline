@@ -19,6 +19,7 @@ import { useCategories } from "../../lib/use-categories";
 import { CategoryMergeWorkspace } from "../categories/merge-workspace";
 import { ClientsWorkspace } from "../clients/workspace";
 import { getTransaction, prepareTransactionRestore } from "./api";
+import { CorrectionEditor } from "./correction-editor";
 import {
   type DuplicateTemplate,
   transactionTemplate,
@@ -138,11 +139,38 @@ export function TransactionWorkspace({
   };
   const transactionBlocked =
     editorLocked || quickAddLocked || undoBusy || undoUncertain;
+  // Undo waits while anything else is working, and for someone who may not write.
+  const undoBlocked =
+    undoBusy ||
+    quickAddLocked ||
+    editorLocked ||
+    clientsLocked ||
+    mergeLocked ||
+    !writable;
   const otherBlocked = transactionBlocked || mergeLocked;
   const blocked = otherBlocked || clientsLocked;
   const dismiss = () => {
     setOpen(false);
     if (!editorLocked) setSelected(null);
+  };
+  // What every edit sheet does once its save or delete is confirmed.
+  const afterSave = (message: string) => {
+    setOpen(false);
+    setSelected(null);
+    setEditorLocked(false);
+    setNotice(message);
+    invalidate();
+  };
+  const afterDelete = (row: Transaction) => {
+    setOpen(false);
+    setSelected(null);
+    setEditorLocked(false);
+    setDeleted(row);
+    setDismissedId(null);
+    setNotice("");
+    setUndoError("");
+    attempt.current = null;
+    invalidate();
   };
   // Duplicate closes the edit sheet and opens Add filled from the saved row (ADR 0058).
   const startDuplicate = (template: DuplicateTemplate) => {
@@ -232,26 +260,28 @@ export function TransactionWorkspace({
                     ),
                   )
                 }
-                onSaved={() => {
-                  setOpen(false);
-                  setSelected(null);
-                  setEditorLocked(false);
-                  setNotice("Transfer updated.");
-                  invalidate();
-                }}
-                onDeleted={(row) => {
-                  setOpen(false);
-                  setSelected(null);
-                  setEditorLocked(false);
-                  setDeleted(row);
-                  setDismissedId(null);
-                  setNotice("");
-                  setUndoError("");
-                  attempt.current = null;
-                  invalidate();
-                }}
+                onSaved={() => afterSave("Transfer updated.")}
+                onDeleted={afterDelete}
               />
-            ) : !selected.transferId &&
+            ) : selected.kind === "adjustment" &&
+              detail.data &&
+              accounts.data ? (
+              <CorrectionEditor
+                key={selected.id}
+                ledgerId={ledgerId}
+                transaction={detail.data}
+                account={accounts.data.find(
+                  (row) => row.id === detail.data.accountId,
+                )}
+                writable={writable}
+                open={open}
+                onDismiss={dismiss}
+                onLock={setEditorLocked}
+                onSaved={() => afterSave("Balance correction updated.")}
+                onDeleted={afterDelete}
+              />
+            ) : selected.kind !== "adjustment" &&
+              !selected.transferId &&
               detail.data &&
               accounts.data &&
               categories.data ? (
@@ -270,24 +300,8 @@ export function TransactionWorkspace({
                     transactionTemplate(row, accounts.data, categories.data),
                   )
                 }
-                onSaved={() => {
-                  setOpen(false);
-                  setSelected(null);
-                  setEditorLocked(false);
-                  setNotice("Transaction updated.");
-                  invalidate();
-                }}
-                onDeleted={(row) => {
-                  setOpen(false);
-                  setSelected(null);
-                  setEditorLocked(false);
-                  setDeleted(row);
-                  setDismissedId(null);
-                  setNotice("");
-                  setUndoError("");
-                  attempt.current = null;
-                  invalidate();
-                }}
+                onSaved={() => afterSave("Transaction updated.")}
+                onDeleted={afterDelete}
               />
             ) : (
               <LoadingSheet
@@ -315,14 +329,7 @@ export function TransactionWorkspace({
           {deleted && dismissedId === toastId && (
             <UndoPill
               label="Undo"
-              disabled={
-                undoBusy ||
-                quickAddLocked ||
-                editorLocked ||
-                clientsLocked ||
-                mergeLocked ||
-                !writable
-              }
+              disabled={undoBlocked}
               dismissDisabled={undoBusy || undoUncertain}
               onUndo={() => void undo()}
               onDismiss={() => {
@@ -357,7 +364,9 @@ export function TransactionWorkspace({
                 {deleted
                   ? deleted.transferId
                     ? "Transfer deleted."
-                    : "Transaction deleted."
+                    : deleted.kind === "adjustment"
+                      ? "Balance correction deleted."
+                      : "Transaction deleted."
                   : notice}
               </p>
               {undoError && (
@@ -369,14 +378,7 @@ export function TransactionWorkspace({
                 <button
                   type="button"
                   className="ui-btn ui-btn-secondary"
-                  disabled={
-                    undoBusy ||
-                    quickAddLocked ||
-                    editorLocked ||
-                    clientsLocked ||
-                    mergeLocked ||
-                    !writable
-                  }
+                  disabled={undoBlocked}
                   onClick={() => void undo()}
                 >
                   {undoBusy

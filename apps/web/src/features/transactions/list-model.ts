@@ -60,7 +60,7 @@ export type ListEntry =
 export type ListDay = {
   date: string;
   entries: ListEntry[];
-  /** Cleared income and expenses added up per currency; empty when there is nothing to add or the day may still be loading. */
+  /** Cleared income and expenses (not transfers or balance corrections) added up per currency; empty when there is nothing to add or the day may still be loading. */
   net: Money[];
 };
 
@@ -115,6 +115,7 @@ export function groupDays(
       if (
         row.date === day.date &&
         row.kind !== "transfer" &&
+        row.kind !== "adjustment" &&
         row.status !== "pending"
       )
         totals.set(
