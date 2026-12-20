@@ -523,3 +523,49 @@ it("freezes Archive and Delete with the rest of the form while a save is unconfi
   await screen.findByText(/couldn't confirm the save/);
   expect(screen.getByRole("button", { name: "Archive" })).toBeDisabled();
 });
+
+it("offers Update balance for an active account of the owner's own, and asks the page to open it", async () => {
+  const onAction = vi.fn();
+  render(
+    <AccountEditor
+      ledgerId={ledgerId}
+      account={fixture}
+      open
+      onDismiss={vi.fn()}
+      onUnconfirmed={vi.fn()}
+      onSaved={vi.fn()}
+      onAction={onAction}
+    />,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Update balance" }));
+  expect(onAction).toHaveBeenCalledWith("balance", fixture);
+});
+
+it("does not offer Update balance for a client's balance account or an archived one", () => {
+  const client = { ...fixture, type: "loan" as const, contactId: newId() };
+  const { unmount } = render(
+    <AccountEditor
+      ledgerId={ledgerId}
+      account={client}
+      open
+      onDismiss={vi.fn()}
+      onUnconfirmed={vi.fn()}
+      onSaved={vi.fn()}
+      onAction={vi.fn()}
+    />,
+  );
+  expect(screen.queryByRole("button", { name: "Update balance" })).toBeNull();
+  unmount();
+  render(
+    <AccountEditor
+      ledgerId={ledgerId}
+      account={{ ...fixture, archivedAt: "2026-10-07T00:00:00.000Z" }}
+      open
+      onDismiss={vi.fn()}
+      onUnconfirmed={vi.fn()}
+      onSaved={vi.fn()}
+      onAction={vi.fn()}
+    />,
+  );
+  expect(screen.queryByRole("button", { name: "Update balance" })).toBeNull();
+});

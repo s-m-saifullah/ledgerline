@@ -177,6 +177,17 @@ describe("editing a saved correction", () => {
     expect(correctionEditDefaults(saved(-100)).direction).toBe("negative");
     expect(correctionEditDefaults(saved(-100)).amount).toBe("1.00");
   });
+  it("keeps the saved correction's own currency, not the base one", () => {
+    const euros = {
+      ...saved(4250),
+      amount: { amount: 4250, currency: "EUR" },
+    } as Transaction;
+    expect(
+      correctionEditBody(euros, values({ currency: "EUR", amount: "3" }))
+        .amount,
+    ).toEqual({ amount: 300, currency: "EUR" });
+    expect(correctionEditDefaults(euros).currency).toBe("EUR");
+  });
   it("saves the edited difference on the same account and currency, never zero", () => {
     const row = saved(4250);
     const body = correctionEditBody(

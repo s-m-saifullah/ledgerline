@@ -319,3 +319,41 @@ it("on a conflict asks to reload the latest details, and the reload replaces the
   );
   expect(within(sheet).getByLabelText("Amount (USD)")).toHaveValue("9.99");
 });
+
+it("takes a server error for an answer that never arrived: Retry sends the same request", async () => {
+  let failures = 1;
+  const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    if (method === "PATCH")
+      return failures-- > 0
+        ? problem(503, "Try later.")
+        : json({ ...correction, version: 4 });
+    if (url.includes("/accounts?"))
+      return json({ items: [bank], nextCursor: null });
+    if (url.includes("/categories?"))
+      return json({ items: [], nextCursor: null });
+    return json(correction);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  setup();
+  const sheet = await open();
+  await userEvent.click(
+    await within(sheet).findByRole("button", { name: "Save changes" }),
+  );
+  expect(await within(sheet).findByRole("alert")).toHaveTextContent(
+    "We couldn't confirm this action.",
+  );
+  await userEvent.click(
+    within(sheet).getByRole("button", { name: "Retry save" }),
+  );
+  expect(
+    await screen.findByText("Balance correction updated."),
+  ).toBeInTheDocument();
+  const patches = sent(
+    fetchMock as unknown as ReturnType<typeof route>,
+    "PATCH",
+  );
+  expect(patches).toHaveLength(2);
+  expect(patches[1]?.[1]?.body).toBe(patches[0]?.[1]?.body);
+});

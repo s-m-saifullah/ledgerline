@@ -262,3 +262,48 @@ it("shows what the server refused and lets the person fix it", async () => {
     new Headers(writes[0]?.init?.headers).get("Idempotency-Key"),
   );
 });
+
+it("calls a loan's balance Credit or Money owed, like a card's", async () => {
+  mount([{ ...card, id: newId(), name: "Car loan", type: "loan" }]);
+  const sheet = await openSheet(/Car loan/);
+  expect(
+    within(sheet).getByRole("radio", { name: "Money owed" }),
+  ).toBeChecked();
+  expect(within(sheet).getByRole("radio", { name: "Credit" })).toBeVisible();
+});
+
+it("takes a server error for an answer that never arrived: retry sends the same request, and the page stays locked until it is settled", async () => {
+  mount([base], "owner", [
+    () =>
+      new Response(
+        JSON.stringify({
+          type: "about:blank",
+          title: "Unavailable",
+          status: 503,
+          detail: "Try later.",
+        }),
+        { status: 503 },
+      ),
+  ]);
+  const sheet = await openSheet(/Harbor Checking/);
+  await userEvent.type(
+    within(sheet).getByLabelText("Balance now (USD)"),
+    "1242.50",
+  );
+  await userEvent.click(within(sheet).getByRole("button", { name: "Save" }));
+  expect(await within(sheet).findByRole("alert")).toHaveTextContent(
+    "We couldn't confirm the save.",
+  );
+  await userEvent.click(within(sheet).getByRole("button", { name: "Close" }));
+  expect(
+    screen.getByRole("button", { name: /Harbor Checking/ }),
+  ).toBeDisabled();
+  await userEvent.click(screen.getByRole("button", { name: "Resume action" }));
+  await userEvent.click(screen.getByRole("button", { name: "Retry save" }));
+  expect(await screen.findByText("Balance updated.")).toBeInTheDocument();
+  expect(writes).toHaveLength(2);
+  expect(writes[1]?.init?.body).toBe(writes[0]?.init?.body);
+  expect(new Headers(writes[1]?.init?.headers).get("Idempotency-Key")).toBe(
+    new Headers(writes[0]?.init?.headers).get("Idempotency-Key"),
+  );
+});
