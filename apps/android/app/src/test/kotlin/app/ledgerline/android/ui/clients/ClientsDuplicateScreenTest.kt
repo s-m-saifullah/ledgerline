@@ -150,11 +150,11 @@ class ClientsDuplicateScreenTest {
     @Test
     fun theServicesIconOpensLogServiceAsADuplicateFilledInFromIt() {
         compose.onNodeWithText("Logo refresh").performClick()
-        waitForIcon("Duplicate service")
-        compose.onNodeWithContentDescription("Duplicate service").performClick()
+        waitFor("Duplicate service")
+        compose.onNodeWithText("Duplicate service").performClick()
         waitFor("Save service")
-        // The sheet's title is the only text of that name; the icon's name is a description.
-        compose.onAllNodesWithText("Duplicate service").assertCountEquals(1)
+        // The button behind the sheet and the sheet's title.
+        compose.onAllNodesWithText("Duplicate service").assertCountEquals(2)
         compose.onNode(hasSetTextAction() and hasContentDescription("Description")).assertTextEquals("Logo refresh")
         assertTrue(posts().isEmpty())
     }
@@ -162,8 +162,8 @@ class ClientsDuplicateScreenTest {
     @Test
     fun aDuplicatedServiceIsSavedAsANewOneForTheSameClient() {
         compose.onNodeWithText("Logo refresh").performClick()
-        waitForIcon("Duplicate service")
-        compose.onNodeWithContentDescription("Duplicate service").performClick()
+        waitFor("Duplicate service")
+        compose.onNodeWithText("Duplicate service").performClick()
         waitFor("Save service")
         // The text boxes in order: the description, then the amount.
         compose.onAllNodes(hasSetTextAction())[1].performTextReplacement("450")

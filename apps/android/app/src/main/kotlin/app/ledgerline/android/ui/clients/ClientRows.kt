@@ -61,7 +61,7 @@ internal fun ServiceRow(
     /** Edit and delete (ADR 0050, slice 5b); a written-off service is not edited (it is reopened first, on the web). */
     onEdit: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
-    /** Duplicate service (ADR 0058): a copy icon before Edit and Delete in an opened service. */
+    /** Duplicate service (ADR 0058): a button under Edit and Delete in an opened service. */
     onDuplicate: (() -> Unit)? = null,
     /** Duplicate payment or receipt (ADR 0058): a copy icon on each payment row that [rowCopy] says can be copied. */
     onDuplicatePayment: ((ServicePayment) -> Unit)? = null,
@@ -125,14 +125,15 @@ internal fun ServiceRow(
                     SecondaryButton(stringResource(R.string.client_record_payment), onRecordPayment, Modifier.fillMaxWidth().padding(top = 8.dp))
                 }
                 val edit = onEdit?.takeIf { service.status != "writtenOff" }
-                if (edit != null || onDelete != null || onDuplicate != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                        if (onDuplicate != null) CopyIcon(stringResource(R.string.service_duplicate), onDuplicate)
+                if (edit != null || onDelete != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                         if (edit != null) SecondaryButton(stringResource(R.string.service_edit), edit, Modifier.weight(1f))
                         // Red only for Delete (the design rules).
                         if (onDelete != null) SecondaryButton(stringResource(R.string.service_delete), onDelete, Modifier.weight(1f), danger = true)
                     }
                 }
+                // Duplicate service (ADR 0058): its own full-width button, as an icon beside Edit and Delete squeezed both labels at 320 dp.
+                if (onDuplicate != null) SecondaryButton(stringResource(R.string.service_duplicate), onDuplicate, Modifier.fillMaxWidth().padding(top = 8.dp))
             }
         }
     }

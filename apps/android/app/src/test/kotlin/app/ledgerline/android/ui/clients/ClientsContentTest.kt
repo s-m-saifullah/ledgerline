@@ -806,29 +806,29 @@ class ClientsContentTest {
     private val opened = mapOf("notdue" to Online.Ready(emptyList<ServicePayment>()))
 
     @Test
-    fun anOpenedServiceOffersDuplicateServiceFirstAndItNamesTheService() {
+    fun anOpenedServiceOffersDuplicateServiceUnderEditAndDelete() {
         val taps = ClientTaps()
         client(taps = taps, changing = true, copying = true, payments = opened)
-        compose.onNodeWithContentDescription("Duplicate service").performClick()
+        compose.onNodeWithText("Duplicate service").performClick()
         assertEquals(listOf("notdue"), taps.duplicates)
-        compose.onNodeWithText("Edit service").assertExists()
-        compose.onNodeWithText("Delete service").assertExists()
-        val copy = compose.onNodeWithContentDescription("Duplicate service").getBoundsInRoot()
+        val duplicate = compose.onNodeWithText("Duplicate service").getBoundsInRoot()
         val edit = compose.onNodeWithText("Edit service").getBoundsInRoot()
-        assertTrue("the icon comes before Edit service", copy.left < edit.left)
-        assertTrue("the icon is a full-size touch target", copy.width >= 48.dp && copy.height >= 48.dp)
+        val delete = compose.onNodeWithText("Delete service").getBoundsInRoot()
+        assertTrue("under Edit and Delete", duplicate.top >= edit.bottom && duplicate.top >= delete.bottom)
+        assertTrue("a full-size touch target", duplicate.height >= 48.dp)
+        assertTrue("full width, wider than Edit service", duplicate.width > edit.width * 1.5f)
     }
 
     @Test
     fun duplicateServiceIsOnlyInAnOpenedServiceAndOnlyWhenTheScreenOffersIt() {
         client(copying = true)
-        compose.onNodeWithContentDescription("Duplicate service").assertDoesNotExist()
+        compose.onNodeWithText("Duplicate service").assertDoesNotExist()
     }
 
     @Test
     fun withoutTheActionNothingOffersDuplicateServiceOrAPaymentCopy() {
         client(copying = false, payments = mapOf("notdue" to Online.Ready(listOf(payment(notDue, 1000)))))
-        compose.onNodeWithContentDescription("Duplicate service").assertDoesNotExist()
+        compose.onNodeWithText("Duplicate service").assertDoesNotExist()
         compose.onNodeWithContentDescription("Duplicate payment").assertDoesNotExist()
         compose.onNodeWithContentDescription("Duplicate receipt").assertDoesNotExist()
     }
@@ -837,22 +837,22 @@ class ClientsContentTest {
     fun aPaidAndAWrittenOffServiceCanBeDuplicatedToo() {
         val taps = ClientTaps()
         client(services = page(paidA, waived), taps = taps, copying = true, payments = mapOf("paid-a" to Online.Ready(emptyList()), "waived" to Online.Ready(emptyList())))
-        compose.onAllNodesWithContentDescription("Duplicate service").assertCountEquals(2)
-        compose.onAllNodesWithContentDescription("Duplicate service")[0].performClick()
-        compose.onAllNodesWithContentDescription("Duplicate service")[1].performClick()
+        compose.onAllNodesWithText("Duplicate service").assertCountEquals(2)
+        compose.onAllNodesWithText("Duplicate service")[0].performClick()
+        compose.onAllNodesWithText("Duplicate service")[1].performClick()
         assertEquals(listOf("paid-a", "waived"), taps.duplicates)
     }
 
     @Test
     fun anArchivedClientsServiceIsNotDuplicated() {
         client(services = page(paidA), who = contact("Old Co", archived = true), copying = true, payments = mapOf("paid-a" to Online.Ready(emptyList())))
-        compose.onNodeWithContentDescription("Duplicate service").assertDoesNotExist()
+        compose.onNodeWithText("Duplicate service").assertDoesNotExist()
     }
 
     @Test
     fun duplicateServiceWaitsForTheClientToLoad() {
         client(read = Online.Loading, copying = true, payments = opened)
-        compose.onNodeWithContentDescription("Duplicate service").assertDoesNotExist()
+        compose.onNodeWithText("Duplicate service").assertDoesNotExist()
     }
 
     @Test
