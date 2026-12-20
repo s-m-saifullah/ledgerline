@@ -1318,12 +1318,12 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
 
     @Test
     fun correctionUpdateBalanceWithADifference() = fullShot("correction-update-difference") {
-        app.ledgerline.android.ui.correction.CorrectionContent(updating("1,900.00", note = "Counted the cash in the drawer"), correctionActions)
+        app.ledgerline.android.ui.correction.CorrectionContent(updating("1900.00", note = "Counted the cash in the drawer"), correctionActions)
     }
 
     @Test
     fun correctionUpdateBalanceAlreadyMatches() = fullShot("correction-update-matches") {
-        app.ledgerline.android.ui.correction.CorrectionContent(updating("1,842.50"), correctionActions)
+        app.ledgerline.android.ui.correction.CorrectionContent(updating("1842.50"), correctionActions)
     }
 
     @Test
@@ -1339,7 +1339,7 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
     @Test
     fun correctionUpdateBalanceHidden() = fullShot("correction-update-hidden") {
         CompositionLocalProvider(LocalPrivacy provides true) {
-            app.ledgerline.android.ui.correction.CorrectionContent(updating("1,900.00"), correctionActions)
+            app.ledgerline.android.ui.correction.CorrectionContent(updating("1900.00"), correctionActions)
         }
     }
 
