@@ -740,7 +740,7 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
 
     @Test
     fun loans() = shot("loans", Tab.More) {
-        LoansListContent(Online.Ready(homeLoans(20000, 15000)), "", LoanFilter.Active, Online.Ready(Paged(loanRows, hasMore = false)), LoansListActions({}, {}, {}, {}, {}, {}))
+        LoansListContent(Online.Ready(homeLoans(20000, 15000)), "", LoanFilter.Active, Online.Ready(Paged(loanRows, hasMore = false)), LoansListActions({}, {}, {}, {}, {}, {}, onAdd = {}))
     }
 
     /** Eight or more people and one archived: the search and the chips show. */
@@ -777,10 +777,10 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
         PersonContent(Online.Ready(contact("Casey Morgan", origin = "loan")), Online.Ready(emptyList()), emptyList(), PersonActions({}, {}, {}, {}, {}, {}))
     }
 
-    /** An archived person has no buttons and no menu. */
+    /** An archived person has no money button; the menu keeps Rename, Unarchive and the balances' own actions. */
     @Test
     fun loanArchived() = shot("loan-archived", Tab.More) {
-        PersonContent(Online.Ready(contact("Casey Morgan", origin = "loan", archived = true)), Online.Ready(listOf(loan("USD", 2500))), emptyList(), PersonActions({}, {}, {}, {}, {}, {}))
+        PersonContent(Online.Ready(contact("Casey Morgan", origin = "loan", archived = true)), Online.Ready(listOf(loan("USD", 2500))), emptyList(), PersonActions({}, {}, {}, {}, {}, {}, onRename = {}, onUnarchive = {}))
     }
 
     private val loanWho = app.ledgerline.android.ui.loans.LoanWho("sam-rivera", "Sam Rivera")
@@ -802,6 +802,43 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
         app.ledgerline.android.ui.loans.LoanSheetContent(
             app.ledgerline.android.ui.loans.LoanUi(form, errors, error = error),
             app.ledgerline.android.ui.loans.LoanActions({}, {}, {}, {}, {}),
+        )
+    }
+
+    private val loanPeopleToAdd = listOf(
+        app.ledgerline.android.ui.loans.LoanPersonChoice("sam-rivera", "Sam Rivera", false, listOf(app.ledgerline.android.ui.loans.HeldLoan("USD", 20_000, 5_000, 1))),
+    )
+
+    private fun loanSheetShot(name: String, ui: app.ledgerline.android.ui.loans.LoanUi) = sheetShot(name) {
+        app.ledgerline.android.ui.loans.LoanSheetContent(ui, app.ledgerline.android.ui.loans.LoanActions({}, {}, {}, {}, {}))
+    }
+
+    private fun loanAdding(people: List<app.ledgerline.android.ui.loans.LoanPersonChoice> = loanPeopleToAdd) =
+        app.ledgerline.android.ui.loans.LoanForm.forPeople(people, loanAccounts, listOf("USD", "EUR"), "2026-11-11")
+
+    @Test
+    fun loanAddNewPerson() = loanSheetShot("loan-add-new", app.ledgerline.android.ui.loans.LoanUi(loanAdding(emptyList()).typeName("Noor Haddad").copy(amount = "50.00")))
+
+    @Test
+    fun loanAddAlreadyHad() = loanSheetShot(
+        "loan-add-had",
+        app.ledgerline.android.ui.loans.LoanUi(loanAdding().choosePerson("sam-rivera").withKind(app.ledgerline.android.ui.loans.LoanKind.Opening).copy(amount = "75.00")),
+    )
+
+    @Test
+    fun loanWaiveSheet() = loanSheetShot(
+        "loan-waive",
+        app.ledgerline.android.ui.loans.LoanUi(
+            app.ledgerline.android.ui.loans.LoanForm.start(loanWho, app.ledgerline.android.ui.loans.LoanKind.Waive, listOf(app.ledgerline.android.ui.loans.OpenLoan("USD", 20_000)), loanAccounts, "2026-11-11").copy(categoryId = "c1"),
+            expenseCategories = listOf(app.ledgerline.android.ui.design.Choice("c1", "Gifts")),
+        ),
+    )
+
+    @Test
+    fun loanRenameSheet() = sheetShot("loan-rename") {
+        app.ledgerline.android.ui.loans.RenameContent(
+            app.ledgerline.android.ui.loans.PersonUi(app.ledgerline.android.ui.loans.PersonAsk(app.ledgerline.android.ui.loans.PersonTask.Rename, "sam-rivera", "Sam Rivera", null, null, null, 1)),
+            app.ledgerline.android.ui.loans.LoanPersonTaps({}, {}, {}),
         )
     }
 

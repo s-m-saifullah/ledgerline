@@ -1,7 +1,10 @@
 package app.ledgerline.android.online
 
+import app.ledgerline.api.ExpectedVersion
 import app.ledgerline.api.LoanMove
+import app.ledgerline.api.LoanOpening
 import app.ledgerline.api.LoanResult
+import app.ledgerline.api.WaiveLoan
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -20,4 +23,13 @@ class LoanWrites @Inject constructor(private val writer: OnlineWriter) {
 
     suspend fun repay(ledgerId: String, personId: String, key: String, body: LoanMove): Written<LoanResult> =
         writer.write { repayLoan(ledgerId, personId, key, body) }
+
+    suspend fun waive(ledgerId: String, personId: String, key: String, body: WaiveLoan): Written<LoanResult> =
+        writer.write { waiveLoan(ledgerId, personId, key, body) }
+
+    suspend fun opening(ledgerId: String, personId: String, key: String, body: LoanOpening): Written<LoanResult> =
+        writer.write { openingLoan(ledgerId, personId, key, body) }
+
+    suspend fun remove(ledgerId: String, personId: String, accountId: String, key: String, version: Int): Written<Unit> =
+        writer.write { removeLoan(ledgerId, personId, accountId, key, ExpectedVersion(version)) }
 }

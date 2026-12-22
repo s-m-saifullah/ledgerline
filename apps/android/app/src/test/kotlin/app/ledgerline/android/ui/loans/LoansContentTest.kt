@@ -227,7 +227,7 @@ class LoansContentTest {
     @Test
     fun noPeopleAtAllSaysSo() {
         list(rows = emptyList())
-        compose.onNodeWithText("No loans yet. Add them on the web.").assertExists()
+        compose.onNodeWithText("No loans yet.").assertExists()
     }
 
     @Test
