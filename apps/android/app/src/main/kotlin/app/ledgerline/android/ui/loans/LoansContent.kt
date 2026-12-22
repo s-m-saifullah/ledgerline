@@ -1,5 +1,8 @@
 package app.ledgerline.android.ui.loans
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -82,6 +85,8 @@ class LoansListActions(
     val onOpen: (String) -> Unit,
     val onMore: () -> Unit,
     val onRetry: () -> Unit,
+    /** Opens Add loan; offered once every person is read, so none is missing from the choice. */
+    val onAdd: ((List<LoanPerson>) -> Unit)? = null,
 )
 
 /**
@@ -99,7 +104,20 @@ internal fun LoansListContent(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier) {
-        TopBar(stringResource(R.string.loans_title), onBack = actions.onBack)
+        val everyone = (state as? Online.Ready)?.value?.takeIf { !it.hasMore }?.items
+        val add = actions.onAdd?.takeIf { everyone != null }
+        val addLabel = stringResource(R.string.loan_title_add)
+        TopBar(
+            stringResource(R.string.loans_title),
+            onBack = actions.onBack,
+            action = add?.let {
+                {
+                    IconButton(onClick = { it(everyone.orEmpty()) }, modifier = Modifier.size(TouchTarget).semantics { contentDescription = addLabel }) {
+                        Icon(painterResource(R.drawable.ic_add), contentDescription = null)
+                    }
+                }
+            },
+        )
         val loaded = (state as? Online.Ready)?.value?.items.orEmpty()
         val chips = showChips(loaded)
         val shown = if (chips) filter else LoanFilter.Active
@@ -261,14 +279,23 @@ class PersonActions(
     val onLend: (() -> Unit)? = null,
     /** Opens the Borrow money sheet; a row of the card's menu. */
     val onBorrow: (() -> Unit)? = null,
+    /** Opens the Waive sheet; offered while something is open. */
+    val onWaive: (() -> Unit)? = null,
+    val onRename: (() -> Unit)? = null,
+    val onArchive: (() -> Unit)? = null,
+    val onUnarchive: (() -> Unit)? = null,
+    /** Changes the balance from before Ledgerline of a loan that has one. */
+    val onChangeStart: ((LoanBalance) -> Unit)? = null,
+    /** Asks to delete a loan. */
+    val onDelete: ((LoanBalance) -> Unit)? = null,
 )
 
 /**
  * One person (ADR 0046): a top bar with their name, a balance card (what they owe you or you owe them, once per currency)
  * with the one filled button, Record repayment while anything is open and else Lend money, and a ⋮ menu for the other
  * moves (ADR 0050, slice 6), then History: the latest moves on their loan accounts, from the phone's own entries, and the
- * balance from before Ledgerline as the last line. Nothing to change is offered for an archived person, or until both
- * the person and the balance are read.
+ * balance from before Ledgerline as the last line, which opens to be changed. An archived person has no money moves, only
+ * Rename, Unarchive and their balances' own actions; nothing is offered until both the person and the balance are read.
  */
 @Composable
 internal fun PersonContent(
@@ -294,8 +321,8 @@ internal fun PersonContent(
                 Online.Offline -> item { RetryNote(stringResource(R.string.loans_offline), actions.onRetryLoans) }
                 Online.Failed -> item { RetryNote(stringResource(R.string.loans_balance_failed), actions.onRetryLoans) }
                 is Online.Ready -> {
-                    val canMove = (person as? Online.Ready)?.value?.archivedAt == null && person is Online.Ready
-                    item { BalanceCard(loans.value, name.orEmpty(), if (canMove) actions else null) }
+                    val shown = (person as? Online.Ready)?.value
+                    item { BalanceCard(loans.value, name.orEmpty(), shown?.let { actions }, shown?.archivedAt != null) }
                 }
             }
             val opening = (loans as? Online.Ready)?.value.orEmpty().filter { it.openingBalance.amount != 0L }
@@ -306,7 +333,9 @@ internal fun PersonContent(
                         SectionLabel(stringResource(R.string.loans_history))
                         GroupedListCard {
                             latest.forEach { line -> row { MovementRow(line) } }
-                            opening.forEach { loan -> row { OpeningRow(loan) } }
+                            opening.forEach { loan ->
+                                row { OpeningRow(loan, actions.onChangeStart?.takeIf { person is Online.Ready }?.let { change -> { change(loan) } }) }
+                            }
                         }
                     }
                 }
@@ -320,7 +349,7 @@ internal fun PersonContent(
  * nothing); with no loan yet, one muted line. With [actions] the card ends with the one filled button and the ⋮ menu.
  */
 @Composable
-private fun BalanceCard(loans: List<LoanBalance>, name: String, actions: PersonActions?) {
+private fun BalanceCard(loans: List<LoanBalance>, name: String, actions: PersonActions?, archived: Boolean) {
     val lines = loans.map { loan ->
         val amount = loan.balance.amount
         val label = when {
@@ -355,61 +384,78 @@ private fun BalanceCard(loans: List<LoanBalance>, name: String, actions: PersonA
                     }
                 }
             }
-            if (actions != null) MoveButtons(name, loans.any { it.balance.amount != 0L }, actions)
+            if (actions != null) MoveButtons(name, loans, actions, archived)
         }
     }
 }
 
 /**
  * The one filled button of the card (the web's): Record repayment while anything is open, else Lend money, and beside it a
- * ⋮ button that opens the other moves. A move the screen does not offer leaves its button out.
+ * ⋮ button with the other actions. A move the screen does not offer leaves its button out, and an archived person has none.
  */
 @Composable
-private fun MoveButtons(name: String, hasOpen: Boolean, actions: PersonActions) {
+private fun MoveButtons(name: String, loans: List<LoanBalance>, actions: PersonActions, archived: Boolean) {
     var menu by rememberSaveable { mutableStateOf(false) }
-    val primary = if (hasOpen) actions.onRepay else actions.onLend
-    val lend = if (hasOpen) actions.onLend else null
-    val hasMenu = lend != null || actions.onBorrow != null
-    if (primary == null && !hasMenu) return
+    val hasOpen = loans.any { it.balance.amount != 0L }
+    val primary = if (archived) null else if (hasOpen) actions.onRepay else actions.onLend
+    val rows = personActions(loans, actions, archived, hasOpen)
+    if (primary == null && rows.isEmpty()) return
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (primary != null) {
             PrimaryButton(stringResource(if (hasOpen) R.string.loans_record_repayment else R.string.loans_lend_money), primary, Modifier.weight(1f))
         } else {
             Box(Modifier.weight(1f))
         }
-        if (hasMenu) {
+        if (rows.isNotEmpty()) {
             val label = stringResource(R.string.loans_actions_for, name)
             ActionsButton(label, { menu = true }, outlined = true)
         }
     }
     if (menu) {
-        PersonMenuSheet(
-            name,
-            onLend = lend?.let { { menu = false; it() } },
-            onBorrow = actions.onBorrow?.let { { menu = false; it() } },
-            onClose = { menu = false },
-        )
+        ActionsSheet(name, { menu = false }, rows.map { row -> SheetAction(row.label, { menu = false; row.onClick() }, danger = row.danger) })
     }
 }
 
-/** The ⋮ menu as a sheet; a swipe away or Cancel chooses nothing. */
+/** The ⋮ menu's rows, in the web's order, then each balance's own actions (the web's Change and Delete beside them). */
 @Composable
-private fun PersonMenuSheet(name: String, onLend: (() -> Unit)?, onBorrow: (() -> Unit)?, onClose: () -> Unit) {
+private fun personActions(loans: List<LoanBalance>, actions: PersonActions, archived: Boolean, hasOpen: Boolean): List<SheetAction> {
     val lend = stringResource(R.string.loans_lend_money)
     val borrow = stringResource(R.string.loans_borrow_money)
-    ActionsSheet(
-        name,
-        onClose,
-        listOfNotNull(onLend?.let { SheetAction(lend, it) }, onBorrow?.let { SheetAction(borrow, it) }),
-    )
+    val waive = stringResource(R.string.loan_title_waive)
+    val rename = stringResource(R.string.loan_title_rename)
+    val archive = stringResource(if (archived) R.string.loan_unarchive else R.string.loan_archive)
+    val change = stringResource(R.string.loan_change_start)
+    val delete = stringResource(R.string.loan_delete_loan)
+    return buildList {
+        if (!archived) {
+            if (hasOpen) actions.onLend?.let { add(SheetAction(lend, it)) }
+            actions.onBorrow?.let { add(SheetAction(borrow, it)) }
+            if (hasOpen) actions.onWaive?.let { add(SheetAction(waive, it)) }
+        }
+        actions.onRename?.let { add(SheetAction(rename, it)) }
+        (if (archived) actions.onUnarchive else actions.onArchive)?.let { add(SheetAction(archive, it)) }
+        actions.onChangeStart?.let { start ->
+            loans.filter { it.openingBalance.amount != 0L }.forEach { loan -> add(SheetAction(change.format(loan.currency), { start(loan) })) }
+        }
+        actions.onDelete?.let { remove ->
+            loans.forEach { loan -> add(SheetAction(delete.format(loan.currency), { remove(loan) }, danger = true)) }
+        }
+    }
 }
 
 /** One move on a loan account: Sent (money out to them) or Received (money in from them), when, and with whom or what for. */
 @Composable
 private fun MovementRow(line: EntryLine) {
-    val sent = isSent(line)
     val clock = dayClock()
-    val title = stringResource(if (sent) R.string.loans_sent else R.string.loans_received)
+    // A waiver is not money that moved: an expense is what you gave up, income what they did.
+    val title = stringResource(
+        when {
+            line.kind == "expense" -> R.string.loans_you_waived
+            line.kind == "income" -> R.string.loans_they_waived
+            isSent(line) -> R.string.loans_sent
+            else -> R.string.loans_received
+        },
+    )
     val hint = listOfNotNull(line.payee?.takeIf { it.isNotBlank() } ?: line.note?.takeIf { it.isNotBlank() }, formatDay(line.date, clock.today)).joinToString(" · ")
     val amount = money(line.amount, line.currency).withPlus(line.amount)
     ListRow(
@@ -422,7 +468,7 @@ private fun MovementRow(line: EntryLine) {
 
 /** The balance from before Ledgerline: what was owed to you (plus) or what you owed (minus) when you started. */
 @Composable
-private fun OpeningRow(loan: LoanBalance) {
+private fun OpeningRow(loan: LoanBalance, onClick: (() -> Unit)?) {
     val title = stringResource(R.string.loans_opening)
     val hint = stringResource(R.string.loans_before_hint)
     val amount = money(loan.openingBalance.amount, loan.openingBalance.currency).withPlus(loan.openingBalance.amount)
@@ -430,6 +476,7 @@ private fun OpeningRow(loan: LoanBalance) {
         title = title,
         subtitle = hint,
         trailing = { Text(amount.text, style = MaterialTheme.typography.titleMedium.tabular(), maxLines = 1, softWrap = false) },
+        onClick = onClick,
         described = if (LocalPrivacy.current) listOf(title, amount.spoken, hint).joinToString(", ") else null,
     )
 }

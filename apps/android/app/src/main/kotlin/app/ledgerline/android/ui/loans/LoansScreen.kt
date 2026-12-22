@@ -12,6 +12,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.ledgerline.android.online.Online
 import app.ledgerline.android.ui.design.AutoLoadMore
 import app.ledgerline.android.ui.design.OnLeaving
+import app.ledgerline.api.LoanBalance
 
 /**
  * Loans, opened from More: the list, and a person's screen once one is chosen; Back closes the person, then returns to More.
@@ -27,15 +28,26 @@ fun LoansScreen(
     modifier: Modifier = Modifier,
     model: LoansViewModel = hiltViewModel(),
     move: RecordLoanViewModel = hiltViewModel(),
+    tasks: LoanPersonViewModel = hiltViewModel(),
 ) {
     val selected by model.selected.collectAsStateWithLifecycle()
     OnLeaving {
         model.close()
         move.close()
+        tasks.dismiss()
     }
-    // A move went through, or the loan turned out to have changed: read the person and their loans again.
+    // A write went through, or what is shown turned out to have changed: read the people and the person again.
     val moved by move.reread.collectAsStateWithLifecycle()
-    LaunchedEffect(moved) { model.rereadFor(moved) }
+    val changed by tasks.reread.collectAsStateWithLifecycle()
+    LaunchedEffect(moved, changed) { model.rereadFor(moved + changed) }
+    // Add loan saved: its person opens.
+    val added by move.added.collectAsStateWithLifecycle()
+    LaunchedEffect(added) {
+        added?.let {
+            model.open(it)
+            move.addedHandled()
+        }
+    }
     BackHandler { if (selected != null) model.close() else onBack() }
     PullToRefreshBox(
         isRefreshing = refreshing,
@@ -56,7 +68,7 @@ fun LoansScreen(
                 text,
                 filter,
                 people,
-                LoansListActions(onBack, model::search, model::filter, model::open, model::loadMorePeople, model::retry),
+                LoansListActions(onBack, model::search, model::filter, model::open, model::loadMorePeople, model::retry, onAdd = move::openAdd),
             )
         } else {
             val person by model.person.collectAsStateWithLifecycle()
@@ -68,17 +80,29 @@ fun LoansScreen(
                 val open = (loans as? Online.Ready)?.value ?: return
                 if (who.archivedAt == null) move.open(LoanWho(who.id, who.name), open, kind)
             }
+            fun ask(task: PersonTask, loan: LoanBalance? = null) {
+                (person as? Online.Ready)?.value?.let { tasks.open(task, it, loan) }
+            }
             PersonContent(
                 person, loans, movements,
                 PersonActions(
                     model::close, model::retry, model::retry,
                     onRepay = { open(LoanKind.Repay) }, onLend = { open(LoanKind.Lend) }, onBorrow = { open(LoanKind.Borrow) },
+                    onWaive = { open(LoanKind.Waive) },
+                    onRename = { ask(PersonTask.Rename) },
+                    onArchive = { ask(PersonTask.Archive) },
+                    onUnarchive = { ask(PersonTask.Unarchive) },
+                    // The server takes a starting balance also for an archived person, as the web offers it.
+                    onChangeStart = { loan -> (person as? Online.Ready)?.value?.let { move.openChange(LoanWho(it.id, it.name), loan) } },
+                    onDelete = { loan -> ask(PersonTask.Delete, loan) },
                 ),
             )
         }
     }
     val sheet by move.sheet.collectAsStateWithLifecycle()
     sheet?.let { ui ->
-        LoanSheet(ui, LoanActions(edit = move::edit, save = move::save, dismissAsk = move::dismissAsk, confirm = move::confirm, close = move::close))
+        LoanSheet(ui, LoanActions(edit = move::edit, save = move::save, dismissAsk = move::dismissAsk, confirm = move::confirm, close = move::close, createCategory = move::createCategory))
     }
+    val task by tasks.sheet.collectAsStateWithLifecycle()
+    task?.let { LoanPersonSheet(it, LoanPersonTaps(tasks::type, tasks::confirm, tasks::dismiss)) }
 }
