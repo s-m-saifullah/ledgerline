@@ -114,7 +114,7 @@ class RecordLoanViewModel @Inject constructor(
     fun open(who: LoanWho, loans: List<LoanBalance>, kind: LoanKind) {
         val open = loans.filter { it.balance.amount != 0L }.map { OpenLoan(it.currency, it.balance.amount) }
         if ((kind == LoanKind.Repay || kind == LoanKind.Waive) && open.isEmpty()) return
-        show { ledger -> LoanForm.start(who, kind, open, ownAccounts(ledger), today()).copy(held = loans.map { it.held() }) }
+        show { ledger -> LoanForm.start(who, kind, open, ownAccounts(ledger), today()) }
     }
 
     /** Add loan: who, then lent, borrowed or a loan already had. */

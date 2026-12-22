@@ -54,6 +54,16 @@ class LoanParityFormTest {
     }
 
     @Test
+    fun aSettledLoanIsNotOpenAfterChoosingAndTheCurrencyStartsOverWithTheNextPerson() {
+        val settled = LoanPersonChoice("jo", "Jo", archived = false, loans = listOf(HeldLoan("GBP", 0, 0, 1)))
+        val adding = adding(listOf(sam, settled))
+        assertEquals(emptyList<OpenLoan>(), adding.choosePerson("jo").open)
+        val euro = adding.choosePerson("sam").withKind(LoanKind.Opening).withCurrency("EUR")
+        assertEquals("EUR", euro.currency)
+        assertEquals("USD", euro.choosePerson("jo").currency)
+    }
+
+    @Test
     fun aLoanAlreadyHadNeedsNoAccountAndSendsNoMoneyMove() {
         val form = adding().choosePerson("sam").withKind(LoanKind.Opening).copy(amount = "12.50", chosenCurrency = "EUR")
         assertEquals(emptyList<LoanProblem>(), form.problems())

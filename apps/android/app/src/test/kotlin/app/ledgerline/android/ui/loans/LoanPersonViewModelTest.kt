@@ -207,6 +207,17 @@ class LoanPersonViewModelTest {
     }
 
     @Test
+    fun aQuestionThatWasDismissedLeavesNothingBehind() {
+        harness.route("$Sam/archive") { harness.json(500) }
+        val handle = SavedStateHandle()
+        viewModel = model(handle)
+        ask(PersonTask.Archive)
+        confirmed()
+        viewModel.dismiss()
+        assertEquals(emptySet<String>(), handle.keys())
+    }
+
+    @Test
     fun aTypedNameComesBackAfterTheAppIsEnded() {
         val handle = SavedStateHandle()
         val first = model(handle)

@@ -27,6 +27,7 @@ import app.ledgerline.android.testing.FakeClock
 import app.ledgerline.android.testing.FakePaymentChoicesStore
 import app.ledgerline.android.testing.OnlineHarness
 import app.ledgerline.android.mirror.syncCategory
+import app.ledgerline.android.mirror.syncCurrency
 import app.ledgerline.android.ui.clients.contact
 import app.ledgerline.android.ui.clients.loan
 import app.ledgerline.android.ui.clients.person
@@ -618,13 +619,14 @@ class RecordLoanViewModelTest {
     fun aLoanAlreadyHadIsSentAtOnceWithoutAQuestion() {
         openAdd()
         viewModel.edit { it.choosePerson(Person).withKind(LoanKind.Opening).copy(amount = "12", iOwe = true) }
+        store.choices = PaymentChoices(loanAccountId = savings)
         viewModel.save()
         assertFalse(ui().asking)
         harness.until { viewModel.sheet.value == null }
         assertEquals("$Base/opening", writes().single().target)
         assertEquals("""{"amount":{"amount":-1200,"currency":"USD"},"expectedVersion":1}""", writes().single().body)
         assertEquals(Person, viewModel.added.value)
-        assertNull("no money moved, so no account to remember", store.choices.loanAccountId)
+        assertEquals("no money moved, so the account remembered stays", savings, store.choices.loanAccountId)
     }
 
     @Test
@@ -680,6 +682,49 @@ class RecordLoanViewModelTest {
         assertEquals(listOf("Forgiven"), ui().categories.map { it.label })
         val body = writes().single().body
         assertTrue(body, "\"name\":\"Forgiven\"" in body && "\"kind\":\"expense\"" in body)
+    }
+
+    @Test
+    fun aStartingBalanceCanBeInTheBaseCurrencyOrAnyTheLedgerHas() = runBlocking {
+        MirrorStore(harness.database).replaceAll(
+            Ledger,
+            changes(accounts = listOf(account(1, name = "Everyday checking")), currencies = listOf(syncCurrency(40, "EUR"), syncCurrency(41, "BDT"))).toRows(Ledger),
+            "c0", Stamp,
+        )
+        assertEquals(listOf("USD", "BDT", "EUR"), openAdd().form.currencies)
+    }
+
+    @Test
+    fun aCategoryMadeWhileWaivingWhatYouOweIsIncome() {
+        seedCategories()
+        harness.route("/api/v1/ledgers/ledger-a/categories") { harness.json(500) }
+        openSheet(LoanKind.Waive, listOf(loan("USD", -500)))
+        viewModel.createCategory("Forgiven")
+        harness.until { ui().categoryError != null }
+        assertTrue(writes().single().body, "\"kind\":\"income\"" in writes().single().body)
+    }
+
+    @Test
+    fun aSecondCategoryIsNotMadeWhileOneIsBeingMade() {
+        seedCategories()
+        harness.route("/api/v1/ledgers/ledger-a/categories") { harness.json(500) }
+        openSheet(LoanKind.Waive, listOf(theyOweUsd))
+        harness.delayMillis = 300
+        viewModel.createCategory("Forgiven")
+        viewModel.createCategory("Forgotten")
+        harness.until { ui().categoryError != null }
+        Thread.sleep(500)
+        assertEquals(1, writes().size)
+    }
+
+    @Test
+    fun aWaiverComesBackAfterTheAppIsEndedWithItsCategories() {
+        seedCategories()
+        viewModel = model(saved = handle)
+        openSheet(LoanKind.Waive, listOf(theyOweUsd))
+        val back = model(saved = restarted())
+        harness.until { back.sheet.value != null }
+        assertEquals(listOf("Gifts"), back.sheet.value!!.categories.map { it.label })
     }
 
     private fun seedCategories() = runBlocking {

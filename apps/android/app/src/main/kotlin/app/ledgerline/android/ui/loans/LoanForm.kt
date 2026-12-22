@@ -83,7 +83,7 @@ data class LoanForm(
     val note: String = "",
     /** Set while the sheet was opened by Add loan. */
     val add: AddLoan? = null,
-    /** All the person's loans, settled ones too (a balance from before Ledgerline replaces the one in its currency). */
+    /** For a starting balance: all the person's loans, settled ones too (it replaces the one in its currency). */
     val held: List<HeldLoan> = emptyList(),
     /** The currencies a balance from before Ledgerline can be in. */
     val currencies: List<String> = emptyList(),
@@ -111,7 +111,8 @@ data class LoanForm(
     val currencyChoices: List<String>
         get() = when {
             settles -> open.map { it.currency }
-            kind == LoanKind.Opening && !editing -> currencies
+            // A starting balance being changed was given no currencies, so its own stays.
+            kind == LoanKind.Opening -> currencies
             else -> emptyList()
         }.takeIf { it.size > 1 }.orEmpty()
 
