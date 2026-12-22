@@ -352,6 +352,32 @@ interface LedgerlineApi {
         @Body body: LoanMove,
     ): LoanResult
 
+    @POST("api/v1/ledgers/{ledgerId}/contacts/{contactId}/loans/waive")
+    suspend fun waiveLoan(
+        @Path("ledgerId") ledgerId: String,
+        @Path("contactId") contactId: String,
+        @Header("Idempotency-Key") key: String,
+        @Body body: WaiveLoan,
+    ): LoanResult
+
+    @POST("api/v1/ledgers/{ledgerId}/contacts/{contactId}/loans/opening")
+    suspend fun openingLoan(
+        @Path("ledgerId") ledgerId: String,
+        @Path("contactId") contactId: String,
+        @Header("Idempotency-Key") key: String,
+        @Body body: LoanOpening,
+    ): LoanResult
+
+    /** Removing one currency's loan of a person; the server answers 204, and refuses (409) while entries still use it. */
+    @HTTP(method = "DELETE", path = "api/v1/ledgers/{ledgerId}/contacts/{contactId}/loans/{accountId}", hasBody = true)
+    suspend fun removeLoan(
+        @Path("ledgerId") ledgerId: String,
+        @Path("contactId") contactId: String,
+        @Path("accountId") accountId: String,
+        @Header("Idempotency-Key") key: String,
+        @Body body: ExpectedVersion,
+    )
+
     /** Which services an amount from a client would pay, oldest first (ADR 0050, slice 4c). A read; nothing is changed. */
     @GET("api/v1/ledgers/{ledgerId}/contacts/{contactId}/receipt-preview")
     suspend fun receiptPreview(

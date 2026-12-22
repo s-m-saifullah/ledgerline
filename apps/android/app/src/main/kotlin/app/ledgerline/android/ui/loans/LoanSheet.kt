@@ -100,6 +100,7 @@ internal fun LoanSheetContent(ui: LoanUi, actions: LoanActions, modifier: Modifi
             LoanKind.Lend -> Hint(stringResource(R.string.loan_hint_lend))
             LoanKind.Borrow -> Hint(stringResource(R.string.loan_hint_borrow))
             LoanKind.Repay -> OpenLine(form)
+            else -> TODO()
         }
         AmountField(
             value = form.amount,
@@ -212,6 +213,7 @@ private fun LoanQuestion(ui: LoanUi, actions: LoanActions) {
                 LoanKind.Lend -> stringResource(R.string.loan_ask_body_lend, amount, name, account)
                 LoanKind.Borrow -> stringResource(R.string.loan_ask_body_borrow, amount, name, account)
                 LoanKind.Repay -> stringResource(if (form.owedToYou) R.string.loan_ask_body_repay_in else R.string.loan_ask_body_repay_out, amount, name, account)
+                else -> TODO()
             },
         )
     }
@@ -222,24 +224,28 @@ private fun titleOf(form: LoanForm): String = when (form.kind) {
     LoanKind.Lend -> stringResource(R.string.loan_title_lend, form.who.name)
     LoanKind.Borrow -> stringResource(R.string.loan_title_borrow, form.who.name)
     LoanKind.Repay -> stringResource(R.string.loan_title_repay)
+    else -> TODO()
 }
 
 private fun saveOf(kind: LoanKind) = when (kind) {
     LoanKind.Lend -> R.string.loan_save_lend
     LoanKind.Borrow -> R.string.loan_save_borrow
     LoanKind.Repay -> R.string.loan_save_repay
+    else -> TODO()
 }
 
 private fun askTitleOf(kind: LoanKind) = when (kind) {
     LoanKind.Lend -> R.string.loan_ask_title_lend
     LoanKind.Borrow -> R.string.loan_ask_title_borrow
     LoanKind.Repay -> R.string.loan_ask_title_repay
+    else -> TODO()
 }
 
 private fun askConfirmOf(kind: LoanKind) = when (kind) {
     LoanKind.Lend -> R.string.loan_ask_confirm_lend
     LoanKind.Borrow -> R.string.loan_ask_confirm_borrow
     LoanKind.Repay -> R.string.loan_ask_confirm_repay
+    else -> TODO()
 }
 
 private fun LoanProblem.messageRes() = when (this) {
@@ -250,4 +256,5 @@ private fun LoanProblem.messageRes() = when (this) {
     LoanProblem.AmountTooLarge -> R.string.editor_error_amount_large
     LoanProblem.MoreThanOpen -> R.string.loan_error_more
     LoanProblem.AccountMissing -> R.string.loan_error_account
+    else -> TODO()
 }

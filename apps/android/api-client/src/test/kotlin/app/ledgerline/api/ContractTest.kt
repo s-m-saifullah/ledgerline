@@ -556,6 +556,32 @@ class ContractTest {
     }
 
     @Test
+    fun waivingTheOpeningBalanceAndRemovingALoanMatchTheContract() {
+        val path = "/api/v1/ledgers/{ledgerId}/contacts/{contactId}/loans/{action}"
+        val bodies = SchemaContract.request(path, "post")["anyOf"]!!.jsonArray.map { it.jsonObject }
+        assertMatches(SchemaContract.differences(WaiveLoan.serializer().descriptor, bodies[1], request = true))
+        assertMatches(SchemaContract.differences(LoanOpening.serializer().descriptor, bodies[2], request = true))
+        val remove = "/api/v1/ledgers/{ledgerId}/contacts/{contactId}/loans/{accountId}"
+        assertMatches(SchemaContract.differences(ExpectedVersion.serializer().descriptor, SchemaContract.request(remove, "delete"), request = true))
+    }
+
+    @Test
+    fun aNewStartingBalanceSendsNoVersionAndAWaiverSendsAnEmptyNoteAsNull() {
+        assertEquals(
+            """{"amount":{"amount":-500,"currency":"USD"}}""",
+            ApiJson.encodeToString(LoanOpening.serializer(), LoanOpening(Money(-500, "USD"))),
+        )
+        assertEquals(
+            """{"amount":{"amount":500,"currency":"USD"},"expectedVersion":3}""",
+            ApiJson.encodeToString(LoanOpening.serializer(), LoanOpening(Money(500, "USD"), 3)),
+        )
+        assertEquals(
+            """{"currency":"USD","categoryId":"c1","date":"2026-11-11","note":null}""",
+            ApiJson.encodeToString(WaiveLoan.serializer(), WaiveLoan("USD", "c1", "2026-11-11")),
+        )
+    }
+
+    @Test
     fun aLoanMoveSendsAnEmptyTimeAndNoteAsNullLikeTheWebDoes() {
         fun body(move: LoanMove) = ApiJson.encodeToString(LoanMove.serializer(), move)
         assertEquals(
