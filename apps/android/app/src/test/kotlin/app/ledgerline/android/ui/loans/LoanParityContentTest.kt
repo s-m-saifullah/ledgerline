@@ -132,6 +132,13 @@ class LoanParityContentTest {
         compose.onAllNodesWithText("Waive").assertCountEquals(2)
     }
 
+    @Test
+    fun hideAmountsMasksTheAmountAWaiverWritesOff() {
+        // The amount was not typed, so the question keeps it hidden (only a just-typed amount is shown in full).
+        sheet(LoanUi(waive(10_000).copy(categoryId = "c1"), asking = true, expenseCategories = gifts), private = true)
+        compose.onNodeWithText("$100.00", substring = true).assertDoesNotExist()
+    }
+
     private val taps = LoanPersonTaps(type = { log += "type:$it" }, confirm = { log += "confirm" }, close = { log += "close" })
 
     private val ask = PersonAsk(PersonTask.Delete, "sam", "Sam Rivera", null, null, null, 1, currency = "USD", dates = emptyList())

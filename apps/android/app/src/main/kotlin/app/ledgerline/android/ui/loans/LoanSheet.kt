@@ -325,31 +325,46 @@ private fun DateRow(date: String, onDate: () -> Unit) {
 @Composable
 private fun LoanQuestion(ui: LoanUi, actions: LoanActions) {
     val form = ui.form
-    val name = form.who.name
-    val body = if (form.kind == LoanKind.Waive) {
-        val request = form.waiveRequest() ?: return
-        val category = ui.categories.firstOrNull { it.id == request.categoryId }?.label?.trim().orEmpty()
-        stringResource(
-            if (form.owedToYou) R.string.loan_ask_body_waive_expense else R.string.loan_ask_body_waive_income,
-            typedMoney(abs(form.balance), request.currency), name, category,
-        )
-    } else {
-        val request = form.request() ?: return
-        // What was just typed is shown in full, even with Hide amounts on: it is what is being confirmed (SEC-7).
-        val amount = typedMoney(request.amount.amount, request.amount.currency)
-        val account = form.account?.name.orEmpty()
-        when (form.kind) {
-            LoanKind.Lend -> stringResource(R.string.loan_ask_body_lend, amount, name, account)
-            LoanKind.Borrow -> stringResource(R.string.loan_ask_body_borrow, amount, name, account)
-            else -> stringResource(if (form.owedToYou) R.string.loan_ask_body_repay_in else R.string.loan_ask_body_repay_out, amount, name, account)
-        }
-    }
+    val request = form.request()
+    val waiver = form.waiveRequest()
+    if (request == null && waiver == null) return
     Question(
         title = stringResource(askTitleOf(form.kind)),
         confirm = stringResource(askConfirmOf(form.kind)),
         onConfirm = actions.confirm,
         onDismiss = actions.dismissAsk,
-    ) { Text(body) }
+    ) {
+        if (request == null) {
+            WaiverWords(form, ui.categories.firstOrNull { it.id == waiver?.categoryId }?.label?.trim().orEmpty())
+        } else {
+            // What was just typed is shown in full, even with Hide amounts on: it is what is being confirmed (SEC-7).
+            val amount = typedMoney(request.amount.amount, request.amount.currency)
+            val name = form.who.name
+            val account = form.account?.name.orEmpty()
+            Text(
+                when (form.kind) {
+                    LoanKind.Lend -> stringResource(R.string.loan_ask_body_lend, amount, name, account)
+                    LoanKind.Borrow -> stringResource(R.string.loan_ask_body_borrow, amount, name, account)
+                    else -> stringResource(if (form.owedToYou) R.string.loan_ask_body_repay_in else R.string.loan_ask_body_repay_out, amount, name, account)
+                },
+            )
+        }
+    }
+}
+
+/**
+ * What a waiver writes off. The amount is the open balance, which was not typed, so unlike the other loan questions it stays
+ * hidden with Hide amounts on, and is then read aloud in words.
+ */
+@Composable
+private fun WaiverWords(form: LoanForm, category: String) {
+    val amount = money(abs(form.balance), form.currency.orEmpty())
+    val words = if (form.owedToYou) R.string.loan_ask_body_waive_expense else R.string.loan_ask_body_waive_income
+    val spoken = stringResource(words, amount.spoken, form.who.name, category)
+    Text(
+        stringResource(words, amount.text, form.who.name, category),
+        modifier = if (LocalPrivacy.current) Modifier.semantics { contentDescription = spoken } else Modifier,
+    )
 }
 
 @Composable
