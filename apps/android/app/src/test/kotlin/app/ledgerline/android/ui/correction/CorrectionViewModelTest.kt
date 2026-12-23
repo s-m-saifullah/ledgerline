@@ -35,13 +35,14 @@ import app.ledgerline.android.testing.FakeTokenProtector
 import app.ledgerline.android.ui.editor.AmountIssue
 import app.ledgerline.android.ui.editor.EntryValues
 import app.ledgerline.android.ui.editor.entryCreateBody
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
@@ -58,6 +59,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.Instant
+import java.util.concurrent.Executors
 
 /** The correction screens against the real Room mirror and outbox (ADR 0059). The session is signed out here, so nothing is sent. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -71,9 +73,18 @@ class CorrectionViewModelTest {
     private val clock = FakeWallClock(Instant.parse("2026-10-22T15:00:00Z"))
     private val handle = SavedStateHandle()
 
+    /**
+     * Main is one thread, as on the phone, and each test runs on it ([onMain]), so what a test calls and what the view model
+     * does never overlap. With an unconfined Main the view model went on wherever Room answered, and its draft could be
+     * written after `leave()` or a finished save.
+     */
+    private val main = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+
+    private fun onMain(test: suspend CoroutineScope.() -> Unit) = runBlocking(Dispatchers.Main, test)
+
     @Before
     fun open() = runBlocking {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Dispatchers.setMain(main)
         database = memoryDatabase()
         outbox = outboxFor(database, clock)
         val session = SessionManager(FakeTokenProtector(), FakeClock())
@@ -111,6 +122,7 @@ class CorrectionViewModelTest {
         runBlocking { made.forEach { it.viewModelScope.coroutineContext[Job]?.cancelAndJoin() } }
         database.close()
         Dispatchers.resetMain()
+        main.close()
     }
 
     private val made = mutableListOf<CorrectionViewModel>()
@@ -143,7 +155,7 @@ class CorrectionViewModelTest {
     // ---- Update balance: opening ----
 
     @Test
-    fun updateBalanceOpensWithWhatLedgerlineHoldsAndTodayAsTheDate() = runBlocking {
+    fun updateBalanceOpensWithWhatLedgerlineHoldsAndTodayAsTheDate() = onMain {
         val state = vm().opened(CorrectionTarget.UpdateBalance(id(1)))
         assertEquals(CorrectionMode.UpdateBalance, state.mode)
         assertEquals("Checking", state.accountName)
@@ -155,7 +167,7 @@ class CorrectionViewModelTest {
     }
 
     @Test
-    fun aBalanceThatIsOwedStartsOnTheOwedSideAndACardIsALiability() = runBlocking {
+    fun aBalanceThatIsOwedStartsOnTheOwedSideAndACardIsALiability() = onMain {
         val state = vm().opened(CorrectionTarget.UpdateBalance(id(2)))
         assertEquals(-4_300L, state.balance)
         assertTrue(state.form.negative)
@@ -163,14 +175,14 @@ class CorrectionViewModelTest {
     }
 
     @Test
-    fun theBalanceIsTheClearedOneWithTheChangesNotYetSentLaidOverIt() = runBlocking {
+    fun theBalanceIsTheClearedOneWithTheChangesNotYetSentLaidOverIt() = onMain {
         outbox.createEntry(ledger, entryCreateBody(EntryValues("expense", id(1), null, "2026-10-22", -500, "USD", "Cafe", null, emptyList())))
         outbox.createEntry(ledger, entryCreateBody(EntryValues("expense", id(1), null, "2026-10-22", -700, "USD", "Later", null, emptyList(), status = "pending")))
         assertEquals(8_500L, vm().opened(CorrectionTarget.UpdateBalance(id(1))).balance)
     }
 
     @Test
-    fun theBalanceFollowsWhatArrivesWhileTheScreenIsOpen() = runBlocking {
+    fun theBalanceFollowsWhatArrivesWhileTheScreenIsOpen() = onMain {
         val vm = vm()
         assertEquals(9_000L, vm.opened(CorrectionTarget.UpdateBalance(id(1))).balance)
         outbox.createEntry(ledger, entryCreateBody(EntryValues("expense", id(1), null, "2026-10-22", -500, "USD", "Cafe", null, emptyList())))
@@ -178,14 +190,14 @@ class CorrectionViewModelTest {
     }
 
     @Test
-    fun anAccountThatIsArchivedAClientsOrMissingIsRefused() = runBlocking {
+    fun anAccountThatIsArchivedAClientsOrMissingIsRefused() = onMain {
         assertEquals(Refusal.Archived, vm().opened(CorrectionTarget.UpdateBalance(id(5))).refusal)
         assertEquals(Refusal.Client, vm().opened(CorrectionTarget.UpdateBalance(id(4))).refusal)
         assertEquals(Refusal.Gone, vm().opened(CorrectionTarget.UpdateBalance("nope")).refusal)
     }
 
     @Test
-    fun aRefusedAccountTakesNothing() = runBlocking {
+    fun aRefusedAccountTakesNothing() = onMain {
         val vm = vm()
         vm.opened(CorrectionTarget.UpdateBalance(id(5)))
         vm.update { it.copy(amount = "100") }
@@ -198,7 +210,7 @@ class CorrectionViewModelTest {
     // ---- Update balance: the difference and saving ----
 
     @Test
-    fun theDifferenceFollowsWhatIsTypedAndSaveWaitsForARealOne() = runBlocking {
+    fun theDifferenceFollowsWhatIsTypedAndSaveWaitsForARealOne() = onMain {
         val vm = vm()
         assertFalse(vm.opened(CorrectionTarget.UpdateBalance(id(1))).canSave)
         vm.update { it.copy(amount = "100.00") }
@@ -212,7 +224,7 @@ class CorrectionViewModelTest {
     }
 
     @Test
-    fun savingQueuesOneCorrectionOfTheDifferenceAndTheBalanceMovesAtOnce() = runBlocking {
+    fun savingQueuesOneCorrectionOfTheDifferenceAndTheBalanceMovesAtOnce() = onMain {
         val vm = vm()
         vm.opened(CorrectionTarget.UpdateBalance(id(1)))
         vm.update { it.copy(amount = "100.00", note = "found a receipt") }
@@ -229,7 +241,7 @@ class CorrectionViewModelTest {
     }
 
     @Test
-    fun aRealBalanceOfZeroIsASaveAndAnOverdrawnOneIsNegative() = runBlocking {
+    fun aRealBalanceOfZeroIsASaveAndAnOverdrawnOneIsNegative() = onMain {
         val vm = vm()
         vm.opened(CorrectionTarget.UpdateBalance(id(1)))
         vm.update { it.copy(amount = "0") }
@@ -240,7 +252,7 @@ class CorrectionViewModelTest {
     }
 
     @Test
-    fun aCardOwedLessThanHeldIsTypedAsOwed() = runBlocking {
+    fun aCardOwedLessThanHeldIsTypedAsOwed() = onMain {
         val vm = vm()
         vm.opened(CorrectionTarget.UpdateBalance(id(2)))
         // really owes 20.00: the form already points at Money owed
@@ -252,7 +264,7 @@ class CorrectionViewModelTest {
     }
 
     @Test
-    fun theCorrectionIsInTheAccountsOwnCurrency() = runBlocking {
+    fun theCorrectionIsInTheAccountsOwnCurrency() = onMain {
         val vm = vm()
         vm.opened(CorrectionTarget.UpdateBalance(id(3)))
         vm.update { it.copy(amount = "500") }
@@ -262,7 +274,7 @@ class CorrectionViewModelTest {
     }
 
     @Test
-    fun aBalanceThatAlreadyMatchesSendsNothing() = runBlocking {
+    fun aBalanceThatAlreadyMatchesSendsNothing() = onMain {
         val vm = vm()
         vm.opened(CorrectionTarget.UpdateBalance(id(1)))
         vm.update { it.copy(amount = "90.00") }
@@ -273,7 +285,7 @@ class CorrectionViewModelTest {
     }
 
     @Test
-    fun typingTakesTheProblemsAwayAgain() = runBlocking {
+    fun typingTakesTheProblemsAwayAgain() = onMain {
         val vm = vm()
         vm.opened(CorrectionTarget.UpdateBalance(id(1)))
         vm.save()
@@ -283,7 +295,7 @@ class CorrectionViewModelTest {
     }
 
     @Test
-    fun aWriteThatCannotBeQueuedIsAFailureAndNotADoneSave() = runBlocking {
+    fun aWriteThatCannotBeQueuedIsAFailureAndNotADoneSave() = onMain {
         val vm = vm()
         vm.opened(CorrectionTarget.Change(id(20)))
         // the entry is gone from the phone meanwhile, so no change to it can be queued
@@ -301,7 +313,7 @@ class CorrectionViewModelTest {
     }
 
     @Test
-    fun nothingTypedOrAnAmountThatIsNotOneSendsNothingAndSaysSo() = runBlocking {
+    fun nothingTypedOrAnAmountThatIsNotOneSendsNothingAndSaysSo() = onMain {
         val vm = vm()
         vm.opened(CorrectionTarget.UpdateBalance(id(1)))
         vm.save()
@@ -314,7 +326,7 @@ class CorrectionViewModelTest {
     }
 
     @Test
-    fun aSecondTapAfterTheSaveMakesNoSecondCorrection() = runBlocking {
+    fun aSecondTapAfterTheSaveMakesNoSecondCorrection() = onMain {
         val vm = vm()
         vm.opened(CorrectionTarget.UpdateBalance(id(1)))
         vm.update { it.copy(amount = "100.00") }
@@ -325,7 +337,7 @@ class CorrectionViewModelTest {
     }
 
     @Test
-    fun aSecondCorrectionOfflineIsWorkedOutAgainstTheFirst() = runBlocking {
+    fun aSecondCorrectionOfflineIsWorkedOutAgainstTheFirst() = onMain {
         val first = vm()
         first.opened(CorrectionTarget.UpdateBalance(id(1)))
         first.update { it.copy(amount = "100.00") }
@@ -340,7 +352,7 @@ class CorrectionViewModelTest {
     // ---- changing a saved correction ----
 
     @Test
-    fun aSavedCorrectionOpensWithItsDirectionAmountDateAndNote() = runBlocking {
+    fun aSavedCorrectionOpensWithItsDirectionAmountDateAndNote() = onMain {
         val state = vm().opened(CorrectionTarget.Change(id(20)))
         assertEquals(CorrectionMode.Change, state.mode)
         assertEquals("Card", state.accountName)
@@ -352,7 +364,7 @@ class CorrectionViewModelTest {
     }
 
     @Test
-    fun anEditSendsOnlyWhatChanged() = runBlocking {
+    fun anEditSendsOnlyWhatChanged() = onMain {
         val vm = vm()
         vm.opened(CorrectionTarget.Change(id(20)))
         vm.update { it.copy(amount = "5") }
@@ -366,7 +378,7 @@ class CorrectionViewModelTest {
     }
 
     @Test
-    fun anEditThatChangesNothingSendsNothingAndCloses() = runBlocking {
+    fun anEditThatChangesNothingSendsNothingAndCloses() = onMain {
         val vm = vm()
         vm.opened(CorrectionTarget.Change(id(20)))
         assertFalse(vm.state.value!!.canSave)
@@ -376,7 +388,7 @@ class CorrectionViewModelTest {
     }
 
     @Test
-    fun aCorrectionIsNeverZero() = runBlocking {
+    fun aCorrectionIsNeverZero() = onMain {
         val vm = vm()
         vm.opened(CorrectionTarget.Change(id(20)))
         vm.update { it.copy(amount = "0") }
@@ -388,7 +400,7 @@ class CorrectionViewModelTest {
     }
 
     @Test
-    fun aCorrectionNotSentYetIsChangedInPlace() = runBlocking {
+    fun aCorrectionNotSentYetIsChangedInPlace() = onMain {
         val first = vm()
         first.opened(CorrectionTarget.UpdateBalance(id(1)))
         first.update { it.copy(amount = "100.00") }
@@ -407,7 +419,7 @@ class CorrectionViewModelTest {
     }
 
     @Test
-    fun deletingQueuesTheDeleteAndDeletingOneNotSentYetRemovesIt() = runBlocking {
+    fun deletingQueuesTheDeleteAndDeletingOneNotSentYetRemovesIt() = onMain {
         val vm = vm()
         vm.opened(CorrectionTarget.Change(id(20)))
         vm.delete()
@@ -431,13 +443,13 @@ class CorrectionViewModelTest {
     }
 
     @Test
-    fun onlySavedCorrectionsOpenForChange() = runBlocking {
+    fun onlySavedCorrectionsOpenForChange() = onMain {
         assertEquals(Refusal.Gone, vm().opened(CorrectionTarget.Change(id(10))).refusal)
         assertEquals(Refusal.Gone, vm().opened(CorrectionTarget.Change("nope")).refusal)
     }
 
     @Test
-    fun aGoneCorrectionCannotBeSavedOrDeleted() = runBlocking {
+    fun aGoneCorrectionCannotBeSavedOrDeleted() = onMain {
         val vm = vm()
         vm.opened(CorrectionTarget.Change(id(10)))
         vm.update { it.copy(amount = "1") }
@@ -449,7 +461,7 @@ class CorrectionViewModelTest {
     // ---- a rejected correction ----
 
     @Test
-    fun aRejectedNewCorrectionComesBackAsItsDifferenceAndIsSentAgainAsANewChange() = runBlocking {
+    fun aRejectedNewCorrectionComesBackAsItsDifferenceAndIsSentAgainAsANewChange() = onMain {
         val first = vm()
         first.opened(CorrectionTarget.UpdateBalance(id(1)))
         first.update { it.copy(amount = "100.00") }
@@ -473,7 +485,7 @@ class CorrectionViewModelTest {
     }
 
     @Test
-    fun aRejectedEditIsSentAgainAgainstTheCurrentCorrection() = runBlocking {
+    fun aRejectedEditIsSentAgainAgainstTheCurrentCorrection() = onMain {
         outbox.updateEntry(ledger, id(20), buildJsonObject { put("note", "Bad") })
         val batch = outbox.takeBatch(ledger)
         outbox.settle(ledger, batch, listOf(rejected(batch.single().id)))
@@ -495,7 +507,7 @@ class CorrectionViewModelTest {
     }
 
     @Test
-    fun onlyARejectedChangeCanBeFixed() = runBlocking {
+    fun onlyARejectedChangeCanBeFixed() = onMain {
         // a change still waiting to be sent
         val waiting = vm().also { it.opened(CorrectionTarget.UpdateBalance(id(1))); it.update { f -> f.copy(amount = "100") }; it.save(); it.finished() }
         assertEquals(Refusal.Gone, vm().opened(CorrectionTarget.Fix(rows().single().id)).refusal)
@@ -508,7 +520,7 @@ class CorrectionViewModelTest {
     }
 
     @Test
-    fun aRejectedDeleteIsNotFixedHere() = runBlocking {
+    fun aRejectedDeleteIsNotFixedHere() = onMain {
         outbox.deleteEntry(ledger, id(20))
         val batch = outbox.takeBatch(ledger)
         outbox.settle(ledger, batch, listOf(rejected(batch.single().id)))
@@ -516,7 +528,7 @@ class CorrectionViewModelTest {
     }
 
     @Test
-    fun aRejectedEditHasNoDeleteAndDeleteDoesNothingThere() = runBlocking {
+    fun aRejectedEditHasNoDeleteAndDeleteDoesNothingThere() = onMain {
         val rejectedId = rejectedUpdateOf20()
         val vm = vm()
         assertFalse(vm.opened(CorrectionTarget.Fix(rejectedId)).canDelete)
@@ -527,7 +539,7 @@ class CorrectionViewModelTest {
     }
 
     @Test
-    fun aRejectedNewCorrectionWithNoAmountIsNotSentAndStaysWhereItWas() = runBlocking {
+    fun aRejectedNewCorrectionWithNoAmountIsNotSentAndStaysWhereItWas() = onMain {
         val first = vm()
         first.opened(CorrectionTarget.UpdateBalance(id(1)))
         first.update { it.copy(amount = "100.00") }
@@ -545,7 +557,7 @@ class CorrectionViewModelTest {
     }
 
     @Test
-    fun aRejectedChangeThatIsNotACorrectionIsNotOpenedHere() = runBlocking {
+    fun aRejectedChangeThatIsNotACorrectionIsNotOpenedHere() = onMain {
         outbox.updateEntry(ledger, id(10), buildJsonObject { put("payee", "Bad") })
         val batch = outbox.takeBatch(ledger)
         outbox.settle(ledger, batch, listOf(rejected(batch.single().id)))
@@ -555,7 +567,7 @@ class CorrectionViewModelTest {
     // ---- what was typed survives Android ending the app ----
 
     @Test
-    fun whatWasTypedComesBackForTheSameOpeningOnly() = runBlocking {
+    fun whatWasTypedComesBackForTheSameOpeningOnly() = onMain {
         val first = vm(handle)
         first.opened(CorrectionTarget.UpdateBalance(id(1)), "same")
         first.update { it.copy(amount = "123.45", note = "typed", negative = true) }
@@ -567,23 +579,25 @@ class CorrectionViewModelTest {
     }
 
     @Test
-    fun leavingOrFinishingForgetsIt() = runBlocking {
+    fun leavingOrFinishingForgetsIt() = onMain {
         val first = vm(handle)
         first.opened(CorrectionTarget.UpdateBalance(id(1)), "s")
         first.update { it.copy(amount = "123.45") }
         first.leave()
         assertEquals("", vm(handle).opened(CorrectionTarget.UpdateBalance(id(1)), "s").form.amount)
 
-        val second = vm(handle)
+        // Its own saved state: the first screen still follows the balance, and would write over what the save left behind.
+        val saved = SavedStateHandle()
+        val second = vm(saved)
         second.opened(CorrectionTarget.UpdateBalance(id(1)), "t")
         second.update { it.copy(amount = "100.00") }
         second.save()
         second.finished()
-        assertEquals("", vm(handle).opened(CorrectionTarget.UpdateBalance(id(1)), "t").form.amount)
+        assertEquals("", vm(saved).opened(CorrectionTarget.UpdateBalance(id(1)), "t").form.amount)
     }
 
     @Test
-    fun aRefusedAccountKeepsNoDraft() = runBlocking {
+    fun aRefusedAccountKeepsNoDraft() = onMain {
         val first = vm(handle)
         first.opened(CorrectionTarget.UpdateBalance(id(5)), "s")
         first.update { it.copy(amount = "5") }
@@ -596,13 +610,13 @@ class CorrectionViewModelTest {
     }
 
     @Test
-    fun aDraftOfAnotherLedgerIsNeverShown() = runBlocking {
+    fun aDraftOfAnotherLedgerIsNeverShown() = onMain {
         assertEquals("", vm(kept("s", "ledger-b")).opened(CorrectionTarget.UpdateBalance(id(1)), "s").form.amount)
         assertEquals("77", vm(kept("s", ledger)).opened(CorrectionTarget.UpdateBalance(id(1)), "s").form.amount)
     }
 
     @Test
-    fun aDraftIsNotLaidOverAnAccountThatCannotTakeACorrection() = runBlocking {
+    fun aDraftIsNotLaidOverAnAccountThatCannotTakeACorrection() = onMain {
         val state = vm(kept("s", ledger)).opened(CorrectionTarget.UpdateBalance(id(5)), "s")
         assertEquals(Refusal.Archived, state.refusal)
         assertEquals("", state.form.amount)
