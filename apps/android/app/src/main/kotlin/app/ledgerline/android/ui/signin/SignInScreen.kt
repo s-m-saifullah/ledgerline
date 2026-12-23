@@ -1,7 +1,9 @@
 package app.ledgerline.android.ui.signin
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,10 +11,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -37,12 +37,12 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.ledgerline.android.R
 import app.ledgerline.android.session.SessionEnd
-import app.ledgerline.android.ui.design.CardGap
 import app.ledgerline.android.ui.design.GroupedListCard
 import app.ledgerline.android.ui.design.InputRow
 import app.ledgerline.android.ui.design.LinkButton
 import app.ledgerline.android.ui.design.PickRow
 import app.ledgerline.android.ui.design.PrimaryButton
+import app.ledgerline.android.ui.design.ReachFrame
 import app.ledgerline.android.ui.design.ScreenMargin
 import app.ledgerline.android.ui.design.TopBar
 
@@ -78,52 +78,54 @@ fun SignInScreen(origin: String, onChangeAddress: () -> Unit, viewModel: SignInV
 }
 
 /**
- * Sign-in as plain data (ADR 0046): a top bar (a back arrow on the code step), the fields as rows in one card, one
- * primary button, a problem in words, and the server as one row that opens the address screen.
+ * Sign-in as plain data (ADR 0046), at the bottom of the screen: the title (a back arrow on the code step, where Android's
+ * Back does the same), the fields as rows in one card, what went wrong or is being done, one primary button, and the server
+ * as one row that opens the address screen. A message comes above the button, so the button never moves under a thumb.
  */
 @Composable
 fun SignInContent(state: SignInUiState, ended: SessionEnd?, origin: String, actions: SignInActions, modifier: Modifier = Modifier) {
     val code = state.step == SignInStep.Code
-    Column(modifier.fillMaxSize()) {
+    BackHandler(enabled = code) { if (!state.submitting) actions.backToPassword() }
+    ReachFrame(modifier) {
         TopBar(
             stringResource(if (code) R.string.code_title else R.string.signin_title),
             onBack = if (code) ({ if (!state.submitting) actions.backToPassword() }) else null,
         )
-        Column(
-            modifier = Modifier.verticalScroll(rememberScrollState()).padding(top = CardGap, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(CardGap),
+        ended?.let { reason ->
+            Column(Modifier.padding(horizontal = ScreenMargin + 4.dp)) {
+                Text(stringResource(reason.text()), style = MaterialTheme.typography.bodyMedium)
+                LinkButton(stringResource(R.string.dismiss), actions.dismissNotice, Modifier.padding(start = 8.dp))
+            }
+        }
+        when (state.step) {
+            SignInStep.Password -> PasswordStep(state, actions)
+            SignInStep.Code -> CodeStep(state, actions)
+        }
+        if (!code) {
+            GroupedListCard { row { PickRow(stringResource(R.string.signin_server), origin.removePrefix("https://"), "", null, actions.changeAddress) } }
+        }
+    }
+}
+
+/** What went wrong, and that a sign-in is being checked; shown above the button. */
+@Composable
+private fun Status(state: SignInUiState) {
+    state.problem?.let {
+        Text(
+            stringResource(it.messageRes()),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(horizontal = ScreenMargin + 4.dp),
+        )
+    }
+    if (state.submitting) {
+        Row(
+            modifier = Modifier.padding(horizontal = ScreenMargin + 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            ended?.let { reason ->
-                Column(Modifier.padding(horizontal = ScreenMargin + 4.dp)) {
-                    Text(stringResource(reason.text()), style = MaterialTheme.typography.bodyMedium)
-                    LinkButton(stringResource(R.string.dismiss), actions.dismissNotice, Modifier.padding(start = 8.dp))
-                }
-            }
-            when (state.step) {
-                SignInStep.Password -> PasswordStep(state, actions)
-                SignInStep.Code -> CodeStep(state, actions)
-            }
-            state.problem?.let {
-                Text(
-                    stringResource(it.messageRes()),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = ScreenMargin + 4.dp),
-                )
-            }
-            if (state.submitting) {
-                Row(
-                    modifier = Modifier.padding(horizontal = ScreenMargin + 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                    Text(stringResource(R.string.signin_working), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-            if (!code) {
-                GroupedListCard { row { PickRow(stringResource(R.string.signin_server), origin.removePrefix("https://"), "", null, actions.changeAddress) } }
-            }
+            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+            Text(stringResource(R.string.signin_working), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
@@ -135,7 +137,7 @@ private fun SessionEnd.text() = when (this) {
 }
 
 @Composable
-private fun PasswordStep(state: SignInUiState, actions: SignInActions) {
+private fun ColumnScope.PasswordStep(state: SignInUiState, actions: SignInActions) {
     var showPassword by remember { mutableStateOf(false) }
     GroupedListCard {
         row {
@@ -162,11 +164,12 @@ private fun PasswordStep(state: SignInUiState, actions: SignInActions) {
             )
         }
     }
+    Status(state)
     PrimaryButton(stringResource(R.string.signin_button), actions.submit, Modifier.fillMaxWidth().padding(horizontal = ScreenMargin), enabled = !state.submitting)
 }
 
 @Composable
-private fun CodeStep(state: SignInUiState, actions: SignInActions) {
+private fun ColumnScope.CodeStep(state: SignInUiState, actions: SignInActions) {
     GroupedListCard {
         row {
             InputRow(
@@ -188,11 +191,12 @@ private fun CodeStep(state: SignInUiState, actions: SignInActions) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = ScreenMargin + 4.dp),
     )
+    Status(state)
     PrimaryButton(stringResource(R.string.code_button), actions.submit, Modifier.fillMaxWidth().padding(horizontal = ScreenMargin), enabled = !state.submitting)
     LinkButton(
         stringResource(if (state.useBackupCode) R.string.code_use_code else R.string.code_use_backup),
         { actions.onUseBackupCode(!state.useBackupCode) },
-        Modifier.padding(start = 8.dp),
+        Modifier.align(Alignment.CenterHorizontally),
         enabled = !state.submitting,
     )
 }

@@ -77,6 +77,7 @@ Top bar; segmented control (two to four options); grouped list card (leading ava
 - **Address:** the label above a full-width box (a long address would be cut off beside a label), one hint, one Continue button; a back arrow only when an address is already saved.
 - **Lock and the offer to stay signed in:** a top bar, one line, one primary button and a link; the offer offers the fingerprint or screen lock only when the phone has one.
 - **Update screen:** a top bar with a back arrow, an Installed row, and the same states as before. The eyebrow and subtitle are gone.
+- **Superseded in part on 2026-12-22:** these screens no longer start at the top; see the amendment of that date.
 - **Retired:** `PageHeader`, `BackLink`, `SearchField` and `ChoiceField`. Settings' "Keep my filters" unit is a three-option segmented control (Minutes, Hours, Days); the Categories form's Parent is a row that opens the shared picker. The picker sheet, the pick row and the input row moved to the shared design package.
 
 ### Amendment, 2026-11-20: the phone's shared pieces, first part (WP-16; the owner approved the plan)
@@ -108,6 +109,14 @@ Edit a budget limit (done 2026-10-25: Set limit on Budgets, with Remove limit; A
 2. Foundation: tokens (deep accent, chart ramp, 12 sp floor, shapes), the contrast test and the shared pieces, shown in a screenshot gallery; screens change only where the floor needs it.
 3. Home. 4. Transactions with the Filters sheet. 5. More and Settings. 6. Budgets. 7. Insights. 8. Clients and Loans. 9. Categories. 10. Entry editor, sign-in, address and lock.
 11. A release (`android-v0.2.0`) when the owner is happy, then the web plan.
+
+### Amendment, 2026-12-22: the way in sits at the bottom (the owner's choice)
+
+- **Why:** at the top of a tall phone, the sign-in and lock screens could not be used with one hand.
+- **What:** sign-in, the code step, the server address, the locked screen and the offer to stay signed in put their whole content, **title included**, at the bottom, with the empty space above (`ReachFrame` in `ui/design`). The order inside is unchanged, except that a problem and "Signing in…" come **above** the button, so the button does not move when they appear. **Sign in again instead**, **Not now** and **Use a backup code** are centred, within reach of either thumb.
+- **When it does not fit** (the keyboard, a small screen, very large text) it scrolls from the bottom: the button shows first and the title is a swipe away.
+- **Back:** Android's Back now does what the back arrow does on the code step and on the address screen with a saved server (before, it closed the app). While a code is being checked it does nothing.
+- **Unchanged:** every other screen, and the web.
 
 ## Checks
 

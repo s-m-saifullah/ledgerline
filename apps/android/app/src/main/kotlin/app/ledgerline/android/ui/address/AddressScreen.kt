@@ -1,16 +1,13 @@
 package app.ledgerline.android.ui.address
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -25,10 +22,10 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.ledgerline.android.R
 import app.ledgerline.android.server.AddressProblem
-import app.ledgerline.android.ui.design.CardGap
 import app.ledgerline.android.ui.design.GroupedListCard
 import app.ledgerline.android.ui.design.InputRow
 import app.ledgerline.android.ui.design.PrimaryButton
+import app.ledgerline.android.ui.design.ReachFrame
 import app.ledgerline.android.ui.design.ScreenMargin
 import app.ledgerline.android.ui.design.TopBar
 
@@ -49,37 +46,36 @@ fun AddressScreen(canCancel: Boolean, onDone: () -> Unit, viewModel: AddressView
     }
 }
 
-/** The address screen as plain data (ADR 0046): a top bar, the address in one row, one hint, one Continue button. */
+/**
+ * The address screen as plain data (ADR 0046), at the bottom of the screen: the title, the address in one row, one hint, one
+ * Continue button. Android's Back does what the back arrow does, when there is a saved server to go back to.
+ */
 @Composable
 fun AddressContent(state: AddressUiState, canCancel: Boolean, actions: AddressActions, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxSize()) {
+    BackHandler(enabled = canCancel) { actions.onCancel() }
+    ReachFrame(modifier) {
         TopBar(stringResource(R.string.address_title), onBack = if (canCancel) actions.onCancel else null)
-        Column(
-            modifier = Modifier.verticalScroll(rememberScrollState()).padding(top = CardGap, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(CardGap),
-        ) {
-            GroupedListCard {
-                row {
-                    InputRow(
-                        label = stringResource(R.string.address_label),
-                        value = state.input,
-                        onChange = actions.onInput,
-                        error = state.problem?.let { stringResource(it.messageRes()) },
-                        placeholder = stringResource(R.string.address_hint),
-                        stacked = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { actions.onContinue() }),
-                    )
-                }
+        GroupedListCard {
+            row {
+                InputRow(
+                    label = stringResource(R.string.address_label),
+                    value = state.input,
+                    onChange = actions.onInput,
+                    error = state.problem?.let { stringResource(it.messageRes()) },
+                    placeholder = stringResource(R.string.address_hint),
+                    stacked = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { actions.onContinue() }),
+                )
             }
-            Text(
-                stringResource(R.string.address_intro),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = ScreenMargin + 4.dp),
-            )
-            PrimaryButton(stringResource(R.string.address_continue), actions.onContinue, Modifier.fillMaxWidth().padding(horizontal = ScreenMargin))
         }
+        Text(
+            stringResource(R.string.address_intro),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = ScreenMargin + 4.dp),
+        )
+        PrimaryButton(stringResource(R.string.address_continue), actions.onContinue, Modifier.fillMaxWidth().padding(horizontal = ScreenMargin))
     }
 }
 

@@ -2,13 +2,11 @@ package app.ledgerline.android.ui.lock
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -30,23 +28,24 @@ import app.ledgerline.android.session.Protection
 import app.ledgerline.android.ui.design.CardGap
 import app.ledgerline.android.ui.design.LinkButton
 import app.ledgerline.android.ui.design.PrimaryButton
+import app.ledgerline.android.ui.design.ReachFrame
 import app.ledgerline.android.ui.design.ScreenMargin
 import app.ledgerline.android.ui.design.TopBar
 
 /** What the lock screens' buttons do. */
 class LockActions(val primary: () -> Unit, val secondary: () -> Unit)
 
-/** A top bar and a column on the app's background, inside the safe area. */
+/** The title and a column at the bottom of the app's background, inside the safe area. */
 @Composable
-private fun LockFrame(title: String, content: @Composable () -> Unit) {
+private fun LockFrame(title: String, content: @Composable ColumnScope.() -> Unit) {
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.safeDrawingPadding().fillMaxSize()) {
+        ReachFrame(Modifier.safeDrawingPadding()) {
             TopBar(title)
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = ScreenMargin, vertical = CardGap),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = ScreenMargin),
                 verticalArrangement = Arrangement.spacedBy(CardGap),
-                horizontalAlignment = Alignment.Start,
-            ) { content() }
+                content = content,
+            )
         }
     }
 }
@@ -85,14 +84,14 @@ fun LockedScreen(viewModel: LockViewModel = hiltViewModel()) {
     LockedContent(state, LockActions(viewModel::unlock, viewModel::signInAgain))
 }
 
-/** The locked screen as plain data (ADR 0046): a top bar, one line, one Unlock button and a link. */
+/** The locked screen as plain data (ADR 0046): the title, one line, one Unlock button and a link under it, at the bottom. */
 @Composable
 fun LockedContent(state: LockUiState, actions: LockActions) {
     LockFrame(stringResource(R.string.lock_title)) {
         Line(stringResource(R.string.lock_body))
         Problem(state.problem, state.detail)
         PrimaryButton(stringResource(R.string.lock_unlock), actions.primary, Modifier.fillMaxWidth(), enabled = !state.busy)
-        LinkButton(stringResource(R.string.lock_sign_in_again), actions.secondary, Modifier.offset(x = (-12).dp), enabled = !state.busy)
+        LinkButton(stringResource(R.string.lock_sign_in_again), actions.secondary, Modifier.align(Alignment.CenterHorizontally), enabled = !state.busy)
     }
 }
 
@@ -120,7 +119,7 @@ fun KeepSignedInContent(state: LockUiState, protection: Protection, actions: Loc
         Problem(state.problem, state.detail)
         if (available) {
             PrimaryButton(stringResource(R.string.keep_button), actions.primary, Modifier.fillMaxWidth(), enabled = !state.busy)
-            LinkButton(stringResource(R.string.keep_not_now), actions.secondary, Modifier.offset(x = (-12).dp), enabled = !state.busy)
+            LinkButton(stringResource(R.string.keep_not_now), actions.secondary, Modifier.align(Alignment.CenterHorizontally), enabled = !state.busy)
         } else {
             PrimaryButton(stringResource(R.string.keep_continue), actions.secondary, Modifier.fillMaxWidth())
         }
