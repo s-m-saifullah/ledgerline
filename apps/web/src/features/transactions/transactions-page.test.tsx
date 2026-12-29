@@ -1388,6 +1388,18 @@ describe("the amount boxes in the Filters sheet", () => {
     expect(router.navigate).toHaveBeenLastCalledWith(sent({}));
   });
 
+  it("is emptied by Reset all before the pause is over, so the amount does not come back", async () => {
+    const { box, dialog } = await open();
+    await userEvent.type(box("Min amount"), "5");
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Reset all" }),
+    );
+    expect(box("Min amount")).toHaveValue("");
+    await pause();
+    expect(router.navigate).toHaveBeenLastCalledWith(sent({}));
+    expect(router.navigate).toHaveBeenCalledTimes(1);
+  });
+
   it("follows the address when something else changes it", async () => {
     const { box, rerender } = await open({ minAmount: "20" });
     rerender({});
