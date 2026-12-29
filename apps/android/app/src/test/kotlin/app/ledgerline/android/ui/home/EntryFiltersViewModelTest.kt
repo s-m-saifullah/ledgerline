@@ -172,6 +172,19 @@ class EntryFiltersViewModelTest {
     }
 
     @Test
+    fun aMaximumBelowTheMinimumShowsNoEntriesUntilItIsCorrected() = runBlocking {
+        // A typed amount waits for the pause: the list is being watched, and the test's clock is moved past it.
+        val job = CoroutineScope(Dispatchers.Unconfined).launch { viewModel.entries.collect {} }
+        viewModel.setFilters(EntryFilters(minAmount = "9", maxAmount = "8"))
+        scheduler.advanceTimeBy(300)
+        withTimeout(5_000) { viewModel.entries.first { it is Mirrored.Ready && it.items.isEmpty() } }
+        viewModel.setFilters(EntryFilters(minAmount = "8", maxAmount = "900000"))
+        scheduler.advanceTimeBy(300)
+        withTimeout(5_000) { viewModel.entries.first { it is Mirrored.Ready && it.items.isNotEmpty() } }
+        job.cancel()
+    }
+
+    @Test
     fun theFiltersOfferEveryAccountCategoryAndTagWithArchivedOnesMarked() = runBlocking {
         val options = withTimeout(5_000) { viewModel.filterOptions.first { it.accounts.isNotEmpty() && it.categories.isNotEmpty() && it.tags.isNotEmpty() } }
         assertEquals(listOf(Choice(id(1), "Checking", "USD"), Choice(id(2), "Old", "USD", archived = true)), options.accounts)
@@ -457,6 +470,28 @@ class EntryFiltersViewModelTest {
         assertEquals(null, kotlinx.coroutines.withTimeoutOrNull(500) { viewModel.totals.first { it?.singleOrNull()?.count == 1 } })
         scheduler.advanceTimeBy(300)
         withTimeout(5_000) { viewModel.totals.first { it?.singleOrNull()?.count == 1 } }
+        job.cancel()
+    }
+
+    @Test
+    fun anAmountBeingTypedWaitsForAPauseAsTheSearchDoes() = runBlocking {
+        val job = CoroutineScope(Dispatchers.Unconfined).collectTotals()
+        viewModel.setTotalOpen(true)
+        viewModel.setFilters(everything)
+        withTimeout(5_000) { viewModel.totals.first { it?.singleOrNull()?.count == 150 } }
+        viewModel.setFilters(everything.copy(minAmount = "900000"))
+        assertEquals(null, kotlinx.coroutines.withTimeoutOrNull(500) { viewModel.totals.first { it?.isEmpty() == true } })
+        scheduler.advanceTimeBy(300)
+        withTimeout(5_000) { viewModel.totals.first { it?.isEmpty() == true } }
+        job.cancel()
+    }
+
+    @Test
+    fun aMaximumBelowTheMinimumHasNoTotal() = runBlocking {
+        val job = CoroutineScope(Dispatchers.Unconfined).collectTotals()
+        viewModel.setTotalOpen(true)
+        viewModel.setFilters(EntryFilters(minAmount = "9", maxAmount = "8"))
+        assertTrue(noTotalComes())
         job.cancel()
     }
 

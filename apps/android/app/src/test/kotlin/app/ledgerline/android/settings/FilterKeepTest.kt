@@ -75,7 +75,7 @@ class FilterKeepTest {
     fun savedFiltersRoundTripEveryFieldAndClearingForgetsThem() {
         val store = PrefsFilterStore(context)
         assertNull(store.load())
-        val filters = EntryFilters("cafe", "a", "c", includeSubcategories = false, tagId = "t", from = "2026-10-01", to = "2026-10-31", kind = "expense", status = "pending")
+        val filters = EntryFilters("cafe", "a", "c", includeSubcategories = false, tagId = "t", from = "2026-10-01", to = "2026-10-31", kind = "expense", status = "pending", minAmount = "12.5", maxAmount = "900")
         store.save(SavedFilters(filters, 1234L))
         assertEquals(SavedFilters(filters, 1234L), PrefsFilterStore(context).load())
         store.save(SavedFilters(EntryFilters(status = "cleared"), 99L))

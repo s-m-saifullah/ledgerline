@@ -42,6 +42,8 @@ class PrefsFilterStore @Inject constructor(@ApplicationContext context: Context)
             to = prefs.getString("to", null),
             kind = prefs.getString("kind", null),
             status = prefs.getString("status", null),
+            minAmount = prefs.getString("minAmount", "").orEmpty(),
+            maxAmount = prefs.getString("maxAmount", "").orEmpty(),
         )
         return SavedFilters(filters, prefs.getLong("changedAt", 0))
     }
@@ -58,6 +60,8 @@ class PrefsFilterStore @Inject constructor(@ApplicationContext context: Context)
         putString("to", filters.to)
         putString("kind", filters.kind)
         putString("status", filters.status)
+        putString("minAmount", filters.minAmount)
+        putString("maxAmount", filters.maxAmount)
         putLong("changedAt", saved.changedAtMillis)
     }
 

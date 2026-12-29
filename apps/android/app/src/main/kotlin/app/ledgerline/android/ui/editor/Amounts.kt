@@ -28,6 +28,16 @@ internal fun readTypedDecimal(text: String): String = text.let { if (it.startsWi
 private val AmountPattern = Regex("^[0-9]*([.,][0-9]*)?$")
 
 /**
+ * The size typed into an amount filter, read as [parseAmount] reads an amount but of no currency in particular; null
+ * when it is not a number.
+ */
+fun readSize(text: String): BigDecimal? {
+    val cleaned = text.trim().replace(" ", "")
+    if (!AmountPattern.matches(cleaned) || cleaned.none { it in '0'..'9' }) return null
+    return BigDecimal(readTypedDecimal(cleaned.replace(',', '.')))
+}
+
+/**
  * Turns what the owner typed into minor units, exactly: through BigDecimal, never floating point. A positive number
  * with one decimal separator ("." or ","), and no more decimals than the currency has; a typed amount is never
  * rounded. The sign comes from the kind of entry, not from the text.
