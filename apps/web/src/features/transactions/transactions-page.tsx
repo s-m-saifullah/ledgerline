@@ -30,6 +30,7 @@ import {
   type SheetFilters,
   withText,
 } from "./list-model";
+import { RangeProblems, rangesInOrder } from "./range-problems";
 import { useTransactionWorkspace } from "./workspace";
 import "./transactions.css";
 import { invalidateLedger } from "../../lib/ledger-cache";
@@ -46,14 +47,12 @@ const kinds = [
   { value: "income", label: "Income" },
   { value: "transfer", label: "Transfers" },
 ] as const;
-const rangeMessage = "Choose an end date on or after the start date.";
 export function TransactionsPage() {
   const filters = useSearch({ from: "/transactions" });
   const navigate = useNavigate();
   const workspace = useTransactionWorkspace();
   const { ledger, ledgers } = useLedger();
-  const rangeInvalid =
-    !!filters.from && !!filters.to && filters.from > filters.to;
+  const rangeInvalid = !rangesInOrder(filters);
   const client = useQueryClient();
   const entries = useInfiniteQuery({
     queryKey: queryKeys.transactionList(ledger?.id, filters),
@@ -261,11 +260,7 @@ export function TransactionsPage() {
           ))}
         </fieldset>
       </div>
-      {rangeInvalid && (
-        <p role="alert" className="field-error">
-          {rangeMessage}
-        </p>
-      )}
+      <RangeProblems filters={filters} />
       <FilteredTotals
         ledgerId={ledger?.id}
         filters={filters}

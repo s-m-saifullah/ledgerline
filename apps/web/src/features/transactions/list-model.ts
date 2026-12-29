@@ -4,7 +4,14 @@ import type { TransactionFilters } from "./filters";
 /** What the Filters sheet owns. The search and the kind chips apply at once and are not part of it. */
 export type SheetFilters = Pick<
   TransactionFilters,
-  "accountId" | "categoryId" | "tagId" | "from" | "to" | "status"
+  | "accountId"
+  | "categoryId"
+  | "tagId"
+  | "from"
+  | "to"
+  | "status"
+  | "minAmount"
+  | "maxAmount"
 >;
 const sheetKeys = [
   "accountId",
@@ -13,14 +20,20 @@ const sheetKeys = [
   "from",
   "to",
   "status",
+  "minAmount",
+  "maxAmount",
 ] as const;
+/** The keys that are two ends of one filter. */
+const rangeKeys: readonly string[] = ["from", "to", "minAmount", "maxAmount"];
 
-/** How many of the sheet's filters are set, for the count on the Filters button. A category counts once, and so does a date range. */
+/** How many of the sheet's filters are set, for the count on the Filters button. A category counts once, and so does a range of dates or of amounts. */
 export function countFilters(filters: TransactionFilters) {
   const own = sheetKeys.filter(
-    (key) => key !== "from" && key !== "to" && !!filters[key],
+    (key) => !rangeKeys.includes(key) && !!filters[key],
   ).length;
-  return own + (filters.from || filters.to ? 1 : 0);
+  const dates = filters.from || filters.to ? 1 : 0;
+  const amounts = filters.minAmount || filters.maxAmount ? 1 : 0;
+  return own + dates + amounts;
 }
 /** Whether anything is applied at all (the search, a chip or a sheet filter), for Clear filters. */
 export function hasAnyFilter(filters: TransactionFilters) {

@@ -1,4 +1,8 @@
-import { currencyDigits, parseMinorUnits } from "@ledgerline/shared";
+import {
+  amountBoundSchema,
+  currencyDigits,
+  parseMinorUnits,
+} from "@ledgerline/shared";
 import { cleanAmountText } from "./money";
 
 /**
@@ -8,6 +12,12 @@ import { cleanAmountText } from "./money";
  */
 export function typedMinor(text: string, digits = 2): number {
   return parseMinorUnits(cleanAmountText(text), digits);
+}
+
+/** A typed end of an amount filter as the plain decimal it sends, or undefined while the box holds no amount. */
+export function typedBound(text: string): string | undefined {
+  const value = cleanAmountText(text);
+  return amountBoundSchema.safeParse(value).success ? value : undefined;
 }
 
 /** Is `text` (already cleaned) a positive amount that fits the currency's minor units? */

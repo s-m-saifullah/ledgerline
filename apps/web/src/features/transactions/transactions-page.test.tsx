@@ -1282,6 +1282,137 @@ describe("the Filters sheet", () => {
   });
 });
 
+describe("the amount boxes in the Filters sheet", () => {
+  const sent = (search: Record<string, unknown>) => ({
+    to: "/transactions",
+    search,
+    replace: true,
+  });
+  async function open(search: Record<string, unknown> = {}) {
+    pages([entry()]);
+    const view = mount(search);
+    await screen.findByRole("button", { name: /Open transaction/ });
+    await userEvent.click(screen.getByRole("button", { name: /^Filters/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Filters" });
+    const box = (name: "Min amount" | "Max amount") =>
+      within(dialog).getByRole("textbox", { name });
+    return { ...view, dialog, box };
+  }
+  const pause = () => new Promise((done) => setTimeout(done, 600));
+  const backwards = "Max amount can't be less than min amount.";
+
+  it("shows the amounts the address holds", async () => {
+    const { box } = await open({ minAmount: "25", maxAmount: "90.5" });
+    expect(box("Min amount")).toHaveValue("25");
+    expect(box("Max amount")).toHaveValue("90.5");
+  });
+
+  it("applies a typed amount after a pause, not at each key", async () => {
+    const { box } = await open();
+    await userEvent.type(box("Min amount"), "250");
+    expect(router.navigate).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(router.navigate).toHaveBeenCalledWith(sent({ minAmount: "250" })),
+    );
+    expect(router.navigate).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [".8", "0.8"],
+    ["8.", "8"],
+    ["1,000", "1000"],
+  ])("reads %s as %s", async (typed, read) => {
+    const { box, rerender } = await open();
+    await userEvent.type(box("Max amount"), typed);
+    await waitFor(() =>
+      expect(router.navigate).toHaveBeenLastCalledWith(
+        sent({ maxAmount: read }),
+      ),
+    );
+    // The address following does not rewrite what is in the box.
+    const shown = (box("Max amount") as HTMLInputElement).value;
+    rerender({ maxAmount: read });
+    expect(box("Max amount")).toHaveValue(shown);
+  });
+
+  it("sends nothing for what is not an amount", async () => {
+    const { box } = await open();
+    await userEvent.type(box("Min amount"), ".");
+    await pause();
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it("keeps the other filters and drops a bound that is emptied", async () => {
+    const { box } = await open({ minAmount: "25", status: "pending" });
+    await userEvent.clear(box("Min amount"));
+    await waitFor(() =>
+      expect(router.navigate).toHaveBeenCalledWith(sent({ status: "pending" })),
+    );
+  });
+
+  it("says so and sends nothing when the largest is below the smallest", async () => {
+    const { box, dialog } = await open({ minAmount: "20" });
+    await userEvent.type(box("Max amount"), "5");
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(backwards);
+    await pause();
+    expect(router.navigate).not.toHaveBeenCalled();
+    await userEvent.type(box("Max amount"), "0");
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+    await waitFor(() =>
+      expect(router.navigate).toHaveBeenCalledWith(
+        sent({ minAmount: "20", maxAmount: "50" }),
+      ),
+    );
+  });
+
+  it("still applies what was typed when the sheet is closed at once", async () => {
+    const { box } = await open();
+    await userEvent.type(box("Min amount"), "7");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() =>
+      expect(router.navigate).toHaveBeenCalledWith(sent({ minAmount: "7" })),
+    );
+  });
+
+  it("is emptied by Reset all", async () => {
+    const { box, dialog, rerender } = await open({ minAmount: "20" });
+    await userEvent.type(box("Max amount"), "1");
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Reset all" }),
+    );
+    rerender({});
+    expect(box("Min amount")).toHaveValue("");
+    expect(box("Max amount")).toHaveValue("");
+    await pause();
+    expect(router.navigate).toHaveBeenLastCalledWith(sent({}));
+  });
+
+  it("follows the address when something else changes it", async () => {
+    const { box, rerender } = await open({ minAmount: "20" });
+    rerender({});
+    await waitFor(() => expect(box("Min amount")).toHaveValue(""));
+    await pause();
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it("counts the two amounts as one filter", async () => {
+    pages([entry()]);
+    mount({ minAmount: "1", maxAmount: "2", accountId: "a1" });
+    expect(
+      await screen.findByRole("button", { name: /^Filters.*2/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the message and reads nothing for an address whose amounts are backwards", async () => {
+    pages([entry()]);
+    mount({ minAmount: "9", maxAmount: "8" });
+    expect(await screen.findByRole("alert")).toHaveTextContent(backwards);
+    expect(getTransactions).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Export CSV" })).toBeDisabled();
+  });
+});
+
 describe("the Date range choice in the Filters sheet", () => {
   // Today is 2026-11-14. Counting back from today: the last 3 months are 2026-08-15 to 2026-11-14; as whole calendar months, 2026-08-01 to 2026-10-31.
   beforeEach(() => {

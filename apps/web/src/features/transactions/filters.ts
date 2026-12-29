@@ -1,9 +1,19 @@
 import {
+  amountBoundSchema,
   calendarDateSchema,
   idSchema,
   transactionStatusSchema,
 } from "@ledgerline/shared";
 import { z } from "zod";
+
+// The router reads a bare ?minAmount=50 as a number.
+const amountParam = z
+  .preprocess(
+    (value) => (typeof value === "number" ? String(value) : value),
+    amountBoundSchema,
+  )
+  .optional()
+  .catch(undefined);
 // Validate each URL field separately so an invalid date range remains visible and correctable.
 export const transactionSearchSchema = z.object({
   text: z.string().trim().max(200).optional().catch(undefined),
@@ -22,5 +32,8 @@ export const transactionSearchSchema = z.object({
     .catch(undefined),
   kind: z.enum(["expense", "income", "transfer"]).optional().catch(undefined),
   status: transactionStatusSchema.optional().catch(undefined),
+  // The size of an amount, in each entry's own currency (ADR 0060).
+  minAmount: amountParam,
+  maxAmount: amountParam,
 });
 export type TransactionFilters = z.infer<typeof transactionSearchSchema>;

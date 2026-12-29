@@ -200,6 +200,30 @@ export const transactionCursorSchema = z
     );
   }, "Provide a valid transaction cursor.");
 // The filters the list and its totals share, so the two can never mean different things.
+/**
+ * One end of an amount filter: the size of an amount as a plain decimal, without a sign. It is compared with each
+ * entry in that entry's own currency (ADR 0060).
+ */
+export const amountBoundSchema = z.string().regex(/^\d{1,15}(\.\d{1,10})?$/);
+
+/** An amount bound as a whole number of ten-billionths, so two of them compare exactly. */
+function boundUnits(text: string) {
+  const [whole, fraction = ""] = text.split(".");
+  return BigInt(`${whole}${fraction.padEnd(10, "0")}`);
+}
+/** Whether the smallest amount asked for is not above the largest. */
+export const amountsInOrder = (body: {
+  minAmount?: string | undefined;
+  maxAmount?: string | undefined;
+}) =>
+  body.minAmount === undefined ||
+  body.maxAmount === undefined ||
+  boundUnits(body.minAmount) <= boundUnits(body.maxAmount);
+export const amountsOrderIssue = {
+  path: ["maxAmount"],
+  message: "Maximum amount must be at least the minimum.",
+};
+
 const transactionFilterFields = {
   accountId: idSchema.optional(),
   categoryId: idSchema.optional(),
@@ -211,6 +235,8 @@ const transactionFilterFields = {
   status: transactionStatusSchema.optional(),
   kind: z.enum(["expense", "income", "transfer", "adjustment"]).optional(),
   tagId: idSchema.optional(),
+  minAmount: amountBoundSchema.optional(),
+  maxAmount: amountBoundSchema.optional(),
 };
 const rangeInOrder = (body: {
   from?: string | undefined;
@@ -226,10 +252,12 @@ export const transactionListQuerySchema = z
     limit: pageLimitSchema(),
     ...transactionFilterFields,
   })
-  .refine(rangeInOrder, rangeMessage);
+  .refine(rangeInOrder, rangeMessage)
+  .refine(amountsInOrder, amountsOrderIssue);
 export const transactionTotalsQuerySchema = z
   .object(transactionFilterFields)
-  .refine(rangeInOrder, rangeMessage);
+  .refine(rangeInOrder, rangeMessage)
+  .refine(amountsInOrder, amountsOrderIssue);
 // What the filtered list adds up to, one row per currency: positive amounts, negative amounts and their sum.
 export const transactionTotalsSchema = z.object({
   totals: z.array(

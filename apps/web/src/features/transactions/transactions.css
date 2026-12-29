@@ -203,6 +203,12 @@
     font-size: var(--field-text);
   }
 }
+/* The two amounts stay side by side on a phone too: they are short. */
+.tx-sheet-amounts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
 .tx-sheet-dates {
   display: grid;
   grid-template-columns: 1fr;

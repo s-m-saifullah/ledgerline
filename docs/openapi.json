@@ -50576,6 +50576,24 @@
           {
             "schema": {
               "type": "string",
+              "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+            },
+            "in": "query",
+            "name": "minAmount",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+            },
+            "in": "query",
+            "name": "maxAmount",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
             },
@@ -52324,6 +52342,24 @@
             },
             "in": "query",
             "name": "tagId",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+            },
+            "in": "query",
+            "name": "minAmount",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+            },
+            "in": "query",
+            "name": "maxAmount",
             "required": false
           },
           {
@@ -70777,6 +70813,24 @@
             },
             "in": "query",
             "name": "tagId",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+            },
+            "in": "query",
+            "name": "minAmount",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+            },
+            "in": "query",
+            "name": "maxAmount",
             "required": false
           },
           {
