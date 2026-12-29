@@ -2,6 +2,15 @@
 
 Versions 0.1.19 to 0.1.28 (budgets, currencies and recurring entries, migrations 0011 to 0018) shipped together in release `v0.1.0` on 2026-10-11.
 
+## 0.1.60 — Filtering transactions by amount
+
+Not yet released. Two optional query parameters are added; no route, field or migration.
+
+- **`minAmount` and `maxAmount`** on `GET /api/v1/ledgers/{ledgerId}/transactions`, on its `/totals` and on `GET .../exports/transactions.csv` ([ADR 0060](adr/0060-amount-filters.md)). Each is a plain decimal without a sign (`12.50`, not minor units): up to 15 digits, then up to 10 decimals. It is compared with the size of an entry's amount, money in or out, in that entry's own currency and with that currency's decimals; both ends are included and nothing is rounded.
+- A maximum below the minimum, or a value that is not such a decimal, answers `400`.
+- An export writes a transfer once, by its sending leg, and keeps it when either leg is within the amounts; with `accountId`, one leg has to satisfy both.
+- A server older than this one ignores the two parameters and lists everything.
+
 ## 0.1.59 — Balance corrections
 
 Not yet released. One entry kind is added, with migration 0031; no route, field or status was added.
