@@ -243,7 +243,9 @@ class KeptThroughLockTest {
         compose.setContent { App { if (tab == "clients") Clients() else Text("Another tab") } }
         waitFor("Northwind Design")
         compose.onNodeWithText("Northwind Design").performClick()
+        // The client and its services are read separately and either may answer first: "Log service" comes with the client.
         waitFor("Logo refresh")
+        waitFor("Log service")
     }
 
     private fun typeAService() {
