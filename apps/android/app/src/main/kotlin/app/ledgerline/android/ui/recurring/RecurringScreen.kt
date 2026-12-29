@@ -3,6 +3,7 @@ package app.ledgerline.android.ui.recurring
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -53,6 +54,8 @@ fun RecurringScreen(
             else -> onBack()
         }
     }
+    // Held here, above the rule form, which takes the list off the screen.
+    val list = rememberLazyListState()
     val content = @Composable {
         RecurringContent(
             state = state,
@@ -87,6 +90,7 @@ fun RecurringScreen(
                 createCategory = formModel::createCategory,
                 createTag = formModel::createTag,
             ),
+            list = list,
         )
     }
     // A form is not refreshed from under the owner's thumb.

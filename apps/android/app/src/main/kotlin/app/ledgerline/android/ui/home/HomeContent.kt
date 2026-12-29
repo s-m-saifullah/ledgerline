@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -70,12 +72,13 @@ internal fun HomeContent(
     actions: HomeActions,
     modifier: Modifier = Modifier,
     banner: (@Composable () -> Unit)? = null,
+    list: LazyListState = rememberLazyListState(),
 ) {
     val ready = (month as? Online.Ready)?.value
     val shownMonth = ready?.month ?: YearMonth.now().toString()
     Column(modifier = modifier) {
         TopBar(monthLabel(shownMonth), action = { FilterChip(stringResource(R.string.privacy_mode), hidden, actions.onToggleHide) })
-        LazyColumn(contentPadding = PaddingValues(bottom = ListBottomSpace), verticalArrangement = Arrangement.spacedBy(CardGap)) {
+        LazyColumn(state = list, contentPadding = PaddingValues(bottom = ListBottomSpace), verticalArrangement = Arrangement.spacedBy(CardGap)) {
             item { SyncStatusRow(status, actions.onRetrySync) }
             // The banners: the update notice, what needs the owner, and what is pending.
             if (banner != null) item { banner() }

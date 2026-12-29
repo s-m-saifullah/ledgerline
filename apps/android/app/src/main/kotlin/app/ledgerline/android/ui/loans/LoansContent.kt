@@ -1,5 +1,7 @@
 package app.ledgerline.android.ui.loans
 
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.IconButton
 import androidx.compose.foundation.layout.size
@@ -102,6 +104,7 @@ internal fun LoansListContent(
     state: Online<Paged<LoanPerson>>,
     actions: LoansListActions,
     modifier: Modifier = Modifier,
+    list: LazyListState = rememberLazyListState(),
 ) {
     Column(modifier) {
         val everyone = (state as? Online.Ready)?.value?.takeIf { !it.hasMore }?.items
@@ -133,7 +136,7 @@ internal fun LoansListContent(
                 }
             }
         }
-        LazyColumn(contentPadding = PaddingValues(top = CardGap, bottom = ListBottomSpace), verticalArrangement = Arrangement.spacedBy(CardGap)) {
+        LazyColumn(state = list, contentPadding = PaddingValues(top = CardGap, bottom = ListBottomSpace), verticalArrangement = Arrangement.spacedBy(CardGap)) {
             if (totals is Online.Ready) item { SummaryCard(totals.value, loaded) }
             when (state) {
                 Online.Loading -> item { LoadingNote(stringResource(R.string.loans_loading)) }

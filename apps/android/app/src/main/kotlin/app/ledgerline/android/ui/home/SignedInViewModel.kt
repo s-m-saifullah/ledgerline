@@ -153,14 +153,24 @@ class SignedInViewModel @Inject constructor(
         }
     }
 
+    private val _droppedFilters = MutableStateFlow(0)
+
+    /** How many times the app cleared the filters by itself (the owner's Clear does not count): the list is another one then. */
+    val droppedFilters: StateFlow<Int> = _droppedFilters.asStateFlow()
+
+    private fun dropFilters() {
+        clearFilters()
+        _droppedFilters.value += 1
+    }
+
     /** Clears filters whose chosen time has run out (also checked whenever Transactions is shown). */
     fun expireFilters() {
-        if (_filters.value.applied && settings.filterKeep.value.expired(filtersChangedAt, clock.now())) clearFilters()
+        if (_filters.value.applied && settings.filterKeep.value.expired(filtersChangedAt, clock.now())) dropFilters()
     }
 
     /** The owner went to another tab: filters chosen to last only until then are cleared. */
     fun leftTransactions() {
-        if (settings.filterKeep.value.mode == KeepMode.UntilLeave && _filters.value.applied) clearFilters()
+        if (settings.filterKeep.value.mode == KeepMode.UntilLeave && _filters.value.applied) dropFilters()
     }
 
     /** The accounts, categories and tags the filters offer. */

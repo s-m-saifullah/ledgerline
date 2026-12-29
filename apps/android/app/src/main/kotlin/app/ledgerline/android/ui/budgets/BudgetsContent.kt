@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -85,12 +87,13 @@ internal fun BudgetsContent(
     limitActions: LimitActions? = null,
     copy: CopyUi = CopyUi(),
     onCopy: (() -> Unit)? = null,
+    list: LazyListState = rememberLazyListState(),
 ) {
     Column(modifier = modifier) {
         TopBar(stringResource(R.string.budgets_title))
         // Under the title, as in the concept, so a long month or the largest text cannot squeeze the title into pieces.
         Row(modifier = Modifier.padding(start = 4.dp)) { MonthControl(month, onPrevious, onNext) }
-        LazyColumn(contentPadding = PaddingValues(bottom = ListBottomSpace), verticalArrangement = Arrangement.spacedBy(CardGap)) {
+        LazyColumn(state = list, contentPadding = PaddingValues(bottom = ListBottomSpace), verticalArrangement = Arrangement.spacedBy(CardGap)) {
             when (state) {
                 Online.Loading -> item { LoadingNote(stringResource(R.string.budgets_loading)) }
                 Online.Offline -> item { RetryNote(stringResource(R.string.budgets_offline), onRetry) }

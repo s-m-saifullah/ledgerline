@@ -1,6 +1,7 @@
 package app.ledgerline.android.ui.home
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -10,6 +11,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.FloatingActionButton
@@ -132,6 +135,24 @@ fun SignedInScreen(
     val attention by viewModel.attention.collectAsStateWithLifecycle()
     val confirmSignOut by viewModel.confirmSignOut.collectAsStateWithLifecycle()
     confirmSignOut?.let { waiting -> SignOutQuestion(waiting, viewModel) }
+    // Where each list is scrolled to is held here, above everything that takes a list off the screen (the editor, a
+    // correction, Needs your attention, another tab), so it is there when the list comes back, and after a lock.
+    val homeList = rememberLazyListState()
+    val entriesList = rememberLazyListState()
+    val budgetsList = rememberLazyListState()
+    val insightsList = rememberLazyListState()
+    val moreList = rememberLazyListState()
+    // Settings and Needs your attention, once left for good, start at the top when opened again.
+    val inSettings = moreOpen == "settings" || moreOpen == "update"
+    val settingsList = rememberSaveable(inSettings, saver = LazyListState.Saver) { LazyListState() }
+    // Filters the app cleared by itself leave another list behind: the old place would be nowhere in particular in it.
+    val dropped by viewModel.droppedFilters.collectAsStateWithLifecycle()
+    var seenDropped by rememberSaveable { mutableStateOf(0) }
+    LaunchedEffect(dropped) {
+        if (dropped > seenDropped) entriesList.requestScrollToItem(0)
+        seenDropped = dropped
+    }
+    val attentionScroll = rememberSaveable(showAttention, saver = ScrollState.Saver) { ScrollState(0) }
     editing?.let { opened ->
         // "<session>|<target>": every opening of the editor gets its own session.
         val (session, target) = opened.split("|", limit = 2)
@@ -153,6 +174,7 @@ fun SignedInScreen(
         AttentionScreen(
             viewModel, onBack = { showAttention = false },
             onFix = { id -> attention.find { it.id == id }?.fixTarget()?.let(correct) ?: edit(EditorTarget.Fix(id)) },
+            scroll = attentionScroll,
         )
         return
     }
@@ -160,6 +182,8 @@ fun SignedInScreen(
     // Home's pending note and Insights' category rows open Transactions already narrowed (the filters live in the view model).
     val openEntries = { filters: EntryFilters ->
         viewModel.setFilters(filters)
+        // Asked for afresh, so it is read from the top, wherever Transactions was left.
+        entriesList.requestScrollToItem(0)
         tab = Tab.Transactions
     }
     SignedInFrame(tab, onSelect = {
@@ -205,6 +229,7 @@ fun SignedInScreen(
                                 )
                             }
                         },
+                        list = homeList,
                     )
                 } else {
                     val entries by viewModel.entries.collectAsStateWithLifecycle()
@@ -217,6 +242,7 @@ fun SignedInScreen(
                         status, entries, canShowMore, viewModel::showMoreEntries,
                         filters, options, filtersOpen, { filtersOpen = !filtersOpen }, viewModel::setFilters,
                         onRetrySync = viewModel::refresh, onOpenAttention = { showAttention = true }, total = totalCard, rollingRanges = rollingRanges,
+                        list = entriesList,
                     ) { line: EntryLine ->
                         line.correctionTarget()?.let(correct) ?: edit(
                             if (line.kind == "transfer" && line.transferId != null) {
@@ -251,6 +277,7 @@ fun SignedInScreen(
                     limitActions = budgets.limitActions(),
                     copy = copy,
                     onCopy = budgets::copyFromPrevious,
+                    list = budgetsList,
                 )
             }
             Tab.Insights -> PullToRefreshBox(
@@ -274,6 +301,7 @@ fun SignedInScreen(
                     onNext = insights::next,
                     onRetry = insights::retry,
                     snapshot = (mirrored as? Mirrored.Ready)?.items?.let(::worthSnapshot),
+                    list = insightsList,
                 )
             }
             Tab.More -> when (moreOpen) {
@@ -301,6 +329,7 @@ fun SignedInScreen(
                     onBack = { moreOpen = null },
                     bottomSpace = ListBottomSpace,
                     modifier = inside,
+                    list = settingsList,
                 )
                 "update" -> UpdateScreen(onBack = { moreOpen = "settings" }, bottomSpace = ListBottomSpace, modifier = inside)
                 else -> MoreContent(
@@ -317,6 +346,7 @@ fun SignedInScreen(
                     notice = notice?.let { release ->
                         { UpdateNotice(release.name, onOpen = { moreOpen = "update" }, onDismiss = update::dismissNotice) }
                     },
+                    list = moreList,
                 )
             }
         }

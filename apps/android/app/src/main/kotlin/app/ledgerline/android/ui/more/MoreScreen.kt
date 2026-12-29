@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -94,10 +96,11 @@ fun MoreContent(
     bottomSpace: Dp,
     modifier: Modifier = Modifier,
     notice: (@Composable () -> Unit)? = null,
+    list: LazyListState = rememberLazyListState(),
 ) {
     Column(modifier = modifier) {
         TopBar(stringResource(R.string.more_title))
-        LazyColumn(contentPadding = PaddingValues(bottom = bottomSpace), verticalArrangement = Arrangement.spacedBy(CardGap)) {
+        LazyColumn(state = list, contentPadding = PaddingValues(bottom = bottomSpace), verticalArrangement = Arrangement.spacedBy(CardGap)) {
             if (notice != null) item { notice() }
             item {
                 Group(R.string.more_group_receivables) {
