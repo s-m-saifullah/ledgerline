@@ -118,6 +118,8 @@ Lending, borrowing and repaying are transfers, so they never count as income, sp
 
 The Transactions screen groups entries by day, with filters that stay in the address bar. Edit or delete an entry from its details; a deleted entry can be restored with Undo. Deleting an account or category first requires deleting its connected transactions. Merging two categories moves everything from one to the other.
 
+On the phone, the filters also take **Min amount** and **Max amount**. They compare the size of an entry, whether money came in or went out, with the number in that entry's own currency, and include both ends. A split entry is judged by its total, and each side of a transfer by its own amount.
+
 ## Tags
 
 A tag is a free-form label for an entry, such as `holiday` or `reimbursable`. An entry can have up to ten. Tags never change a balance, a budget or any total.
