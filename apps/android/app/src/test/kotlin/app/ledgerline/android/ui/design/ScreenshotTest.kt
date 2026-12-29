@@ -208,7 +208,16 @@ class ScreenshotTest(private val width: Int, private val dark: Boolean, private 
     @Test
     fun filtersSheet() = shot("filters-sheet", Tab.Transactions) {
         // Two days that are no named range, so the box says Custom and the From and To rows show.
-        val filters = EntryFilters(text = "cafe", accountId = "a1", categoryId = "c1", from = "2026-09-10", to = "2026-10-20", status = "pending")
+        val filters = EntryFilters(text = "cafe", accountId = "a1", categoryId = "c1", from = "2026-09-10", to = "2026-10-20", status = "pending", minAmount = "25.00", maxAmount = "12500.00")
+        androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.surface) {
+            app.ledgerline.android.ui.home.EntryFiltersSheetContent(filters, filterOptions, {}, {})
+        }
+    }
+
+    /** Both ranges ending before they start: what each says. */
+    @Test
+    fun filtersSheetBadRanges() = shot("filters-sheet-bad-ranges", Tab.Transactions) {
+        val filters = EntryFilters(from = "2026-10-20", to = "2026-09-10", minAmount = "900.00", maxAmount = "25.00")
         androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.surface) {
             app.ledgerline.android.ui.home.EntryFiltersSheetContent(filters, filterOptions, {}, {})
         }

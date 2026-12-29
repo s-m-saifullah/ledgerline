@@ -164,10 +164,10 @@ internal fun EntryFiltersSheetContent(filters: EntryFilters, options: FilterOpti
             // Typed as the other amount boxes are (from the cents when the owner types that way).
             val centsFirst = LocalCentsFirst.current
             val minimum: @Composable (Modifier) -> Unit = { m ->
-                AmountField(filters.minAmount, { onChange(filters.copy(minAmount = it)) }, currencyDigits(BaseCurrency), centsFirst, stringResource(R.string.filter_min_amount), m)
+                AmountField(filters.minAmount, { onChange(filters.copy(minAmount = it)) }, currencyDigits(BaseCurrency), centsFirst, stringResource(R.string.filter_min_amount), m, plain = true)
             }
             val maximum: @Composable (Modifier) -> Unit = { m ->
-                AmountField(filters.maxAmount, { onChange(filters.copy(maxAmount = it)) }, currencyDigits(BaseCurrency), centsFirst, stringResource(R.string.filter_max_amount), m)
+                AmountField(filters.maxAmount, { onChange(filters.copy(maxAmount = it)) }, currencyDigits(BaseCurrency), centsFirst, stringResource(R.string.filter_max_amount), m, plain = true)
             }
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (twoColumns) {
