@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.ledgerline.android.ui.design.OnSignOut
 
 /**
  * Categories, opened from More. The system Back gesture closes an open form or actions sheet first, then returns to More.
@@ -28,6 +29,13 @@ fun CategoriesScreen(
     val view by viewModel.view.collectAsStateWithLifecycle()
     val groups by viewModel.groups.collectAsStateWithLifecycle()
     val items by viewModel.items.collectAsStateWithLifecycle()
+    OnSignOut {
+        viewModel.closeForm()
+        viewModel.closeMenu()
+        viewModel.dismissAsk()
+        viewModel.dismissDeleteAsk()
+        viewModel.dismissNotice()
+    }
     BackHandler { if (view.form != null) viewModel.closeForm() else if (view.menu != null) viewModel.closeMenu() else onBack() }
     PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = modifier) {
         CategoriesContent(

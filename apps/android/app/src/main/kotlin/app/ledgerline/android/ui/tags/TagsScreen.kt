@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.ledgerline.android.ui.design.OnSignOut
 
 /**
  * Tags, opened from More. The system Back gesture closes an open form first, then returns to More. Pulling down syncs
@@ -31,6 +32,12 @@ fun TagsScreen(
     val groups by viewModel.groups.collectAsStateWithLifecycle()
     val items by viewModel.items.collectAsStateWithLifecycle()
     val usage by viewModel.usage.collectAsStateWithLifecycle()
+    OnSignOut {
+        viewModel.closeForm()
+        viewModel.closeMenu()
+        viewModel.dismissDeleteAsk()
+        viewModel.dismissNotice()
+    }
     BackHandler {
         when {
             view.form != null -> viewModel.closeForm()

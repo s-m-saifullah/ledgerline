@@ -59,6 +59,7 @@ import app.ledgerline.android.ui.correction.CorrectionTarget
 import app.ledgerline.android.ui.correction.correctionTarget
 import app.ledgerline.android.ui.correction.fixTarget
 import app.ledgerline.android.ui.design.LinkButton
+import app.ledgerline.android.ui.design.OnSignOut
 import app.ledgerline.android.ui.design.ScreenMargin
 import app.ledgerline.android.ui.design.SecondaryButton
 import app.ledgerline.android.ui.accounts.AccountsScreen
@@ -110,6 +111,7 @@ fun SignedInScreen(
 ) {
     val privacy = app.ledgerline.android.ui.privacy.LocalPrivacy.current
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
+    OnSignOut { budgets.closeLimit() }
     // Once when the app opens (after the lock screen): the manager applies the switch, the day limit and the connection.
     LaunchedEffect(Unit) { update.checkOnLaunch() }
     val notice by update.notice.collectAsStateWithLifecycle()

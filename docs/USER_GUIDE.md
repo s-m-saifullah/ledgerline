@@ -173,6 +173,10 @@ Your browser can install Ledgerline like an app (the install option in the addre
 
 An open page follows changes made elsewhere, such as an entry saved in the Android app or in another browser: within about 15 seconds the page updates itself, without a reload. It waits while you have a dialog open and updates when you close it. A tab in the background checks again when you come back to it.
 
+## When the phone app locks
+
+The Android app locks after a minute in the background. Unlocking brings you back to the screen you were on, with whatever you had open and typed, such as a half-filled transaction, service or payment. Nothing is sent until you save it, and a form you return to later still has the date it started with. Closing a form, going Back or switching tabs discards it, as before. It is also lost if you swipe the app away, restart the phone or update the app, and it is cleared if the lock ends in a sign-out (**Sign in again**, or a session that has expired). If you chose **Not now** to staying signed in, the lock signs you out and nothing is kept.
+
 ## Signed-in devices
 
 In **More, Settings, Signed-in devices** you can see where you are signed in: each browser or phone with a readable name (such as "Chrome on macOS" or "Ledgerline Android app (Pixel 8)"), a **Current device** mark on the one you are using, and when each was last used (about once a day). Press **Sign out** beside a device you no longer use, or lose, and it is signed out at once: it must sign in again, with a code if two-factor is on. **Sign out all other devices** asks once and signs out everything except the one you are using. The ten most recently used show first; older ones sit under **Show older devices**. Nothing here lists a password, a token or an address.

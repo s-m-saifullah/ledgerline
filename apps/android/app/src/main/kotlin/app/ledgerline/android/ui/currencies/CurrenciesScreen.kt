@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.ledgerline.android.ui.design.OnSignOut
 
 /**
  * Currencies, opened from More and from Home's note about a currency with no rate. The system Back gesture closes the list of
@@ -28,6 +29,12 @@ fun CurrenciesScreen(
 ) {
     val view by viewModel.view.collectAsStateWithLifecycle()
     val items by viewModel.items.collectAsStateWithLifecycle()
+    OnSignOut {
+        viewModel.closeSheet()
+        viewModel.closeForm()
+        viewModel.dismissDelete()
+        viewModel.dismissNotice()
+    }
     BackHandler {
         when {
             view.deleteAsk -> viewModel.dismissDelete()
