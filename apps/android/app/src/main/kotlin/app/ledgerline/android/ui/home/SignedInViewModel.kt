@@ -184,7 +184,8 @@ class SignedInViewModel @Inject constructor(
 
     @OptIn(FlowPreview::class)
     private val searched: Flow<EntryFilters> = _filters.debounce { next ->
-        val typed = next.searchText != null && next.searchText != previousFilters.searchText
+        val typed = (next.searchText != null && next.searchText != previousFilters.searchText) ||
+            (next.amountFiltered && (next.minAmount != previousFilters.minAmount || next.maxAmount != previousFilters.maxAmount))
         previousFilters = next
         if (typed) SearchPauseMillis else 0L
     }

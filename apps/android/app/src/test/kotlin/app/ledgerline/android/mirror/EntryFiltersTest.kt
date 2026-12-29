@@ -156,7 +156,7 @@ class EntryFiltersTest {
         val categories = dao.allCategories(ledger)
         // The Market split (16) is judged by its lines' categories, as an entry rebuilt on the phone is.
         val fields = rows.associate {
-            it.id to ShownFilterFields(it.accountId, it.categoryId, links[it.id].orEmpty(), it.date, it.kind, it.status, it.payee, it.note, lines[it.id].orEmpty())
+            it.id to ShownFilterFields(it.accountId, it.categoryId, links[it.id].orEmpty(), it.date, it.kind, it.status, it.payee, it.note, lines[it.id].orEmpty(), it.amount, it.currency)
         }
         val tries = listOf(
             EntryFilters(),
@@ -180,6 +180,9 @@ class EntryFiltersTest {
             EntryFilters(text = "%"),
             EntryFilters(accountId = id(1), categoryId = id(30), status = "cleared", text = "corner"),
             EntryFilters(accountId = id(2), kind = "expense", from = "2026-10-01", to = "2026-10-31"),
+            EntryFilters(minAmount = "5"),
+            EntryFilters(maxAmount = "5"),
+            EntryFilters(accountId = id(1), minAmount = "5", maxAmount = "10"),
         )
         for (filters in tries) {
             val family = filters.categoryId?.let { id ->
@@ -193,7 +196,7 @@ class EntryFiltersTest {
 
     @Test
     fun aSplitEntryRebuiltOnThePhoneIsFoundByAnyOfItsLinesCategories() {
-        val split = ShownFilterFields("a", null, emptyList(), "2026-10-18", "expense", "cleared", null, null, listOf("food", "fun"))
+        val split = ShownFilterFields("a", null, emptyList(), "2026-10-18", "expense", "cleared", null, null, listOf("food", "fun"), -100, "USD")
         assertTrue(EntryFilters(categoryId = "fun").matches(split, setOf("fun")))
         assertTrue(EntryFilters(categoryId = "food").matches(split, setOf("food", "groceries")))
         assertFalse(EntryFilters(categoryId = "gas").matches(split, setOf("gas")))

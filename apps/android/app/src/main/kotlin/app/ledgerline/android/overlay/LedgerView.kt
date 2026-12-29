@@ -61,12 +61,12 @@ class LedgerView @Inject constructor(
         outbox.observePending(ledgerId).flatMapLatest { changes ->
             // Read a few more than shown: the ones a change touches are replaced by their rebuilt version.
             val touched = changes.size * 2
-            // The search is matched in code (every letter's case), so with one the whole filtered list is read and then cut.
-            val searching = filters.searchText != null
-            val read = if (searching) EverythingFound else limit + touched
+            // The search and the amounts are matched in code, so with either the whole filtered list is read and then cut.
+            val inCode = filters.searchText != null || filters.amountFiltered
+            val read = if (inCode) EverythingFound else limit + touched
             val source = if (filters.applied) reads.entryLines(ledgerId, read, filters) else reads.entryLines(ledgerId, read)
             source.map { all ->
-                val lines = if (searching) all.filter { filters.matchesText(it.payee, it.note) } else all
+                val lines = if (inCode) all.filter { filters.matchesText(it.payee, it.note) && filters.matchesAmount(it.amount, it.currency) } else all
                 if (changes.isEmpty()) return@map lines.take(limit).map { ShownLine(it, unsent = false) }
                 val (_, shown) = overlay(ledgerId, changes)
                 val family = categoryFamily(ledgerId, filters)
@@ -94,7 +94,7 @@ class LedgerView @Inject constructor(
             .map { it.id }.toSet() + id
     }
 
-    private fun ShownEntry.filterFields() = ShownFilterFields(accountId, categoryId, tagIds, date, kind, status, payee, note, splits.map { it.categoryId })
+    private fun ShownEntry.filterFields() = ShownFilterFields(accountId, categoryId, tagIds, date, kind, status, payee, note, splits.map { it.categoryId }, amount, currency)
 
     /**
      * Entries and transfer legs as they will be once every pending change is sent, for the edit form ([changes]

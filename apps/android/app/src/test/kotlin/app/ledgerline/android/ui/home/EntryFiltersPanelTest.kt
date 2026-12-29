@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -262,6 +263,84 @@ class EntryFiltersPanelTest {
         compose.onNodeWithText("Choose an end date on or after the start date.").assertExists()
     }
 
+    private fun typeInto(label: String, text: String) = compose.onNode(hasSetTextAction() and hasText(label, substring = true)).performTextInput(text)
+
+    @Test
+    fun typingAnAmountTakesEffectAtOnce() {
+        sheet()
+        typeInto("Min amount", "25")
+        assertEquals("25", applied.last().minAmount)
+        typeInto("Max amount", "99.5")
+        assertEquals("25", applied.last().minAmount)
+        assertEquals("99.5", applied.last().maxAmount)
+    }
+
+    @Test
+    fun amountsAreTypedFromTheCentsWhenTheOwnerTypesThatWay() {
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(app.ledgerline.android.ui.editor.LocalCentsFirst provides true) {
+                LedgerlineTheme {
+                    var current by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(EntryFilters()) }
+                    androidx.compose.foundation.layout.Box(Modifier.requiredHeight(3000.dp)) {
+                        EntryFiltersSheetContent(current, options, { applied += it; current = it }, { closed++ })
+                    }
+                }
+            }
+        }
+        typeInto("Min amount", "5")
+        assertEquals("0.05", applied.last().minAmount)
+    }
+
+    @Test
+    fun resetAllClearsTheAmountsAndShowsForThemAlone() {
+        sheet(EntryFilters(minAmount = "10", maxAmount = "20"))
+        compose.onNodeWithText("Reset all").performClick()
+        assertEquals("", applied.last().minAmount)
+        assertEquals("", applied.last().maxAmount)
+        compose.onNodeWithText("Reset all").assertDoesNotExist()
+    }
+
+    @Test
+    fun aMaximumBelowTheMinimumIsExplainedInTheSheet() {
+        sheet(EntryFilters(minAmount = "20", maxAmount = "10"))
+        compose.onNodeWithText("Max amount can't be less than min amount.").assertExists()
+        compose.onNodeWithText("Choose an end date on or after the start date.").assertDoesNotExist()
+    }
+
+    @Test
+    fun aMaximumBelowTheMinimumIsExplainedInTheBarToo() {
+        bar(EntryFilters(minAmount = "20", maxAmount = "10"))
+        compose.onNodeWithText("Max amount can't be less than min amount.").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h900dp")
+    fun theTwoAmountsShareARowOnAWideSheet() {
+        sheet()
+        val min = compose.onNode(hasSetTextAction() and hasText("Min amount", substring = true)).getBoundsInRoot()
+        val max = compose.onNode(hasSetTextAction() and hasText("Max amount", substring = true)).getBoundsInRoot()
+        assertEquals(min.top, max.top)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h900dp")
+    fun theTwoAmountsStackWithLargeText() {
+        sheet(fontScale = 1.3f)
+        val min = compose.onNode(hasSetTextAction() and hasText("Min amount", substring = true)).getBoundsInRoot()
+        val max = compose.onNode(hasSetTextAction() and hasText("Max amount", substring = true)).getBoundsInRoot()
+        assertEquals(true, max.top >= min.bottom)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h800dp")
+    fun theTwoAmountsStackOnANarrowSheet() {
+        sheet()
+        val min = compose.onNode(hasSetTextAction() and hasText("Min amount", substring = true)).getBoundsInRoot()
+        val max = compose.onNode(hasSetTextAction() and hasText("Max amount", substring = true)).getBoundsInRoot()
+        assertEquals(min.left, max.left)
+        assertEquals(true, max.top >= min.bottom)
+    }
+
     @Test
     fun twoFieldsShareARowOnlyOnAWideSheetWithNormalText() {
         assertEquals(true, sheetTwoColumns(358.dp, 1f))
@@ -407,8 +486,8 @@ class EntryFiltersPanelTest {
     @Test
     fun theDateRangeBoxIsPickOnlySoTheKeyboardNeverHidesItsList() {
         sheet()
-        // The account, category and tag boxes take typing; the Date range box (its text is its choice) does not.
-        compose.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).assertCountEquals(3)
+        // The account, category, tag and two amount boxes take typing; the Date range box (its text is its choice) does not.
+        compose.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).assertCountEquals(5)
         compose.onAllNodes(androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasText("Any date")).assertCountEquals(0)
     }
 

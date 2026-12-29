@@ -459,6 +459,9 @@
     <string name="filters_reset">Reset all</string>
     <string name="filters_clear">Clear filters</string>
     <string name="filters_range_invalid">Choose an end date on or after the start date.</string>
+    <string name="filters_amounts_invalid">Max amount can\'t be less than min amount.</string>
+    <string name="filter_min_amount">Min amount</string>
+    <string name="filter_max_amount">Max amount</string>
     <string name="filter_account">Account</string>
     <string name="filter_all_accounts">All accounts</string>
     <string name="filter_category">Category</string>

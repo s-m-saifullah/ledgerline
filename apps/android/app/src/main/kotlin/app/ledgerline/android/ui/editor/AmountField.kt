@@ -1,6 +1,7 @@
 package app.ledgerline.android.ui.editor
 
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,6 +59,8 @@ fun AmountField(
     compact: Boolean = false,
     /** For the box itself (a test tag), where [modifier] is for the whole piece. */
     fieldModifier: Modifier = Modifier,
+    /** An amount that only narrows a list: the text is the other boxes' size, not the large one of an amount being saved. */
+    plain: Boolean = false,
 ) {
     // The field keeps its own selection; a text the form changed from outside (an entry opened) replaces it.
     var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
@@ -109,7 +112,7 @@ fun AmountField(
         onValueChange = onType,
         label = { Text(label) },
         placeholder = if (centsFirst) ({ Text(CentsFirst.placeholder(digits)) }) else null,
-        textStyle = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
+        textStyle = (if (plain) LocalTextStyle.current else MaterialTheme.typography.headlineMedium).copy(fontFeatureSettings = "tnum"),
         keyboardOptions = keyboard,
         singleLine = true,
         isError = isError,

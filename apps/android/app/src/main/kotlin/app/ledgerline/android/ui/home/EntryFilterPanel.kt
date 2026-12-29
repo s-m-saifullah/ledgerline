@@ -45,7 +45,11 @@ import app.ledgerline.android.ui.design.LedgerSheet
 import app.ledgerline.android.ui.design.RowHeight
 import app.ledgerline.android.ui.design.SheetTitle
 import app.ledgerline.android.ui.design.ValuePill
+import app.ledgerline.android.ui.editor.AmountField
 import app.ledgerline.android.ui.editor.ComboField
+import app.ledgerline.android.ui.editor.LocalCentsFirst
+import app.ledgerline.android.ui.editor.currencyDigits
+import app.ledgerline.android.ui.clients.BaseCurrency
 import app.ledgerline.android.ui.format.dayClock
 import app.ledgerline.android.ui.format.formatEntryDate
 import app.ledgerline.android.ui.theme.LocalPalette
@@ -80,14 +84,21 @@ internal fun EntryFilterBar(filters: EntryFilters, onChange: (EntryFilters) -> U
                 FilterChip(stringResource(label), selected = filters.kind == kind, onClick = { onChange(filters.copy(kind = kind)) })
             }
         }
-        if (filters.rangeInvalid) RangeInvalid()
+        RangeProblems(filters)
     }
 }
 
+/** What is wrong with a range that ends before it starts, for the dates and for the amounts. */
 @Composable
-private fun RangeInvalid() {
+private fun RangeProblems(filters: EntryFilters) {
+    if (filters.datesInvalid) RangeProblem(R.string.filters_range_invalid)
+    if (filters.amountsInvalid) RangeProblem(R.string.filters_amounts_invalid)
+}
+
+@Composable
+private fun RangeProblem(message: Int) {
     Text(
-        stringResource(R.string.filters_range_invalid),
+        stringResource(message),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.error,
         modifier = Modifier.padding(horizontal = ScreenMargin),
@@ -125,7 +136,7 @@ internal fun EntryFiltersSheetContent(filters: EntryFilters, options: FilterOpti
                 {
                     LinkButton(stringResource(R.string.filters_reset), {
                         customChosen = false
-                        onChange(filters.copy(accountId = null, categoryId = null, tagId = null, from = null, to = null, status = null))
+                        onChange(filters.copy(accountId = null, categoryId = null, tagId = null, from = null, to = null, status = null, minAmount = "", maxAmount = ""))
                     })
                 }
             } else {
@@ -150,12 +161,22 @@ internal fun EntryFiltersSheetContent(filters: EntryFilters, options: FilterOpti
             val tag: @Composable (Modifier) -> Unit = { m ->
                 Box(m) { FilterBox(R.string.filter_tag, R.string.filter_all_tags, R.string.filter_no_match_tag, options.tags, filters.tagId) { onChange(filters.copy(tagId = it)) } }
             }
+            // Typed as the other amount boxes are (from the cents when the owner types that way).
+            val centsFirst = LocalCentsFirst.current
+            val minimum: @Composable (Modifier) -> Unit = { m ->
+                AmountField(filters.minAmount, { onChange(filters.copy(minAmount = it)) }, currencyDigits(BaseCurrency), centsFirst, stringResource(R.string.filter_min_amount), m, plain = true)
+            }
+            val maximum: @Composable (Modifier) -> Unit = { m ->
+                AmountField(filters.maxAmount, { onChange(filters.copy(maxAmount = it)) }, currencyDigits(BaseCurrency), centsFirst, stringResource(R.string.filter_max_amount), m, plain = true)
+            }
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (twoColumns) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { account(Modifier.weight(1f)); category(Modifier.weight(1f)) }
                     tag(Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { minimum(Modifier.weight(1f)); maximum(Modifier.weight(1f)) }
                 } else {
                     account(Modifier.fillMaxWidth()); category(Modifier.fillMaxWidth()); tag(Modifier.fillMaxWidth())
+                    minimum(Modifier.fillMaxWidth()); maximum(Modifier.fillMaxWidth())
                 }
             }
         }
@@ -163,7 +184,7 @@ internal fun EntryFiltersSheetContent(filters: EntryFilters, options: FilterOpti
         Text(stringResource(R.string.filter_status), style = MaterialTheme.typography.labelLarge, modifier = Modifier.semantics { heading() })
         val statuses = listOf(null to R.string.filter_status_all, "cleared" to R.string.filter_status_cleared, "pending" to R.string.filter_status_pending)
         SegmentedControl(statuses.map { stringResource(it.second) }, statuses.indexOfFirst { it.first == filters.status }, { onChange(filters.copy(status = statuses[it].first)) })
-        if (filters.rangeInvalid) RangeInvalid()
+        RangeProblems(filters)
     }
 }
 
