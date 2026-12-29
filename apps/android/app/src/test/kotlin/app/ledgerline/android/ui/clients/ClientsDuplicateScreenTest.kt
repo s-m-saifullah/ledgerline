@@ -134,7 +134,9 @@ class ClientsDuplicateScreenTest {
         }
         waitFor("Northwind Design")
         compose.onNodeWithText("Northwind Design").performClick()
+        // The client and its services are read separately; until the client is there, "Record payment" does nothing.
         waitFor("Logo refresh")
+        waitFor("Log service")
     }
 
     @After
