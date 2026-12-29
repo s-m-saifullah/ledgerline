@@ -629,6 +629,44 @@ describe("transactions export", () => {
     expect(await only("text=%25")).toEqual([]);
   });
 
+  it("filters by the size of an amount, keeping a transfer that either leg is within", async () => {
+    const s = await fixture();
+    const only = async (query: string) =>
+      body(await csv(`/exports/transactions.csv?${query}`)).map(
+        (row) => `${row[0]} ${row[2]} ${row[3]}`,
+      );
+    const split = [
+      "2026-10-03 expense 90.00",
+      "2026-10-05 expense 60.00",
+      "2026-10-05 expense 30.00",
+    ];
+    // The transfer sends 100.00 dollars and arrives as 90.00 euros, so each size finds it.
+    expect(await only("minAmount=90&maxAmount=90")).toEqual([
+      ...split,
+      "2026-10-08 transfer 100.00",
+    ]);
+    expect(await only("minAmount=100&maxAmount=100")).toEqual([
+      "2026-10-08 transfer 100.00",
+    ]);
+    expect(await only("minAmount=1200&maxAmount=1200")).toEqual([
+      "2026-10-07 expense 1200",
+    ]);
+    // With an account, one leg has to satisfy both, as a row of the list does.
+    expect(
+      await only(`minAmount=90&maxAmount=90&accountId=${s.checking}`),
+    ).toEqual(split);
+    expect(await only(`minAmount=90&maxAmount=90&accountId=${s.euro}`)).toEqual(
+      ["2026-10-08 transfer 100.00"],
+    );
+    expect(
+      await only(`minAmount=100&maxAmount=100&accountId=${s.checking}`),
+    ).toEqual(["2026-10-08 transfer 100.00"]);
+    for (const query of ["minAmount=10&maxAmount=9", "minAmount=abc"])
+      expect((await get(`/exports/transactions.csv?${query}`)).statusCode).toBe(
+        400,
+      );
+  });
+
   it("pages through more entries than one batch without repeats or gaps", async () => {
     const s = await seed();
     await db.execute(sql`

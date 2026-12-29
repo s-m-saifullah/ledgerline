@@ -4,9 +4,11 @@ import type {
   TransactionListQuery,
   TransactionTotalsQuery,
 } from "@ledgerline/shared";
+import { currencyDigits } from "@ledgerline/shared";
 import {
   and,
   asc,
+  type Column,
   desc,
   eq,
   gt,
@@ -16,6 +18,7 @@ import {
   lt,
   lte,
   or,
+  type SQL,
   sql,
 } from "drizzle-orm";
 import type { DatabaseConnection } from "../../db/client";
@@ -41,6 +44,44 @@ function categoryFilter(
   );
 }
 
+/** The currencies whose smallest unit is not a hundredth, by how many decimals they have. */
+let unusualDecimals: Map<number, string[]> | undefined;
+function decimalGroups() {
+  if (unusualDecimals) return unusualDecimals;
+  unusualDecimals = new Map();
+  for (const code of Intl.supportedValuesOf("currency")) {
+    const digits = currencyDigits(code);
+    if (digits === 2) continue;
+    unusualDecimals.set(digits, [...(unusualDecimals.get(digits) ?? []), code]);
+  }
+  return unusualDecimals;
+}
+/**
+ * The size of an amount, whatever its direction, is within the bounds, read in the row's own currency (ADR 0060). The
+ * bound is scaled up to the stored minor units, in exact numbers, so nothing is rounded.
+ */
+function amountFilter(
+  query: Pick<TransactionListQuery, "minAmount" | "maxAmount">,
+  amount: SQL | Column = transactions.amount,
+  currency: SQL | Column = transactions.currency,
+) {
+  if (query.minAmount === undefined && query.maxAmount === undefined)
+    return undefined;
+  const cases = [...decimalGroups()].map(
+    ([digits, codes]) =>
+      sql`when ${currency} in ${codes} then ${String(10 ** digits)}::numeric`,
+  );
+  const unit = sql`(case ${sql.join(cases, sql` `)} else 100 end)`;
+  return and(
+    query.minAmount === undefined
+      ? undefined
+      : sql`abs(${amount}) >= ${query.minAmount}::numeric * ${unit}`,
+    query.maxAmount === undefined
+      ? undefined
+      : sql`abs(${amount}) <= ${query.maxAmount}::numeric * ${unit}`,
+  );
+}
+
 export function transactionRepository(
   db: DatabaseConnection,
   ledgerId: string,
@@ -63,7 +104,28 @@ export function transactionRepository(
     query.text
       ? sql`(strpos(lower(coalesce(${transactions.payee}, '')), lower(${query.text})) > 0 OR strpos(lower(coalesce(${transactions.note}, '')), lower(${query.text})) > 0)`
       : undefined,
+    amountFilter(query),
   ];
+  /**
+   * An export writes a transfer once, by its sending leg, but a filter on an account or an amount finds it when either
+   * leg would be on the list: one leg has to satisfy both.
+   */
+  const exportedLegs = (query: ExportTransactionsQuery) => {
+    const own = and(
+      query.accountId ? eq(transactions.accountId, query.accountId) : undefined,
+      amountFilter(query),
+    );
+    if (!own) return undefined;
+    const arriving = and(
+      sql`i.ledger_id = ${ledgerId} and i.transfer_id = ${transactions.transferId} and i.amount > 0 and i.deleted_at is null`,
+      query.accountId ? sql`i.account_id = ${query.accountId}` : undefined,
+      amountFilter(query, sql`i.amount`, sql`i.currency`),
+    );
+    return or(
+      own,
+      sql`(${transactions.kind} = 'transfer' and exists (select 1 from transactions i where ${arriving}))`,
+    );
+  };
   return {
     categoryMergeRows: (sourceId: string) =>
       db
@@ -209,12 +271,7 @@ export function transactionRepository(
                   ),
                 )
               : undefined,
-            query.accountId
-              ? or(
-                  eq(transactions.accountId, query.accountId),
-                  sql`(${transactions.kind} = 'transfer' and exists (select 1 from transactions i where i.ledger_id = ${ledgerId} and i.transfer_id = ${transactions.transferId} and i.amount > 0 and i.deleted_at is null and i.account_id = ${query.accountId}))`,
-                )
-              : undefined,
+            exportedLegs(query),
             query.categoryId ? categoryFilter(query) : undefined,
             query.tagId
               ? sql`exists (select 1 from ${transactionTags} where ${transactionTags.ledgerId} = ${transactions.ledgerId} and ${transactionTags.transactionId} = ${transactions.id} and ${transactionTags.tagId} = ${query.tagId} and ${transactionTags.deletedAt} is null)`

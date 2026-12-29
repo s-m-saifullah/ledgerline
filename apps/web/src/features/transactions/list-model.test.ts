@@ -235,6 +235,11 @@ describe("filters", () => {
       countFilters({ accountId: "a", from: "2026-10-01", to: "2026-10-31" }),
     ).toBe(2);
   });
+  it("counts the two amounts as one filter", () => {
+    expect(countFilters({ minAmount: "1" })).toBe(1);
+    expect(countFilters({ maxAmount: "1" })).toBe(1);
+    expect(countFilters({ minAmount: "1", maxAmount: "2" })).toBe(1);
+  });
   it("does not count the search or the kind chips", () => {
     expect(countFilters({ text: "coffee", kind: "expense" })).toBe(0);
   });

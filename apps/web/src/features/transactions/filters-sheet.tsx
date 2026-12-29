@@ -1,11 +1,13 @@
 import {
+  amountsInOrder,
   type DatePreset,
   datePresets,
   presetOf,
   presetRange,
 } from "@ledgerline/shared";
 import { SegmentedControl } from "@ledgerline/ui";
-import { useContext, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { AmountInput } from "../../components/amount-input";
 import {
   type ComboCreate,
   ComboField,
@@ -14,14 +16,15 @@ import {
 import { DateTimeInput } from "../../components/date-time-input";
 import { NativeSelect } from "../../components/native-select";
 import { Overlay } from "../../components/overlay";
+import { typedBound } from "../../lib/amount-input";
 import { DateRangeContext } from "../../lib/preferences";
 import { localToday } from "../../lib/time";
 import type { TransactionFilters } from "./filters";
 import { type SheetFilters, sheetFilters } from "./list-model";
+import { amountsMessage, isBackwards, rangeMessage } from "./range-problems";
 
-export const rangeMessage = "Choose an end date on or after the start date.";
-export const isBackwards = (filters: SheetFilters) =>
-  !!filters.from && !!filters.to && filters.from > filters.to;
+/** How long a typed amount waits after the last key before it applies, as the search does. */
+const AMOUNT_PAUSE_MS = 400;
 
 type StatusChoice = "all" | "cleared" | "pending";
 type RangeChoice = "any" | DatePreset | "custom";
@@ -43,8 +46,9 @@ const rangeOptions: { value: RangeChoice; label: string }[] = [
 ];
 
 /**
- * The filters that do not apply as you type in the search: account, category, tag, dates and status. Each
- * change applies at once (there is no Apply button), so the list behind the sheet follows; Done closes it.
+ * The filters that do not apply as you type in the search: account, category, tag, amounts, dates and status. Each
+ * change applies at once (a typed amount after a pause; there is no Apply button), so the list behind the sheet
+ * follows; Done closes it.
  */
 export function FiltersSheet({
   open,
@@ -86,6 +90,50 @@ export function FiltersSheet({
     setSeen(next);
     setDates(next);
   }
+  // The amount boxes keep what was typed ("8." stays "8.") and apply after a pause. The sheet stays mounted when it
+  // is shut, so closing it at once loses nothing.
+  const [amounts, setAmounts] = useState({
+    min: current.minAmount ?? "",
+    max: current.maxAmount ?? "",
+  });
+  const [seenAmounts, setSeenAmounts] = useState({
+    min: current.minAmount,
+    max: current.maxAmount,
+  });
+  if (
+    seenAmounts.min !== current.minAmount ||
+    seenAmounts.max !== current.maxAmount
+  ) {
+    setSeenAmounts({ min: current.minAmount, max: current.maxAmount });
+    // Only a box whose own amount is not what the address now holds is rewritten.
+    const follow = (typed: string, held: string | undefined) =>
+      typedBound(typed) === held ? typed : (held ?? "");
+    setAmounts({
+      min: follow(amounts.min, current.minAmount),
+      max: follow(amounts.max, current.maxAmount),
+    });
+  }
+  const minAmount = typedBound(amounts.min);
+  const maxAmount = typedBound(amounts.max);
+  const amountsOk = amountsInOrder({ minAmount, maxAmount });
+  const amountsWaiting =
+    minAmount !== current.minAmount || maxAmount !== current.maxAmount;
+  // Read when the pause ends, so a filter chosen meanwhile is kept and a redraw does not restart the pause.
+  const applyAmounts = useRef(() => {});
+  applyAmounts.current = () => {
+    const next: SheetFilters = { ...current };
+    delete next.minAmount;
+    delete next.maxAmount;
+    if (minAmount !== undefined) next.minAmount = minAmount;
+    if (maxAmount !== undefined) next.maxAmount = maxAmount;
+    onChange(next);
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each new amount restarts the pause.
+  useEffect(() => {
+    if (!amountsWaiting || !amountsOk) return;
+    const timer = setTimeout(() => applyAmounts.current(), AMOUNT_PAUSE_MS);
+    return () => clearTimeout(timer);
+  }, [minAmount, maxAmount, amountsWaiting, amountsOk]);
   const change = (key: keyof SheetFilters, value: string) => {
     const next = { ...current };
     if (value) Object.assign(next, { [key]: value });
@@ -136,6 +184,7 @@ export function FiltersSheet({
           className="ui-btn ui-btn-text"
           onClick={() => {
             setDates({ from: "", to: "" });
+            setAmounts({ min: "", max: "" });
             setCustomChosen(false);
             onChange({});
           }}
@@ -176,6 +225,42 @@ export function FiltersSheet({
           onChange={(id) => change("tagId", id ?? "")}
           creates={createTags}
         />
+        <div>
+          <div className="tx-sheet-amounts">
+            <div>
+              <label htmlFor="filter-min-amount">Min amount</label>
+              <AmountInput
+                id="filter-min-amount"
+                inputMode="decimal"
+                autoComplete="off"
+                value={amounts.min}
+                onChange={(event) => {
+                  const min = event.target.value;
+                  setAmounts((typed) => ({ ...typed, min }));
+                }}
+              />
+            </div>
+            <div>
+              <label htmlFor="filter-max-amount">Max amount</label>
+              <AmountInput
+                id="filter-max-amount"
+                inputMode="decimal"
+                autoComplete="off"
+                value={amounts.max}
+                aria-invalid={!amountsOk}
+                onChange={(event) => {
+                  const max = event.target.value;
+                  setAmounts((typed) => ({ ...typed, max }));
+                }}
+              />
+            </div>
+          </div>
+          {!amountsOk && (
+            <p role="alert" className="field-error">
+              {amountsMessage}
+            </p>
+          )}
+        </div>
         <div>
           <label htmlFor="filter-range">Date range</label>
           <NativeSelect

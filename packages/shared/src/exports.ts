@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { ledgerParamsSchema } from "./contracts";
-import { transactionListQuerySchema } from "./transactions";
+import {
+  amountsInOrder,
+  amountsOrderIssue,
+  transactionListQuerySchema,
+} from "./transactions";
 
 export const exportParamsSchema = ledgerParamsSchema;
 /** The Transactions list filters (without paging), so an export can match what a screen shows. */
@@ -10,7 +14,8 @@ export const exportTransactionsQuerySchema = z
   .refine((body) => !body.from || !body.to || body.from <= body.to, {
     path: ["to"],
     message: "End date must be on or after start date.",
-  });
+  })
+  .refine(amountsInOrder, amountsOrderIssue);
 export type ExportTransactionsQuery = z.infer<
   typeof exportTransactionsQuerySchema
 >;

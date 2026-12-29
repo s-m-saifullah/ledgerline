@@ -507,6 +507,143 @@ describe("ledger scoping and cost", () => {
   });
 });
 
+describe("amount filters", () => {
+  // A dinar has three decimals; its entry is here only while these run, so the figures above stay as they are.
+  const [dinar, dinarSpend] = [newId(), newId()];
+  beforeAll(async () => {
+    await db.insert(currencies).values({ ledgerId, code: "KWD" });
+    await db.insert(accounts).values({
+      id: dinar,
+      ledgerId,
+      name: "Dinar",
+      type: "bank",
+      currency: "KWD",
+      openingBalance: 0,
+      createdAt: new Date("2020-01-01T00:00:00Z"),
+    });
+    await db.insert(transactions).values({
+      ...entry({
+        accountId: dinar,
+        amount: -1234,
+        date: "2025-03-08",
+        currency: "KWD",
+        baseAmount: -400,
+      }),
+      id: dinarSpend,
+    });
+  });
+  afterAll(async () => {
+    await db.delete(transactions).where(eq(transactions.id, dinarSpend));
+    await db.delete(accounts).where(eq(accounts.id, dinar));
+    await db.delete(currencies).where(eq(currencies.code, "KWD"));
+  });
+
+  async function listed(query = "") {
+    const items = [];
+    let cursor: string | null = null;
+    do {
+      const r = await get(
+        ledgerId,
+        `/transactions?limit=4${query ? `&${query}` : ""}${cursor ? `&cursor=${cursor}` : ""}`,
+      );
+      expect(r.statusCode, r.body).toBe(200);
+      const page = transactionListSchema.parse(r.json());
+      items.push(...page.items);
+      cursor = page.nextCursor;
+    } while (cursor);
+    return items;
+  }
+  const ids = async (query: string) =>
+    (await listed(query)).map((item) => item.id).sort();
+  const decimals: Record<string, number> = { JPY: 0, KWD: 3 };
+
+  it.each([
+    [7, undefined],
+    [undefined, 9.5],
+    [7, 10],
+    [20, 20],
+    [50, 900],
+  ])(
+    "keeps the entries whose size is from %s to %s, money in and out, in their own currency",
+    async (min, max) => {
+      const all = await listed();
+      const expected = all
+        .filter((item) => {
+          const size =
+            Math.abs(item.amount.amount) /
+            10 ** (decimals[item.amount.currency] ?? 2);
+          return (
+            (min === undefined || size >= min) &&
+            (max === undefined || size <= max)
+          );
+        })
+        .map((item) => item.id)
+        .sort();
+      expect(expected.length).toBeGreaterThan(0);
+      expect(expected.length).toBeLessThan(all.length);
+      const query = [
+        min === undefined ? "" : `minAmount=${min}`,
+        max === undefined ? "" : `maxAmount=${max}`,
+      ]
+        .filter(Boolean)
+        .join("&");
+      expect(await ids(query)).toEqual(expected);
+    },
+  );
+
+  it("reads each currency's own decimals, both ends included", async () => {
+    expect(await ids("minAmount=900&maxAmount=900")).toEqual([yenSpend.id]);
+    expect(await ids("minAmount=1.234&maxAmount=1.234")).toEqual([dinarSpend]);
+  });
+
+  it("does not round a bound finer than the currency", async () => {
+    expect(await ids("minAmount=2.501")).not.toContain(euroSpend.id);
+    expect(await ids("maxAmount=2.509")).toContain(euroSpend.id);
+    expect(await ids("maxAmount=2.499")).not.toContain(euroSpend.id);
+    expect(await ids("minAmount=899.5")).toContain(yenSpend.id);
+    expect(await ids("maxAmount=899.5")).not.toContain(yenSpend.id);
+  });
+
+  it("takes bounds past anything that can be stored", async () => {
+    expect(await ids("minAmount=999999999999999")).toEqual([]);
+    expect(await ids("maxAmount=999999999999999")).toEqual(await ids(""));
+  });
+
+  it.each([
+    "minAmount=-1",
+    "minAmount=abc",
+    "maxAmount=1,000",
+    "minAmount=",
+    "minAmount=1e3",
+    "maxAmount=.5",
+    "minAmount=10&maxAmount=9",
+    "minAmount=10.01&maxAmount=10.001",
+  ])("refuses %s for the list and the totals", async (query) => {
+    expect((await get(ledgerId, `/transactions?${query}`)).statusCode).toBe(
+      400,
+    );
+    expect(
+      (await get(ledgerId, `/transactions/totals?${query}`)).statusCode,
+    ).toBe(400);
+  });
+
+  it("compares the two bounds as numbers", async () => {
+    for (const query of [
+      "minAmount=9&maxAmount=10",
+      "minAmount=5&maxAmount=5.00",
+    ])
+      expect((await get(ledgerId, `/transactions?${query}`)).statusCode).toBe(
+        200,
+      );
+  });
+
+  it("finds nothing of another ledger", async () => {
+    expect(await ids("minAmount=1234.56&maxAmount=1234.56")).toEqual([]);
+    const r = await get(otherLedgerId, "/transactions?minAmount=1");
+    expect(r.statusCode).toBe(404);
+  });
+});
+
 describe("the totals are the list's own figures", () => {
   /** Every page of the list for these filters, added up per currency the same way. */
   async function summed(query: string) {
@@ -558,6 +695,10 @@ describe("the totals are the list's own figures", () => {
     `tagId=${bill}`,
     `tagId=${weekly}&kind=expense`,
     "text=nothing-matches-this",
+    "minAmount=7",
+    "maxAmount=9.5",
+    "minAmount=5&maxAmount=20",
+    "minAmount=3&kind=expense&status=cleared",
   ];
   it.each(filters)("filters %s", async (query) => {
     const expected = await summed(query);
