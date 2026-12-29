@@ -17,6 +17,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.ledgerline.android.ui.correction.CorrectionScreen
 import app.ledgerline.android.ui.correction.CorrectionTarget
 import app.ledgerline.android.ui.correction.CorrectionViewModel
+import app.ledgerline.android.ui.design.OnSignOut
 import java.util.UUID
 
 /**
@@ -38,7 +39,21 @@ fun AccountsScreen(
 ) {
     val view by viewModel.view.collectAsStateWithLifecycle()
     val groups by viewModel.groups.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { if (startWithAdd) viewModel.startAdd() }
+    // Once only: the screen is built again after a rotation or a lock, and the form opened then may have words in it.
+    var startedAdd by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (startWithAdd && !startedAdd) {
+            startedAdd = true
+            viewModel.startAdd()
+        }
+    }
+    OnSignOut {
+        viewModel.closeForm()
+        viewModel.closeMenu()
+        viewModel.dismissArchiveAsk()
+        viewModel.dismissDeleteAsk()
+        viewModel.dismissNotice()
+    }
     // Update balance, as "<opening>|<account>": one opening of its screen, kept through a rotation. It replaces the list, and its own Back comes first.
     var updating by rememberSaveable { mutableStateOf<String?>(null) }
     updating?.let { opened ->

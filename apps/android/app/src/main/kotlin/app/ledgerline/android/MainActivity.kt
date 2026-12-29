@@ -19,7 +19,10 @@ import app.ledgerline.android.ui.privacy.LocalPrivacy
 import app.ledgerline.android.ui.privacy.applyScreenshotRule
 import kotlinx.coroutines.launch
 import app.ledgerline.android.session.PromptHost
+import app.ledgerline.android.ui.design.LocalLockHold
 import app.ledgerline.android.ui.lock.KeepSignedInScreen
+import app.ledgerline.android.ui.lock.KeptPlace
+import app.ledgerline.android.ui.lock.KeptWork
 import app.ledgerline.android.ui.lock.LockedScreen
 import javax.inject.Inject
 import app.ledgerline.android.ui.address.AddressScreen
@@ -32,6 +35,7 @@ import dagger.hilt.android.AndroidEntryPoint
 /** A FragmentActivity because the system fingerprint prompt needs one. */
 class MainActivity : FragmentActivity() {
     private val root: RootViewModel by viewModels()
+    private val kept: KeptWork by viewModels()
 
     @Inject
     lateinit var promptHost: PromptHost
@@ -59,16 +63,18 @@ class MainActivity : FragmentActivity() {
                 )
                 onDispose { }
             }
-            CompositionLocalProvider(LocalPrivacy provides privacy, LocalCentsFirst provides centsFirst) {
+            CompositionLocalProvider(LocalPrivacy provides privacy, LocalCentsFirst provides centsFirst, LocalLockHold provides kept) {
                 LedgerlineTheme(darkTheme = dark) {
                     val state by root.state.collectAsStateWithLifecycle()
-                    when (val current = state) {
-                        RootState.Loading -> Unit
-                        is RootState.Address -> AddressScreen(canCancel = current.canCancel, onDone = root::addressDone)
-                        is RootState.SignIn -> SignInScreen(origin = current.origin, onChangeAddress = root::changeAddress)
-                        RootState.Locked -> LockedScreen()
-                        RootState.Offer -> KeepSignedInScreen()
-                        is RootState.SignedIn -> SignedInScreen()
+                    KeptPlace(state) { current ->
+                        when (current) {
+                            RootState.Loading -> Unit
+                            is RootState.Address -> AddressScreen(canCancel = current.canCancel, onDone = root::addressDone)
+                            is RootState.SignIn -> SignInScreen(origin = current.origin, onChangeAddress = root::changeAddress)
+                            RootState.Locked -> LockedScreen()
+                            RootState.Offer -> KeepSignedInScreen()
+                            is RootState.SignedIn -> SignedInScreen()
+                        }
                     }
                 }
             }

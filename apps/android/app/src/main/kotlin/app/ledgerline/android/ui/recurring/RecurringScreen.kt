@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import app.ledgerline.android.online.Online
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.ledgerline.android.ui.design.OnSignOut
 
 /**
  * Recurring, opened from More (ADR 0043). The system Back gesture closes what is open first (the form, the delete question, then the
@@ -40,6 +41,10 @@ fun RecurringScreen(
     val timeZone = (state as? Online.Ready)?.value?.timeZone
     // A rule deleted elsewhere takes its sheet with it, so Back leaves the screen rather than closing a sheet nobody sees.
     val open = openRuleOf(state, sheet)
+    OnSignOut {
+        viewModel.close()
+        formModel.close()
+    }
     BackHandler {
         when {
             form != null -> formModel.close()
