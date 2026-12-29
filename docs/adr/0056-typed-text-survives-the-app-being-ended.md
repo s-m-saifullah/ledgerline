@@ -27,3 +27,18 @@ The Budgets limit sheet, the category sheets, Filters and the delete questions k
 - A new money sheet must take a `SavedStateHandle`, use `keepDraft` and `keysDraft`, and drop another ledger's draft; the scan test says so when it does not.
 - A change to a form's fields is a change to what an older saved draft holds: an unreadable draft is dropped, never crashed on.
 - No server change and no API change; it ships with the next `android-v*` tag.
+
+## Amendment (2026-12-29): a lock is not leaving
+
+**What was wrong.** The lock takes the signed-in screens off the display, and each screen read that as the person leaving it: after a minute away, unlocking showed Home, with the form closed and its draft forgotten. So the drafts survived Android ending the app, but not the lock in front of it.
+
+**Decision** (accepted by the owner, with no time limit on a kept form):
+
+- **While locked, nothing closes and nothing is drawn.** The screens are still not composed, so no sheet (a window of its own) can sit over the lock screen. `OnLeaving` does nothing while the session is locked; the forms stay in their view models, and `KeptPlace` keeps where the person was for the unlock.
+- **A sign-out still clears everything.** Each screen with typed work registers its clearing (`OnSignOut`, which `OnLeaving` uses too); `KeptWork` runs them when the session ends, whether or not the screen is shown: Sign in again, an expired session, a lost key, or a lock with no session kept on the phone. The kept place is forgotten with it.
+- **No time limit.** A form comes back however long the app was away. It keeps the date it started with; the server still refuses an edit of something that changed meanwhile.
+- **The screens with no draft are kept too** (accounts, categories, tags, currencies, recurring rules, the Budgets limit), for as long as the app's process lives. Only the sheets with a draft also survive Android ending it.
+- **A form opened from Home's Add account is opened once.** It was opened afresh whenever the screen was rebuilt, on a rotation too, blanking what was typed.
+
+**Not covered.** Swiping the app away, a restart of the phone and an update lose what was typed. Keeping drafts in the phone's storage would cover that and would need its own rules for expiry and wiping; not done. A screen that keeps typed work in a new view model must say what a sign-out clears.
+
