@@ -1,5 +1,6 @@
 package app.ledgerline.android.ui.home
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -57,10 +58,10 @@ internal class AttentionActions(
 )
 
 @Composable
-internal fun AttentionScreen(viewModel: SignedInViewModel, onBack: () -> Unit, onFix: (String) -> Unit) {
+internal fun AttentionScreen(viewModel: SignedInViewModel, onBack: () -> Unit, onFix: (String) -> Unit, scroll: ScrollState = rememberScrollState()) {
     val items by viewModel.attention.collectAsStateWithLifecycle()
     val actions = AttentionActions(onBack, onFix, viewModel::discard, viewModel::keepMine, viewModel::keepTheirs)
-    AttentionContent(items, actions, Modifier.safeDrawingPadding())
+    AttentionContent(items, actions, Modifier.safeDrawingPadding(), scroll)
 }
 
 /**
@@ -69,7 +70,12 @@ internal fun AttentionScreen(viewModel: SignedInViewModel, onBack: () -> Unit, o
  * change that exists nowhere else, so it asks first.
  */
 @Composable
-internal fun AttentionContent(items: List<AttentionItem>, actions: AttentionActions, modifier: Modifier = Modifier) {
+internal fun AttentionContent(
+    items: List<AttentionItem>,
+    actions: AttentionActions,
+    modifier: Modifier = Modifier,
+    scroll: ScrollState = rememberScrollState(),
+) {
     var discarding by rememberSaveable { mutableStateOf<String?>(null) }
     discarding?.let { id ->
         Question(
@@ -85,7 +91,7 @@ internal fun AttentionContent(items: List<AttentionItem>, actions: AttentionActi
         if (items.isEmpty()) {
             EmptyState(stringResource(R.string.attention_empty))
         } else {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+            Column(Modifier.verticalScroll(scroll).padding(bottom = 24.dp)) {
                 GroupedListCard {
                     items.forEach { item -> row { AttentionRow(item, actions) { discarding = it } } }
                 }

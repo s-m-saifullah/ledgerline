@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
@@ -170,6 +172,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     settings: SettingsViewModel = hiltViewModel(),
     update: UpdateViewModel = hiltViewModel(),
+    list: LazyListState = rememberLazyListState(),
 ) {
     val theme by settings.theme.collectAsStateWithLifecycle()
     val hide by settings.privacyMode.collectAsStateWithLifecycle()
@@ -205,16 +208,23 @@ fun SettingsScreen(
         ),
         bottomSpace,
         modifier,
+        list,
     )
 }
 
 /** Settings (ADR 0046): a fixed top bar with the sync pill, then grouped sections; every control that existed stays. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsContent(state: SettingsState, actions: SettingsActions, bottomSpace: Dp, modifier: Modifier = Modifier) {
+fun SettingsContent(
+    state: SettingsState,
+    actions: SettingsActions,
+    bottomSpace: Dp,
+    modifier: Modifier = Modifier,
+    list: LazyListState = rememberLazyListState(),
+) {
     Column(modifier = modifier) {
         TopBar(stringResource(R.string.settings_title), onBack = actions.onBack, action = { SyncPillView(state.pill) })
-        LazyColumn(contentPadding = PaddingValues(bottom = bottomSpace), verticalArrangement = Arrangement.spacedBy(CardGap)) {
+        LazyColumn(state = list, contentPadding = PaddingValues(bottom = bottomSpace), verticalArrangement = Arrangement.spacedBy(CardGap)) {
             item {
                 Section(R.string.settings_appearance) {
                     row {

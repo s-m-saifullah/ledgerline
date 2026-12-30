@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -84,12 +86,13 @@ internal fun InsightsContent(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     snapshot: WorthSnapshot? = null,
+    list: LazyListState = rememberLazyListState(),
 ) {
     Column(modifier = modifier) {
         TopBar(stringResource(R.string.insights_title))
         // Under the title, as on Budgets, so a long month or the largest text cannot squeeze the title into pieces.
         Row(modifier = Modifier.padding(start = 4.dp)) { MonthControl(month, onPrevious, onNext) }
-        LazyColumn(contentPadding = PaddingValues(bottom = ListBottomSpace), verticalArrangement = Arrangement.spacedBy(CardGap)) {
+        LazyColumn(state = list, contentPadding = PaddingValues(bottom = ListBottomSpace), verticalArrangement = Arrangement.spacedBy(CardGap)) {
             when (state) {
                 Online.Loading -> item { LoadingNote(stringResource(R.string.insights_loading)) }
                 Online.Offline -> item { RetryNote(stringResource(R.string.insights_offline), onRetry) }

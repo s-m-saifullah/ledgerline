@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -95,6 +97,7 @@ fun RecurringContent(
     today: LocalDate = LocalDate.now(),
     form: RuleFormUi? = null,
     formActions: RuleFormActions? = null,
+    list: LazyListState = rememberLazyListState(),
 ) {
     if (form != null && formActions != null) {
         RuleFormContent(form, formActions, modifier)
@@ -119,7 +122,7 @@ fun RecurringContent(
                 }
             },
         )
-        LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(top = CardGap, bottom = bottomSpace), verticalArrangement = Arrangement.spacedBy(CardGap)) {
+        LazyColumn(state = list, modifier = Modifier.weight(1f), contentPadding = PaddingValues(top = CardGap, bottom = bottomSpace), verticalArrangement = Arrangement.spacedBy(CardGap)) {
             when (state) {
                 Online.Loading -> item { LoadingNote(stringResource(R.string.recurring_loading)) }
                 Online.Offline -> item { RetryNote(stringResource(R.string.recurring_offline), actions.retry) }

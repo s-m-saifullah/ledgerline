@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -69,6 +71,7 @@ internal fun TransactionsContent(
     total: TotalCard = TotalCard.Off,
     rollingRanges: Boolean = true,
     modifier: Modifier = Modifier,
+    list: LazyListState = rememberLazyListState(),
     onOpen: (EntryLine) -> Unit,
 ) {
     Column(modifier) {
@@ -78,7 +81,7 @@ internal fun TransactionsContent(
         EntryFilterBar(filters, onFilters, onToggleFilters)
         // Grouped once per list, not on every draw of it (a sync line changing or the sheet opening draws it again).
         val days = remember(entries) { if (entries is Mirrored.Ready) groupDays(entries.items) else emptyList() }
-        LazyColumn(contentPadding = PaddingValues(top = CardGap, bottom = ListBottomSpace), verticalArrangement = Arrangement.spacedBy(CardGap)) {
+        LazyColumn(state = list, contentPadding = PaddingValues(top = CardGap, bottom = ListBottomSpace), verticalArrangement = Arrangement.spacedBy(CardGap)) {
             // The Total card is the list's first row, under the fixed header: it moves the days down by its own height and
             // nothing else, so the search above never moves. Only while a filter is applied and something matches.
             if (total.on && filters.applied && entries is Mirrored.Ready && entries.items.isNotEmpty()) {

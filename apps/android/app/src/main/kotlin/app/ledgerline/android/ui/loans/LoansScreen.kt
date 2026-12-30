@@ -1,6 +1,7 @@
 package app.ledgerline.android.ui.loans
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -49,6 +50,8 @@ fun LoansScreen(
         }
     }
     BackHandler { if (selected != null) model.close() else onBack() }
+    // Held here, above the choice between the list and one person, so Back finds the list where it was.
+    val list = rememberLazyListState()
     PullToRefreshBox(
         isRefreshing = refreshing,
         onRefresh = {
@@ -69,6 +72,7 @@ fun LoansScreen(
                 filter,
                 people,
                 LoansListActions(onBack, model::search, model::filter, model::open, model::loadMorePeople, model::retry, onAdd = move::openAdd),
+                list = list,
             )
         } else {
             val person by model.person.collectAsStateWithLifecycle()

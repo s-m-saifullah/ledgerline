@@ -1,6 +1,7 @@
 package app.ledgerline.android.ui.clients
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -76,6 +77,8 @@ fun ClientsScreen(
         }
     }
     BackHandler { if (selected != null) model.close() else onBack() }
+    // Held here, above the choice between the list and one client, so Back finds the list where it was.
+    val list = rememberLazyListState()
     PullToRefreshBox(
         isRefreshing = refreshing,
         onRefresh = {
@@ -94,6 +97,7 @@ fun ClientsScreen(
                 filter,
                 clients,
                 ClientsListActions(onBack, model::search, model::filter, model::open, model::loadMoreClients, model::retry, onAdd = clientForm::openAdd),
+                list = list,
             )
         } else {
             val client by model.client.collectAsStateWithLifecycle()

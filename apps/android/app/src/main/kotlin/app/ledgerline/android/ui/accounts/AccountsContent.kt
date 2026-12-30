@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -98,6 +100,7 @@ fun AccountsContent(
     actions: AccountsActions,
     bottomSpace: Dp,
     modifier: Modifier = Modifier,
+    list: LazyListState = rememberLazyListState(),
 ) {
     view.form?.let { form ->
         AccountFormContent(form, view, actions, modifier)
@@ -119,7 +122,7 @@ fun AccountsContent(
                 }
             },
         )
-        LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(top = CardGap, bottom = bottomSpace), verticalArrangement = Arrangement.spacedBy(CardGap)) {
+        LazyColumn(state = list, modifier = Modifier.weight(1f), contentPadding = PaddingValues(top = CardGap, bottom = bottomSpace), verticalArrangement = Arrangement.spacedBy(CardGap)) {
             view.error?.let { problem -> item { Message(problem.text(AccountWriteCopy), isError = true) } }
                 ?: view.notice?.let { notice -> item { Message(notice.text(), isError = false) } }
             when {

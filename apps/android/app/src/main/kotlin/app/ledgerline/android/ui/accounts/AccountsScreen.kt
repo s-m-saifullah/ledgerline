@@ -2,6 +2,7 @@ package app.ledgerline.android.ui.accounts
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -54,6 +55,8 @@ fun AccountsScreen(
         viewModel.dismissDeleteAsk()
         viewModel.dismissNotice()
     }
+    // Held here, above the form and Update balance, which both take the list off the screen.
+    val list = rememberLazyListState()
     // Update balance, as "<opening>|<account>": one opening of its screen, kept through a rotation. It replaces the list, and its own Back comes first.
     var updating by rememberSaveable { mutableStateOf<String?>(null) }
     updating?.let { opened ->
@@ -112,6 +115,7 @@ fun AccountsScreen(
             ),
             bottomSpace = bottomSpace,
             modifier = Modifier.fillMaxSize(),
+            list = list,
         )
     }
     // A form is not refreshed from under the owner's thumb.

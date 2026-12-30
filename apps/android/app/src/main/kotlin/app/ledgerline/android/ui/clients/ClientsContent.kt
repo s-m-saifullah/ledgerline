@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -87,6 +89,7 @@ internal fun ClientsListContent(
     actions: ClientsListActions,
     modifier: Modifier = Modifier,
     today: LocalDate = LocalDate.now(),
+    list: LazyListState = rememberLazyListState(),
 ) {
     Column(modifier) {
         TopBar(
@@ -114,7 +117,7 @@ internal fun ClientsListContent(
                 }
             }
         }
-        LazyColumn(contentPadding = PaddingValues(top = CardGap, bottom = ListBottomSpace), verticalArrangement = Arrangement.spacedBy(CardGap)) {
+        LazyColumn(state = list, contentPadding = PaddingValues(top = CardGap, bottom = ListBottomSpace), verticalArrangement = Arrangement.spacedBy(CardGap)) {
             when (state) {
                 Online.Loading -> item { LoadingNote(stringResource(R.string.clients_loading)) }
                 Online.Offline -> item { RetryNote(stringResource(R.string.clients_offline), actions.onRetry) }
