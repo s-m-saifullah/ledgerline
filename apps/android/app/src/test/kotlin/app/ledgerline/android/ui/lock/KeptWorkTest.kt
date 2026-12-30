@@ -4,13 +4,10 @@ import app.ledgerline.android.session.SessionEnd
 import app.ledgerline.android.session.SessionManager
 import app.ledgerline.android.testing.FakeClock
 import app.ledgerline.android.testing.FakeTokenProtector
+import app.ledgerline.android.testing.TestMain
 import app.ledgerline.api.SessionToken
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,11 +22,13 @@ class KeptWorkTest {
     private val session = SessionManager(FakeTokenProtector(stored = SessionToken("tok")), FakeClock())
     private var cleared = 0
 
+    private val testMain = TestMain()
+
     @Before
-    fun open() = Dispatchers.setMain(UnconfinedTestDispatcher())
+    fun open() = testMain.set()
 
     @After
-    fun close() = Dispatchers.resetMain()
+    fun close() = testMain.reset()
 
     private fun unlocked() = runBlocking { session.unlock() }
 

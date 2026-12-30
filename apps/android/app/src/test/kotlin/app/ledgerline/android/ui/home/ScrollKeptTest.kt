@@ -98,14 +98,12 @@ import app.ledgerline.api.NetWorthReport
 import app.ledgerline.api.SpendingCategory
 import app.ledgerline.api.SpendingReport
 import app.ledgerline.api.SyncResponse
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import dagger.hilt.internal.GeneratedComponent
 import dagger.hilt.internal.GeneratedComponentManager
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -179,8 +177,7 @@ class ScrollKeptTest {
 
     /** The screen over [keep] as the filter setting. Entries are pending, so Home's pending note finds them all. */
     private fun show(keep: FilterKeep = FilterKeep(), refused: Int = 0, into: (@Composable () -> Unit) -> Unit = { compose.setContent(it) }) {
-        harness.open()
-        Dispatchers.setMain(UnconfinedTestDispatcher(time))
+        harness.open(UnconfinedTestDispatcher(time))
         runBlocking {
             MirrorStore(harness.database).replaceAll(
                 Ledger,

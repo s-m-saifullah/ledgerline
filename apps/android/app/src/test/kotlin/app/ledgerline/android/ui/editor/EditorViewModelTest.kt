@@ -32,15 +32,12 @@ import app.ledgerline.android.sync.SyncCoordinator
 import app.ledgerline.android.sync.SyncRunner
 import app.ledgerline.android.testing.FakeClock
 import app.ledgerline.android.testing.FakeTokenProtector
+import app.ledgerline.android.testing.TestMain
 import app.ledgerline.api.ApiJson
 import app.ledgerline.api.SyncCategory
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -86,9 +83,11 @@ class EditorViewModelTest {
     private fun category(n: Int, name: String, kind: String = "expense", parent: Int? = null) =
         SyncCategory(id(n), Stamp, Stamp, null, 1, parent?.let { id(it) }, name, kind, null, null, 0, null)
 
+    private val testMain = TestMain()
+
     @Before
     fun open() = runBlocking {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        testMain.set()
         database = memoryDatabase()
         outbox = outboxFor(database, clock)
         val session = SessionManager(FakeTokenProtector(), FakeClock())
@@ -154,8 +153,8 @@ class EditorViewModelTest {
 
     @After
     fun close() {
+        testMain.reset()
         database.close()
-        Dispatchers.resetMain()
     }
 
     private fun editor(saved: androidx.lifecycle.SavedStateHandle = androidx.lifecycle.SavedStateHandle()) = EditorViewModel(database.reads(), database.dao(), LedgerView(database.reads(), database.dao(), database.outbox()), outbox, sync, memory, clock, writes, tagWrites, rates, saved)

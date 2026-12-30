@@ -31,6 +31,7 @@ import app.ledgerline.android.sync.SyncCoordinator
 import app.ledgerline.android.sync.SyncRunner
 import app.ledgerline.android.testing.FakeClock
 import app.ledgerline.android.testing.FakeTokenProtector
+import app.ledgerline.android.testing.TestMain
 import app.ledgerline.api.ApiJson
 import app.ledgerline.api.Money
 import app.ledgerline.api.SyncCategory
@@ -46,13 +47,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.jsonObject
 import org.junit.After
@@ -90,9 +87,11 @@ class EditorDuplicateTest {
     private fun category(n: Int, name: String, kind: String = "expense") =
         SyncCategory(id(n), Stamp, Stamp, null, 1, null, name, kind, null, null, 0, null)
 
+    private val testMain = TestMain()
+
     @Before
     fun open() = runBlocking {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        testMain.set()
         database = memoryDatabase()
         outbox = outboxFor(database, clock)
         val session = SessionManager(FakeTokenProtector(), FakeClock())
@@ -151,8 +150,8 @@ class EditorDuplicateTest {
 
     @After
     fun close() {
+        testMain.reset()
         database.close()
-        Dispatchers.resetMain()
     }
 
     private fun editor(saved: androidx.lifecycle.SavedStateHandle = androidx.lifecycle.SavedStateHandle()) = EditorViewModel(

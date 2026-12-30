@@ -86,12 +86,10 @@ import app.ledgerline.api.LoanList
 import app.ledgerline.api.LoanPersonList
 import app.ledgerline.api.ServiceList
 import app.ledgerline.api.SyncResponse
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -125,8 +123,7 @@ class ScrollKeptUnderMoreTest {
 
     @Before
     fun open() {
-        harness.open()
-        Dispatchers.setMain(UnconfinedTestDispatcher(time))
+        harness.open(UnconfinedTestDispatcher(time))
         runBlocking {
             MirrorStore(harness.database).replaceAll(
                 Ledger,

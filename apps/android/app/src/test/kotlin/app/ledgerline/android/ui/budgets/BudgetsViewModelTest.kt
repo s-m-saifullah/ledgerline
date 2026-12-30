@@ -11,6 +11,7 @@ import app.ledgerline.android.session.SessionState
 import app.ledgerline.android.testing.FakeClock
 import app.ledgerline.android.testing.FakeServerAddressStore
 import app.ledgerline.android.testing.FakeTokenProtector
+import app.ledgerline.android.testing.TestMain
 import app.ledgerline.api.ApiJson
 import app.ledgerline.api.Budget
 import app.ledgerline.api.BudgetLine
@@ -18,13 +19,9 @@ import app.ledgerline.api.BudgetMonth
 import app.ledgerline.api.BudgetTotals
 import app.ledgerline.api.Money
 import app.ledgerline.api.SessionToken
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -89,9 +86,11 @@ class BudgetsViewModelTest {
     private lateinit var session: SessionManager
     private lateinit var model: BudgetsViewModel
 
+    private val testMain = TestMain()
+
     @Before
     fun open() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        testMain.set()
         server = MockWebServer()
         server.start()
         database = memoryDatabase()
@@ -102,9 +101,9 @@ class BudgetsViewModelTest {
 
     @After
     fun close() {
+        testMain.reset()
         server.close()
         database.close()
-        Dispatchers.resetMain()
     }
 
     private fun start(origin: String = server.url("/").toString().trimEnd('/')) {

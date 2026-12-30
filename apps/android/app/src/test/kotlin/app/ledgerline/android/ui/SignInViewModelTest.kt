@@ -6,6 +6,7 @@ import app.ledgerline.android.session.SessionState
 import app.ledgerline.android.testing.FakeClock
 import app.ledgerline.android.testing.FakeTokenProtector
 import app.ledgerline.android.testing.FakeServerAddressStore
+import app.ledgerline.android.testing.TestMain
 import app.ledgerline.android.ui.signin.SignInProblem
 import app.ledgerline.android.ui.signin.SignInStep
 import app.ledgerline.android.ui.signin.SignInViewModel
@@ -17,9 +18,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.SocketEffect.CloseSocket
@@ -39,9 +37,11 @@ class SignInViewModelTest {
     private lateinit var session: SessionManager
     private lateinit var model: SignInViewModel
 
+    private val testMain = TestMain()
+
     @Before
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        testMain.set()
         server = MockWebServer()
         server.start()
         session = SessionManager(FakeTokenProtector(), FakeClock())
@@ -51,8 +51,8 @@ class SignInViewModelTest {
 
     @After
     fun tearDown() {
+        testMain.reset()
         server.close()
-        Dispatchers.resetMain()
     }
 
     private fun reply(code: Int, body: String = "{}", vararg headers: Pair<String, String>) {

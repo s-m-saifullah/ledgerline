@@ -32,6 +32,7 @@ import app.ledgerline.android.sync.SyncCoordinator
 import app.ledgerline.android.sync.SyncRunner
 import app.ledgerline.android.testing.FakeClock
 import app.ledgerline.android.testing.FakeTokenProtector
+import app.ledgerline.android.testing.TestMain
 import app.ledgerline.android.ui.editor.AmountIssue
 import app.ledgerline.android.ui.editor.EntryValues
 import app.ledgerline.android.ui.editor.entryCreateBody
@@ -43,8 +44,6 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -82,9 +81,11 @@ class CorrectionViewModelTest {
 
     private fun onMain(test: suspend CoroutineScope.() -> Unit) = runBlocking(Dispatchers.Main, test)
 
+    private val testMain = TestMain()
+
     @Before
     fun open() = runBlocking {
-        Dispatchers.setMain(main)
+        testMain.set(main)
         database = memoryDatabase()
         outbox = outboxFor(database, clock)
         val session = SessionManager(FakeTokenProtector(), FakeClock())
@@ -120,8 +121,8 @@ class CorrectionViewModelTest {
     fun close() {
         // The screen's own jobs follow the balance for as long as the view model lives; end them before the database and Main go.
         runBlocking { made.forEach { it.viewModelScope.coroutineContext[Job]?.cancelAndJoin() } }
+        testMain.reset()
         database.close()
-        Dispatchers.resetMain()
         main.close()
     }
 

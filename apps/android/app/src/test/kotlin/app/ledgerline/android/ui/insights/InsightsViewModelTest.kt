@@ -11,6 +11,7 @@ import app.ledgerline.android.session.SessionState
 import app.ledgerline.android.testing.FakeClock
 import app.ledgerline.android.testing.FakeServerAddressStore
 import app.ledgerline.android.testing.FakeTokenProtector
+import app.ledgerline.android.testing.TestMain
 import app.ledgerline.android.ui.format.sharePercent
 import app.ledgerline.api.ApiJson
 import app.ledgerline.api.CashFlowMonth
@@ -22,13 +23,9 @@ import app.ledgerline.api.SessionToken
 import app.ledgerline.api.SpendingCategory
 import app.ledgerline.api.SpendingReport
 import app.ledgerline.api.SpendingSubcategory
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -102,9 +99,11 @@ class InsightsViewModelTest {
     private val targets = CopyOnWriteArrayList<String>()
     private var delayMillis = 0L
 
+    private val testMain = TestMain()
+
     @Before
     fun open() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        testMain.set()
         server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
@@ -125,9 +124,9 @@ class InsightsViewModelTest {
 
     @After
     fun close() {
+        testMain.reset()
         server.close()
         database.close()
-        Dispatchers.resetMain()
     }
 
     private fun ok(route: String, value: Insights): MockResponse {
