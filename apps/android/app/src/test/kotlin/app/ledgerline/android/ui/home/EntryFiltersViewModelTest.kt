@@ -21,6 +21,7 @@ import app.ledgerline.android.settings.KeepUnit
 import app.ledgerline.android.settings.SavedFilters
 import app.ledgerline.android.testing.FakeFilterStore
 import app.ledgerline.android.testing.FakePhoneSettings
+import app.ledgerline.android.testing.TestMain
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import app.ledgerline.android.outbox.PushEngine
 import app.ledgerline.android.outbox.memoryDatabase
@@ -48,8 +49,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -103,9 +102,11 @@ class EntryFiltersViewModelTest {
     private fun category(n: Int, name: String, kind: String = "expense", archived: Boolean = false) =
         SyncCategory(id(n), Stamp, Stamp, null, 1, null, name, kind, null, null, n.toLong(), if (archived) Stamp else null)
 
+    private val testMain = TestMain()
+
     @Before
     fun open() = runBlocking {
-        Dispatchers.setMain(UnconfinedTestDispatcher(scheduler))
+        testMain.set(UnconfinedTestDispatcher(scheduler))
         database = memoryDatabase()
         outbox = outboxFor(database)
         session = SessionManager(FakeTokenProtector(), FakeClock())
@@ -133,8 +134,8 @@ class EntryFiltersViewModelTest {
     fun close() {
         // Its background reads must stop before the database closes, or they fail inside whichever test runs next.
         viewModel.viewModelScope.cancel()
+        testMain.reset()
         database.close()
-        Dispatchers.resetMain()
     }
 
     private suspend fun shown(): List<String?> =

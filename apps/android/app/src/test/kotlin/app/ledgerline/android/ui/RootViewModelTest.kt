@@ -6,16 +6,13 @@ import app.ledgerline.android.session.SessionManager
 import app.ledgerline.android.testing.FakeClock
 import app.ledgerline.android.testing.FakeTokenProtector
 import app.ledgerline.android.testing.FakeServerAddressStore
+import app.ledgerline.android.testing.TestMain
 import app.ledgerline.api.SessionToken
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -23,11 +20,13 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RootViewModelTest {
+    private val testMain = TestMain()
+
     @Before
-    fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
+    fun setUp() = testMain.set()
 
     @After
-    fun tearDown() = Dispatchers.resetMain()
+    fun tearDown() = testMain.reset()
 
     private fun TestScope.watch(model: RootViewModel) {
         model.state.onEach { }.launchIn(backgroundScope)

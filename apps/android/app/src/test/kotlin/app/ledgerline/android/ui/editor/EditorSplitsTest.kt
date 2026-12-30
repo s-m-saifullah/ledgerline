@@ -42,15 +42,12 @@ import app.ledgerline.android.sync.SyncCoordinator
 import app.ledgerline.android.sync.SyncRunner
 import app.ledgerline.android.testing.FakeClock
 import app.ledgerline.android.testing.FakeTokenProtector
+import app.ledgerline.android.testing.TestMain
 import app.ledgerline.api.ApiJson
 import app.ledgerline.api.Money
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.jsonObject
 import org.junit.After
@@ -87,9 +84,11 @@ class EditorSplitsTest {
     // Categories: 20 Food, 21 Fun (under Food), 22 Salary (income), 23 Gas, 24 Old (archived), 25 Bonus (income).
     // Entries: 10 Grocer (one category), 11 a split of 20.00 Food ("food") and 10.00 Fun, 14 a split the phone has no lines for,
     // 15 an income split of 30.00 Salary and 20.00 Bonus, 16 a split of 6.00 Food and 4.00 Old (archived).
+    private val testMain = TestMain()
+
     @Before
     fun open() = runBlocking {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        testMain.set()
         database = memoryDatabase()
         outbox = outboxFor(database, clock)
         val session = SessionManager(FakeTokenProtector(), FakeClock())
@@ -130,8 +129,8 @@ class EditorSplitsTest {
 
     @After
     fun close() {
+        testMain.reset()
         database.close()
-        Dispatchers.resetMain()
     }
 
     private val handle = androidx.lifecycle.SavedStateHandle()

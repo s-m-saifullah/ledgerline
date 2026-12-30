@@ -9,13 +9,11 @@ import app.ledgerline.android.session.ClientsProvider
 import app.ledgerline.android.session.SessionManager
 import app.ledgerline.api.ApiJson
 import app.ledgerline.api.SessionToken
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.KSerializer
 import mockwebserver3.Dispatcher
@@ -32,6 +30,7 @@ import java.util.concurrent.TimeUnit
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class OnlineHarness {
+    private val testMain = TestMain()
     private val routes = mutableListOf<Pair<Regex, (String) -> MockResponse>>()
     val targets = CopyOnWriteArrayList<String>()
     val tokens = CopyOnWriteArrayList<String?>()
@@ -43,8 +42,8 @@ class OnlineHarness {
     lateinit var database: MirrorDatabase
     lateinit var session: SessionManager
 
-    fun open() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+    fun open(main: CoroutineDispatcher = UnconfinedTestDispatcher()) {
+        testMain.set(main)
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 targets += request.target
@@ -63,9 +62,9 @@ class OnlineHarness {
     }
 
     fun close() {
+        testMain.reset()
         server.close()
         database.close()
-        Dispatchers.resetMain()
     }
 
     fun reader(origin: String = server.url("/").toString().trimEnd('/')) =

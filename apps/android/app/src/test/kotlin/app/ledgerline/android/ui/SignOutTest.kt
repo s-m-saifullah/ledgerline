@@ -28,15 +28,12 @@ import app.ledgerline.android.sync.SyncRunner
 import app.ledgerline.android.testing.FakeClock
 import app.ledgerline.android.testing.FakeServerAddressStore
 import app.ledgerline.android.testing.FakeTokenProtector
+import app.ledgerline.android.testing.TestMain
 import app.ledgerline.android.ui.home.SignedInViewModel
 import app.ledgerline.api.SessionToken
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -59,9 +56,11 @@ class SignOutTest {
     private val server = FakeServer()
     private val address = FakeServerAddressStore(null)
 
+    private val testMain = TestMain()
+
     @Before
     fun open() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        testMain.set()
         database = memoryDatabase()
         outbox = outboxFor(database)
         session = SessionManager(FakeTokenProtector(), FakeClock())
@@ -94,8 +93,8 @@ class SignOutTest {
 
     @After
     fun close() {
+        testMain.reset()
         database.close()
-        Dispatchers.resetMain()
     }
 
     private suspend fun signedOut() = withTimeout(5_000) { session.state.first { it == SessionState.SignedOut } }

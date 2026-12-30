@@ -11,6 +11,7 @@ import app.ledgerline.android.session.SessionState
 import app.ledgerline.android.testing.FakeClock
 import app.ledgerline.android.testing.FakeServerAddressStore
 import app.ledgerline.android.testing.FakeTokenProtector
+import app.ledgerline.android.testing.TestMain
 import app.ledgerline.api.ApiJson
 import app.ledgerline.api.HomeGroup
 import app.ledgerline.api.HomeLoans
@@ -25,9 +26,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -80,9 +78,11 @@ class HomeViewModelTest {
     private lateinit var session: SessionManager
     private lateinit var model: HomeViewModel
 
+    private val testMain = TestMain()
+
     @Before
     fun open() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        testMain.set()
         server = MockWebServer()
         server.start()
         database = memoryDatabase()
@@ -93,9 +93,9 @@ class HomeViewModelTest {
 
     @After
     fun close() {
+        testMain.reset()
         server.close()
         database.close()
-        Dispatchers.resetMain()
     }
 
     private fun start(origin: String = server.url("/").toString().trimEnd('/')) {
